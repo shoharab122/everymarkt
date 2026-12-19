@@ -1,13 +1,18 @@
-import { memo, startTransition, useCallback, useDeferredValue, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
+import { version as REACT_V, memo, startTransition, useCallback, useDeferredValue, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 import * as api from './api'
 // styles.css holds the base theme and, at the end, the store's extra layers (they must come last)
 import './styles.css'
+// Everymarkt v6 design layer (logo orange, marketplace layout). Loaded last so it wins over the older layers.
+import './theme.css'
 import { HUB, RIDER_KM, deliveryFor, kmTxt, okLL, havKm, modeOf, orderZone, ZONE, setDeliveryCfg, safeUrl, etaMin, seenAgo, fresh } from './lib/zone.js'
 import { makeIndex, searchIn as fuzzySearch, norm as fnorm, words as fwords, dist as fdist } from './lib/search.js'
 import { LiveMap, loadLeaflet, usePoll } from './lib/LiveMap.jsx'
 
 const taka = n => '৳' + Math.round(n).toLocaleString()
+// image download priority: React 19 knows fetchPriority, older React passes the lowercase HTML attribute through
+const FPK = parseInt(REACT_V, 10) >= 19 ? 'fetchPriority' : 'fetchpriority'
+const fp = v => (v ? { [FPK]: v } : null)
 const NONE = [] // shared empty list: keeps memoised children from redrawing
 // Shared product links look like /?p=<id>: remember the id, then tidy the address bar.
 const DEEP = (() => { try { const u = new URL(location.href), p = u.searchParams.get('p'); if (p) { u.searchParams.delete('p'); history.replaceState(history.state, '', u.pathname + u.search + u.hash) } return p } catch { return null } })()
@@ -23,7 +28,7 @@ const STEPS = ['Order Placed', 'Processing', 'Out for Delivery', 'Delivered']
 const PAYS = [['Cash on Delivery', 'Pay when you receive', '💵'], ['bKash', 'Send money, then enter your TrxID', '🌸'], ['Nagad', 'Pay with Nagad', '🟠'], ['Debit/Credit Card', 'Visa, Mastercard', '💳']]
 const OFFERS = [['A marketplace for everyone', 'Fashion. Gadgets.|Home. Groceries.', '🛡️'], ['Delivery from ৳40', 'Fast delivery|across Bangladesh', '🚚'], ['Use code SHIELD10', 'Get 10% off|your first order', '🎁']]
 const SORTS = { pop: ['Popular', (a, b) => (b.reviews || 0) - (a.reviews || 0)], new: ['Newest', (a, b) => new Date(b.created_at || 0) - new Date(a.created_at || 0)], lo: ['Price: Low → High', (a, b) => a.price - b.price], hi: ['Price: High → Low', (a, b) => b.price - a.price], rate: ['Top rated', (a, b) => (+b.rating || 0) - (+a.rating || 0) || (+b.reviews || 0) - (+a.reviews || 0)] }
-const RIPPLE = '.nav button,.oc,.nt-i,.store.link,.wl-skip,.wl-bars button,.bshop,.cc,.btn,.fab,.add,.cat,.card,.pay,.menu,.ib,.tabs button,.chips button,.var button,.heart,.qty button,.promo button,.social'
+const RIPPLE = '.enav .en-tabs button,.oc,.nt-i,.store.link,.wl-skip,.wl-bars button,.bshop,.cc,.btn,.fab,.add,.cat,.card,.pay,.menu,.ib,.tabs button,.chips button,.var button,.heart,.qty button,.promo button,.social'
 const NOMOTION = typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches
 
 // graceful API wrapper: never throws, returns fallback
@@ -33,7 +38,7 @@ const writeLS = (k, v) => { try { localStorage.setItem(k, JSON.stringify(v)) } c
 // big writes (the whole catalogue) wait until the phone is idle, so they never stall a scroll or a tap
 const idle = fn => { try { if (typeof requestIdleCallback === 'function') return void requestIdleCallback(fn, { timeout: 2000 }) } catch { /* fall back */ } setTimeout(fn, 0) }
 const PayLogo = ({ k }) => {
-  const box = { width: 64, height: 44, borderRadius: 12, flex: 'none', display: 'block', boxShadow: '0 4px 10px #c2410c22' }
+  const box = { width: 64, height: 44, borderRadius: 12, flex: 'none', display: 'block', boxShadow: '0 4px 10px #e04a1422' }
   const t = { fontFamily: 'system-ui,-apple-system,Segoe UI,Roboto,sans-serif' }
   if (k === 1) return <svg style={box} viewBox="0 0 64 44" role="img" aria-label="bKash"><rect width="64" height="44" rx="12" fill="#ea580c" /><path d="M9 9l9 3-4 8z" fill="#fff" opacity=".9" /><path d="M9 9l5 11-8 2z" fill="#ffe2d1" /><text x="34" y="29" textAnchor="middle" fill="#fff" fontSize="15" fontWeight="800" fontStyle="italic" style={t}>bKash</text></svg>
   if (k === 2) return <svg style={box} viewBox="0 0 64 44" role="img" aria-label="Nagad"><defs><linearGradient id="ng" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stopColor="#F7941D" /><stop offset="1" stopColor="#ED1C24" /></linearGradient></defs><rect width="64" height="44" rx="12" fill="url(#ng)" /><circle cx="14" cy="22" r="6" fill="none" stroke="#fff" strokeWidth="3" /><text x="40" y="27" textAnchor="middle" fill="#fff" fontSize="14" fontWeight="800" style={t}>Nagad</text></svg>
@@ -51,7 +56,7 @@ const lite = () => NOMOTION || document.documentElement.classList.contains('lite
 function flyToCart(src) {
   try {
     if (lite() || Date.now() - LP.t > 1500 || !Element.prototype.animate) return
-    const tgt = [...document.querySelectorAll('.nav button[data-k="cart"],.ib[aria-label="Open cart"]')].find(el => el.offsetParent !== null && el.getBoundingClientRect().width > 0)
+    const tgt = [...document.querySelectorAll('.enav button[data-k="cart"],.ib[aria-label="Open cart"]')].find(el => el.offsetParent !== null && el.getBoundingClientRect().width > 0)
     if (!tgt) return
     const r = tgt.getBoundingClientRect(), dx = r.left + r.width / 2 - LP.x, dy = r.top + r.height / 2 - LP.y
     const f = document.createElement('i'); f.className = 'fly'; f.style.cssText = `left:${LP.x - 24}px;top:${LP.y - 24}px`
@@ -73,6 +78,8 @@ function usePerf() {
     const pref = readLS('pk_lite', null) // set by the Data saver switch in Profile
     const weak = pref === true || (pref == null && ((navigator.hardwareConcurrency || 8) <= 4 || (navigator.deviceMemory || 8) <= 4 || !!navigator.connection?.saveData))
     if (weak) root.classList.add('lite')
+    // 'lite-user' = the customer switched Data saver on themselves (only then the glass nav bar turns solid too)
+    if (pref === true) root.classList.add('lite-user')
     if (pref === false) return () => {}
     const vis = () => root.classList.toggle('paused', document.hidden)
     document.addEventListener('visibilitychange', vis)
@@ -136,7 +143,9 @@ const warmed = new Set()
 const saveData = () => { try { return !!navigator.connection?.saveData } catch { return false } }
 const warm = urls => { if (saveData()) return; for (const u of urls) { if (!u || warmed.has(u)) continue; warmed.add(u); try { const im = new Image(); im.decoding = 'async'; im.src = u } catch { /* ignore */ } } }
 // eager = the first products on screen: load at once with high priority (no lazy wait); the rest stay lazy.
-const Pic = memo(({ p, big, eager }) => <div className={big ? 'big' : 'pic'}>{p.image_url ? <img src={p.image_url} alt={p.name} loading={eager ? 'eager' : 'lazy'} fetchpriority={eager ? 'high' : undefined} decoding="async" /> : p.emoji || '🛍️'}</div>)
+// Star rating drawn with one gradient (no images, no extra nodes): --r is the rating out of 5
+const Stars = ({ v, n }) => <span className="stars" style={{ '--r': Math.max(0, Math.min(5, +v || 0)) }} role="img" aria-label={`${(+v).toFixed(1)} out of 5 stars${n ? `, ${n} reviews` : ''}`}><i aria-hidden="true">★★★★★</i>{n > 0 && <em>{n > 999 ? (n / 1000).toFixed(1) + 'k' : n}</em>}</span>
+const Pic = memo(({ p, big, eager }) => <div className={big ? 'big' : 'pic'}>{p.image_url ? <img src={p.image_url} alt={p.name} loading={eager ? 'eager' : 'lazy'} {...fp(eager ? 'high' : undefined)} decoding="async" /> : p.emoji || '🛍️'}</div>)
 const imgsOf = p => { const a = Array.isArray(p.images) ? p.images.filter(Boolean) : []; return a.length ? a : p.image_url ? [p.image_url] : [] }
 const SV = (d, extra) => <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">{d}{extra}</svg>
 const clampT = (s, x, y, w, h) => { const mx = (s - 1) * w / 2, my = (s - 1) * h / 2; return { s, x: Math.max(-mx, Math.min(mx, x)), y: Math.max(-my, Math.min(my, y)) } }
@@ -202,17 +211,37 @@ const Lightbox = ({ list, start, name, onClose }) => {
   </div>, document.body)
 }
 // Product page photos: large image (tap to open full screen + zoom) and a thumbnail strip
+// Product photos: a swipeable strip (native scroll-snap, so swiping is smooth on every phone).
+// Every photo is shown whole (object-fit: contain) whatever its shape; tap opens the full-screen viewer.
 const Gallery = ({ p }) => {
-  const list = useMemo(() => imgsOf(p), [p]), [k, setK] = useState(0), [open, setOpen] = useState(false)
-  useEffect(() => { setK(0); setOpen(false) }, [p.id])
+  const list = useMemo(() => imgsOf(p), [p]), [k, setK] = useState(0), [open, setOpen] = useState(false), trk = useRef(null), raf = useRef(0)
+  useEffect(() => { setK(0); setOpen(false); trk.current?.scrollTo({ left: 0 }) }, [p.id])
   useEffect(() => { warm(list) }, [list])
+  useEffect(() => () => cancelAnimationFrame(raf.current), [])
+  // phone rotated / window resized: keep the same photo centred (scroll position is in pixels)
+  const kR = useRef(0); kR.current = k
+  useEffect(() => {
+    const el = trk.current; if (!el || typeof ResizeObserver === 'undefined') return
+    let w = el.clientWidth
+    const ro = new ResizeObserver(() => { if (el.clientWidth !== w) { w = el.clientWidth; el.scrollTo({ left: kR.current * w }) } })
+    ro.observe(el); return () => ro.disconnect()
+  }, [list.length])
   if (!list.length) return <Pic p={p} big />
-  const show = () => setOpen(true)
-  return <div className="gal"><div className="big zm" role="button" tabIndex={0} aria-label="View full photo and zoom" onClick={show} onKeyDown={e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); show() } }}>
-    <img key={k} src={list[k] || list[0]} alt={p.name} loading="eager" fetchpriority="high" decoding="async" draggable="false" />
-    <span className="gzoom">{SV(<><circle cx="11" cy="11" r="6.5" /><path d="M20 20l-4.2-4.2M11 8.5v5M8.5 11h5" /></>)}</span></div>
-    {list.length > 1 && <div className="gth" role="group" aria-label="Product photos">{list.map((u, i) => <button key={i} className={i === k ? 'on' : ''} aria-label={'Photo ' + (i + 1)} aria-current={i === k} onClick={() => setK(i)}><img src={u} alt="" loading="eager" decoding="async" draggable="false" /></button>)}</div>}
-    {open && <Lightbox list={list} start={k} name={p.name} onClose={n => { setK(n); setOpen(false) }} />}</div>
+  const n = list.length
+  const goTo = (i, smooth = true) => { const el = trk.current; if (!el) return; i = (i + n) % n; setK(i); el.scrollTo({ left: i * el.clientWidth, behavior: smooth && !NOMOTION ? 'smooth' : 'auto' }) }
+  // which photo is in view: read once per frame while scrolling
+  const onScroll = () => { cancelAnimationFrame(raf.current); raf.current = requestAnimationFrame(() => { const el = trk.current; if (!el || !el.clientWidth) return; const i = Math.round(el.scrollLeft / el.clientWidth); if (i !== k && i >= 0 && i < n) setK(i) }) }
+  const key = e => { if (e.key === 'ArrowRight') { e.preventDefault(); goTo(k + 1) } else if (e.key === 'ArrowLeft') { e.preventDefault(); goTo(k - 1) } else if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); setOpen(true) } }
+  return <div className="gal">
+    <div className="gbox">
+      <div className="gtrk" ref={trk} onScroll={onScroll} role="region" aria-roledescription="carousel" aria-label={`${p.name} photos`} tabIndex={0} onKeyDown={key}>
+        {list.map((u, i) => <button type="button" key={i} className="gsl" aria-label={`Photo ${i + 1} of ${n}, open full screen`} tabIndex={-1} onClick={() => setOpen(true)}><img src={u} alt={i === 0 ? p.name : ''} loading={i < 2 ? 'eager' : 'lazy'} {...fp(i === 0 ? 'high' : undefined)} decoding="async" draggable="false" /></button>)}
+      </div>
+      {n > 1 && <><button type="button" className="gnav prev" aria-label="Previous photo" onClick={() => goTo(k - 1)}><Icon n="back" /></button><button type="button" className="gnav next" aria-label="Next photo" onClick={() => goTo(k + 1)}><Icon n="chev" /></button><span className="gcnt" aria-hidden="true">{k + 1} / {n}</span></>}
+      <span className="gzoom" aria-hidden="true">{SV(<><circle cx="11" cy="11" r="6.5" /><path d="M20 20l-4.2-4.2M11 8.5v5M8.5 11h5" /></>)}</span>
+    </div>
+    {n > 1 && <div className="gth" role="group" aria-label="Choose a photo">{list.map((u, i) => <button type="button" key={i} className={i === k ? 'on' : ''} aria-label={'Photo ' + (i + 1)} aria-current={i === k} onClick={() => goTo(i)}><img src={u} alt="" loading="lazy" decoding="async" draggable="false" /></button>)}</div>}
+    {open && <Lightbox list={list} start={k} name={p.name} onClose={i => { setOpen(false); goTo(i, false) }} />}</div>
 }
 // Brand-aware icon: the 🛡️ emoji (or an image URL) renders as the real Everymarkt logo mark
 // Small illustrations for empty states and order-status banner (inline SVG, brand colors)
@@ -340,11 +369,11 @@ const ShopArt = () => (
       <path d="M40 74 h62 l-5 92 H45 z" fill="url(#sh-b)" />
       <path d="M57 74 v-10 a14 14 0 0 1 28 0 v10" fill="none" stroke="#e4571f" strokeWidth="5" strokeLinecap="round" />
       <path d="M86 60 h72 l-6 108 H92 z" fill="url(#sh-a)" />
-      <path d="M106 60 v-12 a16 16 0 0 1 32 0 v12" fill="none" stroke="#8c3611" strokeWidth="6" strokeLinecap="round" />
+      <path d="M106 60 v-12 a16 16 0 0 1 32 0 v12" fill="none" stroke="#c63f10" strokeWidth="6" strokeLinecap="round" />
       <path d="M122 100 c-8 -7 -18 -1 -14 8 c3 6 14 13 14 13 s11 -7 14 -13 c4 -9 -6 -15 -14 -8 z" fill="#fff" />
     </g>
     <g transform="translate(150 118) rotate(18)" filter="url(#sh-s)">
-      <rect x="0" y="0" width="22" height="40" rx="4" fill="#c2410c" /><rect x="2.5" y="4" width="17" height="29" rx="2" fill="url(#sh-c)" />
+      <rect x="0" y="0" width="22" height="40" rx="4" fill="#e04a14" /><rect x="2.5" y="4" width="17" height="29" rx="2" fill="url(#sh-c)" />
       <circle cx="11" cy="36.5" r="1.6" fill="#fff" />
     </g>
     <path d="M34 42 l3 8 8 3 -8 3 -3 8 -3 -8 -8 -3 8 -3 z" fill="#fff" />
@@ -452,7 +481,7 @@ const ICONS = {
   call: <path d="M5 4h3.5l1.7 4.3-2.2 1.4a11 11 0 0 0 6.3 6.3l1.4-2.2L20 15.5V19a2 2 0 0 1-2 2A15 15 0 0 1 3 6a2 2 0 0 1 2-2z" />,
   ret: <><path d="M9 14L4 9l5-5" /><path d="M4 9h10.5a5.5 5.5 0 0 1 0 11H11" /></>,
   clock: <><circle cx="12" cy="12" r="9" /><path d="M12 7v5l3 2" /></>,
-  bag: <><path d="M6 8h12l-1 11H7L6 8z" /><path d="M9 8a3 3 0 0 1 6 0" /></>, sliders: <><path d="M4 7h10M18 7h2M4 17h2M10 17h10" /><circle cx="16" cy="7" r="2" /><circle cx="8" cy="17" r="2" /></>,
+  bag: <><path d="M6 8h12l-1 11H7L6 8z" /><path d="M9 8a3 3 0 0 1 6 0" /></>, camera: <><path d="M4 8h3l1.6-2.4h6.8L17 8h3v11H4z" /><circle cx="12" cy="13.2" r="3.6" /></>, sliders: <><path d="M4 7h10M18 7h2M4 17h2M10 17h10" /><circle cx="16" cy="7" r="2" /><circle cx="8" cy="17" r="2" /></>,
 }
 const Icon = ({ n }) => <svg className="ico" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">{ICONS[n]}</svg>
 const GoogleG = () => <svg className="ico" width="20" height="20" viewBox="0 0 24 24" aria-hidden="true"><path fill="#4285F4" d="M23.49 12.27c0-.79-.07-1.54-.19-2.27H12v4.51h6.47c-.29 1.48-1.14 2.73-2.4 3.58v3h3.86c2.26-2.09 3.56-5.17 3.56-8.82z" /><path fill="#34A853" d="M12 24c3.24 0 5.95-1.08 7.93-2.91l-3.86-3c-1.08.72-2.45 1.16-4.07 1.16-3.13 0-5.78-2.11-6.73-4.96H1.29v3.09C3.26 21.3 7.31 24 12 24z" /><path fill="#FBBC05" d="M5.27 14.29c-.25-.72-.38-1.49-.38-2.29s.14-1.57.38-2.29V6.62H1.29C.47 8.24 0 10.06 0 12s.47 3.76 1.29 5.38l3.98-3.09z" /><path fill="#EA4335" d="M12 4.75c1.77 0 3.35.61 4.6 1.8l3.42-3.42C17.95 1.19 15.24 0 12 0 7.31 0 3.26 2.7 1.29 6.62l3.98 3.09C6.22 6.86 8.87 4.75 12 4.75z" /></svg>
@@ -513,7 +542,7 @@ function Money({ v }) {
   return taka(n)
 }
 
-const HERO_BG = { purple: ['#7c2d12', '#d9480f', '#d4501c'], pink: ['#9a3412', '#f05722', '#ffa66e'], ocean: ['#0b2a5b', '#1f6fd1', '#38c6e0'], sunset: ['#7a1f2b', '#e8542f', '#ffb347'], forest: ['#0d3b2e', '#1f8a5b', '#7bd88f'], night: ['#0f0c0a', '#1f1b18', '#c2410c'] }
+const HERO_BG = { purple: ['#d9480f', '#f05722', '#ff8a4c'], pink: ['#c63f10', '#f05722', '#ffa66e'], ocean: ['#0b2a5b', '#1f6fd1', '#38c6e0'], sunset: ['#7a1f2b', '#e8542f', '#ffb347'], forest: ['#0d3b2e', '#1f8a5b', '#7bd88f'], night: ['#0f0c0a', '#1f1b18', '#e04a14'] }
 const heroBg = x => {
   if (x.bg === 'custom' && /^#[0-9a-f]{6}$/i.test(x.c1 || '') && /^#[0-9a-f]{6}$/i.test(x.c2 || '')) return `linear-gradient(120deg,${x.c1},${x.c2})`
   const c = HERO_BG[x.bg] || HERO_BG.purple
@@ -549,10 +578,14 @@ function BannerImpl({ shop, go, open, cats, prods }) {
   useEffect(() => { setSeen(new Set([0, 1])) }, [list])
   // Picture shapes: a wide (landscape) picture next to text never fits on a phone, so it is shown as a whole-picture slide instead.
   const [ars, setArs] = useState(() => ({ ...ARS }))
+  // Every picture slide is measured (the ones on screen first), so the banner can take the picture's real shape
+  // and show the whole picture on any screen. The banner height comes from its tallest slide, so it never jumps.
+  const [later, setLater] = useState(false)
+  useEffect(() => { const t = setTimeout(() => setLater(true), 1500); return () => clearTimeout(t) }, [])
   useEffect(() => {
     let on = true
     list.forEach((x, k) => {
-      if (!seen.has(k) || !x.image || x.layout === 'cover' || ARS[x.image] !== undefined) return
+      if ((!seen.has(k) && !later) || !x.image || ARS[x.image] !== undefined) return
       const im = new Image(), done = v => { ARS[x.image] = v; if (on) setArs(a => (a[x.image] === v ? a : { ...a, [x.image]: v })) }
       im.decoding = 'async'
       im.onload = () => done((im.naturalWidth || 1) / (im.naturalHeight || 1))
@@ -560,7 +593,7 @@ function BannerImpl({ shop, go, open, cats, prods }) {
       im.src = x.image
     })
     return () => { on = false }
-  }, [list, seen])
+  }, [list, seen, later])
   // autoplay stops while the banner is scrolled off screen or the tab is hidden (no work nobody can see)
   useEffect(() => {
     const el = box.current; if (!el || typeof IntersectionObserver === 'undefined') return
@@ -589,25 +622,23 @@ function BannerImpl({ shop, go, open, cats, prods }) {
     if (s.m && n > 1 && Math.abs(dx) > 40 && Math.abs(dx) > Math.abs(dy) * 1.3) setI(k => (k % n + (dx < 0 ? 1 : -1) + n) % n)
   }
   const x0 = list[cur]
-  // On phones the banner takes the shape of a whole-picture slide, so the full picture shows with no empty bars.
-  const ar0 = x0.image && x0.layout !== 'cover' ? ars[x0.image] : 0
-  const fit = !!ar0 && (x0.layout === 'full' || ar0 >= 1.25)
+  const arOf = x => { const a = x.image ? ars[x.image] : 0; return a ? { '--ar': Math.min(4, Math.max(.8, a)).toFixed(3) } : undefined }
   return <div className="bw" ref={box} role="region" aria-roledescription="carousel" aria-label="Offers">
-    <div className={'banner hb' + (live(x0) ? ' lk' : '') + (fit ? ' fit' : '')} style={fit ? { '--ar': Math.min(3, Math.max(1.15, ar0)) } : undefined} onPointerDown={down} onPointerMove={move} onPointerUp={up} onPointerCancel={e => { if (sw.current) sw.current.m = true; setHold(false) }} onClick={() => { if (!sw.current?.m && live(x0)) act(x0) }}>
+    <div className={'banner hb' + (live(x0) ? ' lk' : '')} onPointerDown={down} onPointerMove={move} onPointerUp={up} onPointerCancel={e => { if (sw.current) sw.current.m = true; setHold(false) }} onClick={() => { if (!sw.current?.m && live(x0)) act(x0) }}>
       {list.map((x, k) => {
         const cov = x.layout === 'cover' && !!x.image, art = x.image || x.emoji || '🛡️', btn = x.cta === undefined ? 'Shop Now' : x.cta
         // "Picture only": the whole picture is always visible (never cropped); a blurred copy fills any spare space
         const wide = !!x.image && x.layout !== 'cover' && (x.layout === 'full' || ars[x.image] >= 1.25)
         const ld = seen.has(k), pr = k === 0 ? 'high' : undefined
-        if (wide) return <div key={k} className={'bs full' + (k === cur ? ' on' : '')} style={{ background: heroBg(x) }} aria-hidden={k !== cur} aria-label={`Slide ${k + 1} of ${n}`}>
+        if (wide) return <div key={k} className={'bs full' + (k === cur ? ' on' : '')} style={{ background: heroBg(x), ...arOf(x) }} aria-hidden={k !== cur} aria-label={`Slide ${k + 1} of ${n}`}>
           {ld && <><img className="bfull-bg" src={x.image} alt="" aria-hidden="true" decoding="async" draggable="false" />
-          <img className="bfull" src={x.image} alt="Special offer" decoding="async" draggable="false" fetchpriority={pr} /></>}
+          <img className="bfull" src={x.image} alt="Special offer" decoding="async" draggable="false" {...fp(pr)} /></>}
         </div>
-        return <div key={k} className={'bs' + (k === cur ? ' on' : '') + (cov ? ' cov' : '') + (!cov && x.image ? ' pic' : '') + (x.tone === 'dark' ? ' dk' : '')} style={{ background: heroBg(x) }} aria-hidden={k !== cur} aria-label={`Slide ${k + 1} of ${n}`}>
-          {cov && ld && <img className="bcov" src={x.image} alt="" decoding="async" draggable="false" fetchpriority={pr} />}
+        return <div key={k} className={'bs' + (k === cur ? ' on' : '') + (cov ? ' cov' : '') + (!cov && x.image ? ' pic' : '') + (x.tone === 'dark' ? ' dk' : '')} style={{ background: heroBg(x), ...(cov ? arOf(x) : null) }} aria-hidden={k !== cur} aria-label={`Slide ${k + 1} of ${n}`}>
+          {cov && ld && <><img className="bfull-bg" src={x.image} alt="" aria-hidden="true" decoding="async" draggable="false" /><img className="bcov" src={x.image} alt="" decoding="async" draggable="false" {...fp(pr)} /></>}
           <div className="bt">{x.chip && <span className="bchip">{x.chip}</span>}<h3>{x.lines.split('|').map((l, j) => <span key={j}>{l}</span>)}</h3>{x.sub && <p className="bsub">{x.sub}</p>}
             {btn && <button type="button" className="bshop" tabIndex={k === cur ? 0 : -1} onClick={e => { e.stopPropagation(); act(x) }}>{btn}<i>↗</i></button>}</div>
-          {!cov && (x.image ? (ars[x.image] === undefined || !ld ? null : <img className="bart" src={x.image} alt="" decoding="async" draggable="false" fetchpriority={pr} />) : <div className="be"><Glyph v={art} /></div>)}
+          {!cov && (x.image ? (ars[x.image] === undefined || !ld ? null : <img className="bart" src={x.image} alt="" decoding="async" draggable="false" {...fp(pr)} />) : <div className="be"><Glyph v={art} /></div>)}
         </div>
       })}
     </div>
@@ -658,6 +689,10 @@ const Nav = memo(({ s: sp, count, tab, onSearch }) => {
       if (moved.length) { void nav.offsetWidth; moved.forEach(x => { x.style.transition = ''; x.style.transform = '' }) }
     }
     place(prev.i < 0 || i < 0, now)
+    // liquid drop: it stretches while it slides to the new tab, then settles (scale only, runs on the GPU)
+    if (prev.i >= 0 && i >= 0 && prev.i !== i && !NOMOTION && !document.documentElement.classList.contains('lite-user') && typeof b.animate === 'function') {
+      try { b.animate([{ scale: '1 1' }, { scale: '1.28 .78', offset: 0.35 }, { scale: '.96 1.04', offset: 0.7 }, { scale: '1 1' }], { duration: 560, easing: 'cubic-bezier(.3,.7,.4,1)' }) } catch { /* older browser: plain slide */ }
+    }
     last.current = { i, pos: now }
     if (typeof ResizeObserver === 'undefined') return
     let first = true, raf = 0
@@ -669,7 +704,16 @@ const Nav = memo(({ s: sp, count, tab, onSearch }) => {
     ro.observe(nav)
     return () => { ro.disconnect(); cancelAnimationFrame(raf) }
   }, [s, i])
-  return <nav ref={ref} className={'nav lq' + (TABS.includes(s) ? '' : ' hide-m')}><div className="nv-brand"><div className="lk" aria-label="Everymarkt"><img className="bmk" src="/logo-mark.webp?v=4" width="34" height="34" alt="" decoding="async" /><span className="wm" style={{ filter: 'none', opacity: 1, fontSize: 26 }}><span className="bp" style={{ color: '#f05722', filter: 'none', opacity: 1, fontSize: 'inherit' }}>Every</span><span className="bi" style={{ color: '#000', filter: 'none', opacity: 1, fontSize: 'inherit' }}>markt</span></span></div></div><div className="nv-pill"><i ref={blob} className="nv-blob" aria-hidden="true" />{NAV.map(([k, ic, l]) => <button key={k} data-k={k} className={s === k ? 'on' : ''} aria-current={s === k ? 'page' : undefined} aria-label={l} onClick={() => go(k)}><span><Icon n={ic} /></span><b className="nl" data-short={k === 'categories' ? 'Explore' : undefined}>{l}</b>{k === 'cart' && count > 0 && <em key={count}>{count}</em>}</button>)}</div><button type="button" className="nv-fab" aria-label="Search products" onClick={onSearch}><Icon n="search" /></button></nav>
+  // desktop: press "/" anywhere outside a text box to search
+  useEffect(() => {
+    const k = e => { if (e.key !== '/' || e.metaKey || e.ctrlKey || e.altKey) return; const t = e.target; if (t && (t.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(t.tagName))) return; e.preventDefault(); onSearch() }
+    addEventListener('keydown', k); return () => removeEventListener('keydown', k)
+  }, [onSearch])
+  return <nav ref={ref} className={'enav' + (TABS.includes(s) ? '' : ' hide-m') + (s === 'home' ? ' at-home' : '')} aria-label="Main">
+    <button type="button" className="en-brand" aria-label="Everymarkt home" onClick={() => go('home')}><img src="/logo-mark.webp?v=4" width="38" height="38" alt="" decoding="async" /><span className="wm"><span className="bp">Every</span><span className="bi">markt</span></span></button>
+    <button type="button" className="en-search" onClick={onSearch} aria-label="Search products"><Icon n="search" /><span>Search products, brands and shops</span><kbd>/</kbd></button>
+    <div className="en-tabs"><i ref={blob} className="en-ind" aria-hidden="true" />{NAV.map(([k, ic, l]) => <button key={k} data-k={k} className={s === k ? 'on' : ''} aria-current={s === k ? 'page' : undefined} aria-label={l} onClick={() => go(k)}><span className="en-ic"><Icon n={ic} />{k === 'cart' && count > 0 && <em key={count}>{count > 99 ? '99+' : count}</em>}</span><b className="nl">{l}</b></button>)}</div>
+  </nav>
 })
 
 
@@ -729,7 +773,7 @@ function QA({ p, user, say, login }) {
 const ProductCard = memo(({ p, i, add, open, liked, like, eager }) => {
   const so = stockOf(p) === 0, deal = api.dealLive(p) // worked out once per card, not three times
   return <div className={'card rise' + (so ? ' so' : '')} style={{ '--i': Math.min(i, 12) }} onPointerDown={() => warm(imgsOf(p))} onClick={() => open(p)}><Heart on={liked} toggle={() => like(p.id)} />{deal ? <span className="dl">-{api.dealPct(p)}%</span> : isNew(p) && <span className="dl nw">New</span>}<div className="pwrap"><Pic p={p} eager={eager} /><StockTag p={p} /></div>
-    <div className="cinfo"><h4>{p.name}</h4><small>{p.brand || p.tag || shopLabel(p)}{+p.rating > 0 && <em className="crt">★ {(+p.rating).toFixed(1)}{+p.reviews > 0 ? ` (${p.reviews})` : ''}</em>}</small><div className="cfoot"><b>{taka(p.price)}{deal && <s>{taka(p.old_price)}</s>}</b><button className="add" aria-label={so ? 'Sold out' : 'Add to cart'} onClick={e => { e.stopPropagation(); add(p) }}>+</button></div></div></div>
+    <div className="cinfo"><small className="cbr">{p.brand || p.tag || shopLabel(p) || 'Everymarkt'}</small><h4>{p.name}</h4>{+p.rating > 0 && +p.reviews > 0 && <Stars v={p.rating} n={+p.reviews} />}<div className="cfoot"><b>{taka(p.price)}{deal && <s>{taka(p.old_price)}</s>}</b><button className="add" aria-label={so ? 'Sold out' : 'Add to cart'} onClick={e => { e.stopPropagation(); add(p) }}><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" aria-hidden="true"><path d="M12 5v14M5 12h14" /></svg></button></div>{deal && <span className="csave">Limited-time deal</span>}</div></div>
 })
 
 const CHUNK = 24
@@ -890,12 +934,16 @@ const suggest = (prods, refs, skip, n = 8) => {
 // memoised: a rail redraws only when its own products, title or wishlist change (not on every keystroke in search)
 const Rail = memo(({ title, action, list, add, open, wish, like }) => list.length ? <section className="rail"><div className="sec"><span>{title}</span>{action}</div><div className="rail-s">{list.map((p, i) => <ProductCard key={p.id} {...{ p, i, add, open, like }} liked={wish.has(p.id)} />)}</div></section> : null)
 
-const CartItem = memo(({ i, qty }) => <div className="ci2 rise">
-  <div className="ci2-p"><Pic p={i} /></div>
+// one cart line: picture, name, price, quantity stepper, line total, Remove / Save for later
+const CartItem = memo(({ i, qty, later, open }) => <div className="ci2 rise">
+  <button type="button" className="ci2-p" aria-label={'Open ' + i.name} onClick={() => open?.(i)}><Pic p={i} /></button>
   <div className="ci2-b">
-    <div className="ci2-t"><b>{i.name}</b><button type="button" className="ci2-x" aria-label={'Remove ' + i.name} onClick={() => qty(i.key, -i.qty)}><Icon n="trash" /></button></div>
+    <div className="ci2-t"><b>{i.name}</b><b className="ci2-lt">{taka(i.price * i.qty)}</b></div>
     <div className="ci2-s">{i.variant && i.variant !== 'Standard' && <span className="ci2-v">{i.variant}</span>}<small>{taka(i.price)}{i.qty > 1 ? ' each' : ''}</small></div>
-    <div className="ci2-f"><div className="ci2-q"><button type="button" aria-label={'One less ' + i.name} onClick={() => qty(i.key, -1)}>−</button><span aria-live="polite">{i.qty}</span><button type="button" aria-label={'One more ' + i.name} onClick={() => qty(i.key, 1)}>+</button></div><b>{taka(i.price * i.qty)}</b></div>
+    <div className="ci2-f">
+      <div className="ci2-q"><button type="button" aria-label={i.qty === 1 ? 'Remove ' + i.name : 'One less ' + i.name} onClick={() => qty(i.key, -1)}>{i.qty === 1 ? <Icon n="trash" /> : '−'}</button><span aria-live="polite">{i.qty}</span><button type="button" aria-label={'One more ' + i.name} onClick={() => qty(i.key, 1)}>+</button></div>
+      <div className="ci2-a"><button type="button" onClick={() => qty(i.key, -i.qty)}>Remove</button>{later && <button type="button" onClick={() => later(i)}>Save for later</button>}</div>
+    </div>
   </div></div>)
 
 const HINT = ['Waiting for confirmation', 'Being packed for you', 'On its way to you', 'Delivered. Enjoy!', 'This order was cancelled']
@@ -903,7 +951,7 @@ const stLabel = st => STEPS[st] || (st === 4 ? 'Cancelled' : STEPS[0])
 const stIx = o => { const n = Number(o?.status); return Number.isFinite(n) && n >= 0 && n <= 4 ? n : 0 }
 const dOf = v => { const d = new Date(v); return isNaN(d) ? null : d }
 const amt = v => (Number.isFinite(+v) ? +v : 0)
-const OrderCard = memo(({ o, st, open, ret }) => {
+const OrderCard = memo(({ o, st, open, ret, again }) => {
   const its = Array.isArray(o.items) ? o.items : [], n = its.reduce((a, i) => a + (+i.qty || 1), 0), f = its[0] || {}, d = dOf(o.created_at), done = st >= 3
   return <div className={'oc2 s' + st} role="button" tabIndex={0} aria-label={`Order ${o.order_no}, ${stLabel(st)}`} onClick={() => open(o)} onKeyDown={e => (e.key === 'Enter' || e.key === ' ') && (e.preventDefault(), open(o))}>
     <div className="oc2-h"><div><small>Order ID</small><b>#{o.order_no}</b></div><span className={'sp2 s' + st}><i />{stLabel(st)}</span></div>
@@ -911,7 +959,7 @@ const OrderCard = memo(({ o, st, open, ret }) => {
       <div className="oc2-t"><small>{d ? d.toLocaleDateString([], { day: 'numeric', month: 'short', year: 'numeric' }) : 'Order'} · {n} item{n === 1 ? '' : 's'}</small><b>{f.name || 'Your order'}</b><span>{its.length > 1 ? `and ${its.length - 1} more item${its.length > 2 ? 's' : ''}` : f.variant && f.variant !== 'Standard' ? 'Size : ' + f.variant : (o.payment || 'Cash on Delivery')}</span></div>
       <b className="oc2-m">{taka(amt(o.total))}</b></div>
     {st < 4 && <div className="oc2-r" aria-hidden="true">{STEPS.map((_, k) => <i key={k} className={k <= st ? 'on' : ''} />)}</div>}
-    <div className="oc2-f">{ret ? <span className={'rtag r-' + ret.status}>↩ Return: {api.returnLabel(ret)}</span> : <span>{HINT[st]}</span>}<em className={done || st === 4 ? '' : 'dk'}>{done || st === 4 ? 'View details' : 'Track order'}<Icon n="chev" /></em></div></div>
+    <div className="oc2-f">{ret ? <span className={'rtag r-' + ret.status}>↩ Return: {api.returnLabel(ret)}</span> : <span>{HINT[st]}</span>}<span className="oc2-b">{(done || st === 4) && again && its.length > 0 && <button type="button" className="oc2-ag" onClick={e => { e.stopPropagation(); again(o) }}><Icon n="ret" />Buy again</button>}<em className={done || st === 4 ? '' : 'dk'}>{done || st === 4 ? 'Details' : 'Track order'}<Icon n="chev" /></em></span></div></div>
 })
 /* status illustration for the order screen: received, packing, rider on a scooter, delivered, cancelled */
 const OrderArt = memo(({ st }) => <div className={'os-art s' + st} aria-hidden="true"><svg viewBox="0 0 160 140" width="160" height="140">
@@ -1038,6 +1086,53 @@ const Suggest = memo(({ q, idx, cats, shops, recent, onPick, onClearRecent }) =>
   </div>
 })
 
+// "Search by photo" button: opens the camera or the gallery (phones offer both for accept="image/*")
+const PhotoBtn = ({ onFile, cls = '' }) => {
+  const inp = useRef(null)
+  return <label className={'cam ' + cls} role="button" tabIndex={0} aria-label="Search by photo" title="Search by photo" onMouseDown={e => e.preventDefault()} onKeyDown={e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); inp.current?.click() } }}>
+    <Icon n="camera" />{cls.includes('vs-new') && <span>New photo</span>}<input ref={inp} type="file" accept="image/*" tabIndex={-1} onChange={e => { const f = e.target.files?.[0]; e.target.value = ''; if (f) onFile(f) }} /></label>
+}
+// Search by photo: the photo is fingerprinted in the browser and compared with every product picture.
+// The matching code (lib/visual.js) is downloaded only when someone uses it, so the store stays as small as before.
+function VisualSearch({ file: f0, prods, cats, gp, back, loading }) {
+  const [file, setFile] = useState(f0), [st, setSt] = useState({ done: 0, total: 0, ranked: NONE }), [err, setErr] = useState(''), [cat, setCat] = useState('all'), [busy, setBusy] = useState(true)
+  const url = useMemo(() => (file ? URL.createObjectURL(file) : null), [file])
+  useEffect(() => () => { if (url) URL.revokeObjectURL(url) }, [url])
+  useEffect(() => {
+    if (!file || !prods.length) return
+    const ac = new AbortController(); let on = true
+    setErr(''); setCat('all'); setBusy(true); setSt({ done: 0, total: 0, ranked: NONE })
+    import('./lib/visual.js').then(async v => {
+      if (!/^image\//.test(file.type || 'image/') || file.size > 30 * 1024 * 1024) throw new Error('bad file')
+      const q = await v.fingerprintFile(file)
+      await v.rankByPhoto(q, prods, { signal: ac.signal, onProgress: x => { if (on) startTransition(() => setSt(x)) } })
+      if (on) setBusy(false)
+    }).catch(() => { if (on) { setBusy(false); setErr('This photo could not be read. Try another photo (JPG or PNG).') } })
+    return () => { on = false; ac.abort() }
+  }, [file, prods])
+  // "close" is relative to the best match: within 0.1 of it and above 0.5 (wrong products usually score around 0.45)
+  const good = useMemo(() => { const top = st.ranked[0]?.s || 0; return st.ranked.filter(x => x.s >= Math.max(0.5, top - 0.1)) }, [st.ranked])
+  const close = st.ranked // everything, most similar first; the count above says how many are close
+  const catsHere = useMemo(() => { const m = new Map(); close.slice(0, 40).forEach(({ p }) => { if (p.category_id != null) m.set(String(p.category_id), (m.get(String(p.category_id)) || 0) + 1) }); return [...m.entries()].sort((a, b) => b[1] - a[1]).slice(0, 6).map(([id]) => cats.find(c => String(c.id) === id)).filter(Boolean) }, [close, cats])
+  const list = useMemo(() => (cat === 'all' ? close : close.filter(x => String(x.p.category_id) === cat)).slice(0, 60).map(x => x.p), [close, cat])
+  const pct = st.total ? st.done / st.total : 0
+  const waiting = loading || !prods.length
+  return <><Hdr title="Search by photo" back={back} /><div className="scr vs">
+    <section className="vs-q" aria-live="polite">
+      <div className="vs-img">{url && <img src={url} alt="Your photo" decoding="async" />}</div>
+      <div className="vs-t">
+        <b>{err ? 'Could not use this photo' : waiting || busy ? 'Finding similar products…' : good.length ? `${good.length} close match${good.length === 1 ? '' : 'es'}` : 'No close match'}</b>
+        <small>{err || (waiting ? 'Loading the store…' : busy ? `Checked ${st.done} of ${st.total} products` : good.length ? 'Closest matches first, then more like it' : 'Nothing looks very close. Closest first; a clearer photo of just the product helps.')}</small>
+        {(busy || waiting) && !err && <i className="vs-bar" aria-hidden="true"><em style={{ transform: `scaleX(${pct})` }} /></i>}
+        <PhotoBtn cls="vs-new" onFile={setFile} />
+      </div>
+    </section>
+    <p className="vs-tip">Tip: fill the photo with the product, on a plain background, in good light.</p>
+    {catsHere.length > 1 && <div className="chips" role="tablist" aria-label="Filter by category"><button type="button" role="tab" aria-selected={cat === 'all'} className={cat === 'all' ? 'on' : ''} onClick={() => setCat('all')}>All</button>{catsHere.map(c => <button type="button" role="tab" key={c.id} aria-selected={cat === String(c.id)} className={cat === String(c.id) ? 'on' : ''} onClick={() => setCat(String(c.id))}>{c.name}</button>)}</div>}
+    {!err && <Grid list={list} loading={!list.length && (busy || waiting)} {...gp} />}
+  </div></>
+}
+
 function SearchScreen({ q0 = '', f0 = F0, idx, prods, cats, shops, loading, back, gp, go, recent, addRecent, clearRecent, seen = NONE }) {
   const [q, setQ] = useState(q0), [f, setF] = useState(f0), [sort, setSort] = useState('rel'), [sheet, setSheet] = useState(false), [foc, setFoc] = useState(false), inp = useRef(null)
   const dq = useDeferredValue(q)
@@ -1054,7 +1149,7 @@ function SearchScreen({ q0 = '', f0 = F0, idx, prods, cats, shops, loading, back
   }
   const closeSheet = useCallback(() => setSheet(false), [])
   return <><Hdr title="Search" back={back} /><div className="scr srch">
-    <div className="sbox"><form className="search" onSubmit={submit} role="search"><Icon n="search" /><input ref={inp} type="search" enterKeyHint="search" placeholder="Search products, brands, shops" aria-label="Search" value={q} onChange={e => setQ(e.target.value)} onFocus={() => setFoc(true)} onBlur={() => setTimeout(() => setFoc(false), 120)} />{q && <button type="button" className="sx" aria-label="Clear search" onMouseDown={e => e.preventDefault()} onClick={() => { setQ(''); inp.current?.focus() }}>✕</button>}</form>
+    <div className="sbox"><form className="search" onSubmit={submit} role="search"><Icon n="search" /><input ref={inp} type="search" enterKeyHint="search" placeholder="Search products, brands, shops" aria-label="Search" value={q} onChange={e => setQ(e.target.value)} onFocus={() => setFoc(true)} onBlur={() => setTimeout(() => setFoc(false), 120)} />{q && <button type="button" className="sx" aria-label="Clear search" onMouseDown={e => e.preventDefault()} onClick={() => { setQ(''); inp.current?.focus() }}>✕</button>}<PhotoBtn onFile={f => go('vsearch', { file: f })} /></form>
       {foc && <Suggest q={q} idx={idx} cats={cats} shops={shops} recent={recent} onPick={pick} onClearRecent={clearRecent} />}</div>
     <div className="tools ftools"><FBtn n={fCount(f)} onClick={() => setSheet(true)} /><select className="inp sort" aria-label="Sort" value={sort} onChange={e => setSort(e.target.value)}><option value="rel">{dq.trim() ? 'Best match' : 'Popular'}</option>{Object.entries(SORTS).filter(([k]) => k !== 'pop').map(([k, v]) => <option key={k} value={k}>{v[0]}</option>)}</select></div>
     <FChips f={f} set={setF} shops={shops} />
@@ -1170,7 +1265,7 @@ const APP_V = '5.0'
 const Profile = memo(({ user, admin, wishCount, place, tab, go, onLogout, authed, onLogin, unread, onBell, active, fee, orderN, followN, pay, setPay, recentN, onClearRecent, onShops, onSaveMe, say }) => {
   const [lite, setLite] = useState(() => typeof document !== 'undefined' && document.documentElement.classList.contains('lite'))
   const [ed, setEd] = useState(null), [busy, setBusy] = useState(false)
-  const toggleLite = () => { const v = !lite; setLite(v); document.documentElement.classList.toggle('lite', v); try { localStorage.setItem('pk_lite', JSON.stringify(v)) } catch { /* storage unavailable */ } say(v ? 'Data saver on' : 'Data saver off') }
+  const toggleLite = () => { const v = !lite; setLite(v); document.documentElement.classList.toggle('lite', v); document.documentElement.classList.toggle('lite-user', v); try { localStorage.setItem('pk_lite', JSON.stringify(v)) } catch { /* storage unavailable */ } say(v ? 'Data saver on' : 'Data saver off') }
   const name = authed ? String(user?.name || 'Everymarkt shopper').trim() : 'Guest'
   const sub = authed ? user?.email || user?.mobile || user?.phone || '' : 'Log in or create an account'
   const promo = !authed ? ['Join Everymarkt', 'Log in to order, track your deliveries and keep your wishlist on every device.', 'Log in', onLogin, null]
@@ -1292,7 +1387,7 @@ const HaatArt = () => <svg className="w2-svg" viewBox="0 0 360 300" role="img" a
     <circle cx="112" cy="214" r="9" fill="#a8664a" /><path d="M104 212a9 9 0 0 1 17-2l1 8c-2-8-12-10-18-6z" fill="#2b170f" />
     <path d="M100 228c2-6 7-8 12-8s10 2 12 8l4 34h-32z" fill="#e86a4a" /><path d="M98 226c8 6 20 6 28-2l2 14c-10 6-22 6-32 0z" fill="#ffd36b" opacity=".95" />
     <path d="M104 262l-2 30M118 262l2 30" stroke="#5a3a6a" strokeWidth="6" strokeLinecap="round" />
-    <rect x="124" y="242" width="16" height="18" rx="3" fill="#f05722" /><path d="M128 242a4 4 0 0 1 8 0" fill="none" stroke="#c2410c" strokeWidth="2" /><circle cx="132" cy="251" r="3" fill="#fff" />
+    <rect x="124" y="242" width="16" height="18" rx="3" fill="#f05722" /><path d="M128 242a4 4 0 0 1 8 0" fill="none" stroke="#e04a14" strokeWidth="2" /><circle cx="132" cy="251" r="3" fill="#fff" />
   </g>
   {/* second shopper: man in a panjabi carrying a gadget box */}
   <g className="w2-wk d2">
@@ -1340,7 +1435,7 @@ function Welcome({ user, bye = false, onStart, onLogin, onSignup }) {
     <div className="wx-bg" aria-hidden="true"><i /><i /><i /></div>
     {!bye && <button type="button" className="wx-skip" onClick={() => leave(onStart)}>Skip</button>}
     <header className="wx-top">
-      <span className="wx-brand" aria-label="Everymarkt"><img src="/logo-mark.webp?v=4" width="46" height="46" alt="" decoding="async" fetchpriority="high" /><b><span>Every</span>markt</b></span>
+      <span className="wx-brand" aria-label="Everymarkt"><img src="/logo-mark.webp?v=4" width="46" height="46" alt="" decoding="async" {...fp('high')} /><b><span>Every</span>markt</b></span>
       <span className={'wx-kick' + (bye ? ' bye' : '')}>{bye ? 'Logged out safely' : user ? `${wxHello()}${first ? ', ' + first : ''}` : 'Your online haat'}</span>
       {bye ? <h1>See you again soon.<br /><b>Your cart is still here.</b></h1> : <h1>Everything you need,<br /><b>from shops you trust.</b></h1>}
       <p className="wx-bn" lang="bn">সবার জন্য সব কিছু, আপনার দরজায়</p>
@@ -1844,6 +1939,11 @@ export default function App() {
     if (!added) return say(skipped ? 'These items are no longer available' : 'Nothing to add from this order', 2600)
     setCart(m); say(skipped ? `Added to your cart · ${skipped} item${skipped === 1 ? ' is' : 's are'} no longer available` : 'Items added to your cart', skipped ? 3200 : 1800); tab('cart')
   }
+  const reorderR = useRef(reorder); reorderR.current = reorder
+  const buyAgain = useCallback(o => reorderR.current(o), [])
+  // "Save for later": the item moves to the wishlist and leaves the cart
+  const saveLater = useCallback(i => { setWish(w => (w.includes(i.id) ? w : [...w, i.id])); setCart(c => c.filter(x => x.key !== i.key)); say('Saved to your wishlist') }, [say])
+  const openLine = useCallback(i => { const p = byIdR.current.get(String(i.id)); if (p) open(p) }, [open])
   const cartSugg = useMemo(() => { if (s !== 'cart' || !cart.length) return NONE; const inCart = new Set(cart.map(i => i.id)); return suggest(prods, prods.filter(p => inCart.has(p.id)), inCart, 8) }, [s, cart, prods])
 
   const login = async e => {
@@ -1949,7 +2049,7 @@ export default function App() {
   const adminDo = async (fn, ok) => { if (!admin) return; try { await fn(); await load(); say(ok) } catch (e) { say(e?.message || 'Something went wrong. Try again.') } }
 
   let body
-  if (s === 'splash') return <div className="app"><div className="splash"><div className="lgcard sp-card" style={SPLASH.card}><div className="lk col" aria-label="Everymarkt" style={SPLASH.lk}><img className="bmk" src="/logo-mark.webp?v=4" width="76" height="76" alt="" decoding="async" fetchpriority="high" style={SPLASH.img} /><span className="wm" style={SPLASH.wm}><span className="bp">Every</span><span className="bi">markt</span></span></div></div><div>Everything you need, from shops you trust</div><div className="sbar"><i /></div></div></div>
+  if (s === 'splash') return <div className="app"><div className="splash"><div className="lgcard sp-card" style={SPLASH.card}><div className="lk col" aria-label="Everymarkt" style={SPLASH.lk}><img className="bmk" src="/logo-mark.webp?v=4" width="76" height="76" alt="" decoding="async" {...fp('high')} style={SPLASH.img} /><span className="wm" style={SPLASH.wm}><span className="bp">Every</span><span className="bi">markt</span></span></div></div><div>Everything you need, from shops you trust</div><div className="sbar"><i /></div></div></div>
 
   if (s === 'ob') body = <Welcome user={authed ? user : null} bye={!!cur.bye} onStart={() => tab('home')} onLogin={() => { tab('home'); goLogin() }} onSignup={() => { tab('home'); pending.current = null; setMode('signup'); go('auth') }} />
 
@@ -1959,21 +2059,28 @@ export default function App() {
   // Home header: the location bar and the search stay pinned, the greeting scrolls away between them.
   // "scd" is toggled straight on the element (no re-render) so the pinned bars get their white background.
   if (s === 'home') body = <div className="scr hm hm2" onScroll={e => { const el = e.currentTarget, on = el.scrollTop > 6; if (on !== el.classList.contains('scd')) el.classList.toggle('scd', on) }}>
-    <div className="hm-bar">
-      <div className="topbar hm-top"><button type="button" className="hm-loc" aria-label="Change delivery location" onClick={() => go('address')}><span className="hl-pin"><Icon n="pin" /></span><span className="hl-t"><small>{okLL(loc.lat, loc.lng) ? 'Delivery to' : 'Set delivery location'}</small><b><span>{fullAddr(loc) || loc.city || 'Tap to pin your address'}</span><i aria-hidden="true">⌄</i></b></span></button><div className="tbr"><NotifBell n={unread} authed={!!user?.id && user.id !== 'local'} onOpen={openBell} /><button className="ib" aria-label="Open cart" onClick={() => tab('cart')}><Icon n="bag" />{count > 0 && <em className="cb" key={count}>{count}</em>}</button></div></div>
+    <header className="eh eh-top-w">
+      <div className="eh-top"><span className="eh-logo" aria-label="Everymarkt"><img src="/logo-mark.webp?v=4" width="34" height="34" alt="" decoding="async" {...fp('high')} /><span className="wm"><span>Every</span><span>markt</span></span></span>
+        <div className="tbr"><NotifBell n={unread} authed={!!user?.id && user.id !== 'local'} onOpen={openBell} /><button className="ib" aria-label="Open cart" onClick={() => tab('cart')}><Icon n="bag" />{count > 0 && <em className="cb" key={count}>{count > 99 ? '99+' : count}</em>}</button></div></div>
+    </header>
+    <div className="eh-srch">
+        <form className="search" role="search" onSubmit={e => { e.preventDefault(); const t = q.trim(); if (t) addRecent(t); e.currentTarget.querySelector('input')?.blur(); go('search', { q: t }) }}><Icon n="search" /><input type="search" enterKeyHint="search" placeholder="Search Everymarkt" aria-label="Search products" value={q} onChange={e => setQ(e.target.value)} onFocus={() => setSgOn(true)} onBlur={() => setTimeout(() => setSgOn(false), 120)} />{q && <button type="button" className="sx" aria-label="Clear search" onMouseDown={e => e.preventDefault()} onClick={() => setQ('')}>✕</button>}<PhotoBtn onFile={f => { setSgOn(false); go('vsearch', { file: f }) }} /><button type="button" className="sf" aria-label="Search with filters" onMouseDown={e => e.preventDefault()} onClick={() => go('search', { q: q.trim() })}><Icon n="sliders" /></button></form>
+        {sgOn && <Suggest q={q} idx={idx} cats={cats} shops={shops} recent={recent} onClearRecent={clearRecent} onPick={({ k, v }) => {
+          setSgOn(false); document.activeElement?.blur?.()
+          if (k === 'q') { addRecent(v); go('search', { q: v }) }
+          else if (k === 'p') { addRecent(q); open(v) }
+          else if (k === 'c') go('category', { c: v })
+          else if (k === 'b') go('search', { q: '', f: { ...F0, brands: [v] } })
+          else if (k === 's') go('shop', { shop: v })
+        }} />}
     </div>
-    {!dq && <h1 className="hm-hl">{greet()}{authed ? ', ' + String(user?.name || 'there').trim().split(/\s+/)[0] : ''}<br /><em>{authed ? 'what are you shopping for?' : 'welcome to Everymarkt.'}</em></h1>}
-    <div className="hstick">
-      <form className="search" role="search" onSubmit={e => { e.preventDefault(); const t = q.trim(); if (t) addRecent(t); e.currentTarget.querySelector('input')?.blur(); go('search', { q: t }) }}><Icon n="search" /><input type="search" enterKeyHint="search" placeholder="What are you looking for?" aria-label="Search products" value={q} onChange={e => setQ(e.target.value)} onFocus={() => setSgOn(true)} onBlur={() => setTimeout(() => setSgOn(false), 120)} />{q && <button type="button" className="sx" aria-label="Clear search" onMouseDown={e => e.preventDefault()} onClick={() => setQ('')}>✕</button>}<button type="button" className="sf" aria-label="Search with filters" onMouseDown={e => e.preventDefault()} onClick={() => go('search', { q: q.trim() })}><Icon n="sliders" /></button></form>
-      {sgOn && <Suggest q={q} idx={idx} cats={cats} shops={shops} recent={recent} onClearRecent={clearRecent} onPick={({ k, v }) => {
-        setSgOn(false); document.activeElement?.blur?.()
-        if (k === 'q') { addRecent(v); go('search', { q: v }) }
-        else if (k === 'p') { addRecent(q); open(v) }
-        else if (k === 'c') go('category', { c: v })
-        else if (k === 'b') go('search', { q: '', f: { ...F0, brands: [v] } })
-        else if (k === 's') go('shop', { shop: v })
-      }} />}
-    </div>
+    <header className="eh eh2">
+      {!dq && <>
+        <button type="button" className="eh-loc" aria-label="Change delivery location" onClick={() => go('address')}><Icon n="pin" /><span>{okLL(loc.lat, loc.lng) ? <>Deliver to <b>{fullAddr(loc) || loc.city}</b></> : <b>Set your delivery location</b>}</span><i aria-hidden="true">›</i></button>
+        <div className="eh-chips" role="list" aria-label="Quick links"><button type="button" role="listitem" className="on" onClick={() => tab('categories')}><Icon n="grid" />All</button>{deals.length > 0 && <button type="button" role="listitem" onClick={() => go('search', { q: '', f: { ...F0, deal: true } })}><BoltIc />Deals</button>}{cats.slice(0, 10).map(c => <button type="button" role="listitem" key={c.id} onClick={() => go('category', { c })}>{c.name}</button>)}</div>
+      </>}
+    </header>
+    {!dq && authed && <p className="hm-hi2">{greet()}, <b>{String(user?.name || 'there').trim().split(/\s+/)[0]}</b></p>}
     {!dq && <>
       <div className="hm-hero"><Banner shop={tab} go={go} open={open} cats={cats} prods={prods} /></div>
       {cats.length > 0 && <section className="hcat"><div className="sec"><span>Shop by category</span><a onClick={() => tab('categories')}>See all</a></div>
@@ -2009,6 +2116,8 @@ export default function App() {
 
   if (s === 'search') body = <SearchScreen key={'srch' + stack.length} q0={cur.q || ''} f0={cur.f || F0} {...{ idx, prods, cats, shops, loading, back, gp, go, recent, addRecent, clearRecent }} seen={rvList} />
 
+  if (s === 'vsearch') body = <VisualSearch key={'vs' + stack.length} file={cur.file} prods={prods} cats={cats} gp={gp} back={back} loading={loading} />
+
   if (s === 'notifications') body = <Notifications list={notifs} back={back} onOpen={openNote} onReadAll={readAll} />
   if (s === 'shop') body = <ShopScreen shop={shops[cur.shop?.id] || cur.shop} prods={prods} loading={loading} back={back} gp={gp} follow={{ on: following, toggle: toggleFollow }} keepCode={keepCode} />
 
@@ -2018,30 +2127,31 @@ export default function App() {
   if (s === 'cart') body = <><Hdr title="My Cart" back={back} right={cart.length > 0 ? <button className="ib" aria-label="Clear cart" onClick={() => { setCart([]); dropCoupon() }}><Icon n="trash" /></button> : <span className="ib ghost" />} /><div className={'scr' + (cart.length ? ' cart2' : ' narrow')}>
     {!cart.length ? <div className="emp"><div className="emp-i"><CartArt /></div><h3>Your cart is empty</h3><p>Browse our categories and add something you like.</p><button className="btn" onClick={() => tab('categories')}>Start shopping</button></div> : <>
       <div className="c2-main">
-        <div className="c2-hd"><h2>Shopping cart</h2><span>{count} item{count === 1 ? '' : 's'}</span></div>
+        <div className="c2-hd"><h2>Shopping cart</h2><span>{count} item{count === 1 ? '' : 's'} · <b><Money v={subtotal} /></b></span></div>
         {delivery.pinned && +dcfg.free_over > 0 && (dcfg.free_zones || []).includes(delivery.zone) && <div className={'fdb' + (delivery.free ? ' on' : '')} role="status"><div><b>{delivery.free ? '🎉 Free delivery unlocked' : `Add ৳${delivery.freeLeft} more for free delivery`}</b><small>Cash on Delivery orders over ৳{+dcfg.free_over}</small></div><i><em style={{ width: Math.min(100, (subtotal - disc) / dcfg.free_over * 100) + '%' }} /></i></div>}
-        <div className="c2-list">{cart.map(i => <CartItem key={i.key} i={i} qty={qty} />)}</div>
+        <div className="c2-list">{cart.map(i => <CartItem key={i.key} i={i} qty={qty} later={saveLater} open={openLine} />)}</div>
         <button type="button" className="c2-back" onClick={() => tab('home')}><Icon n="back" />Continue shopping</button>
+      </div>
+      <aside className="c2-pay" aria-label="Order summary">
+        <h3>Order summary</h3>
+        <button type="button" className={'c2-dl' + (delivery.fee == null ? ' bad' : '')} onClick={() => go('address')}><Icon n="pin" /><span><small>Deliver to {loc.area || loc.city || 'your address'}</small><b>{delivery.fee == null ? OUT_MSG : delivery.label}</b></span><Icon n="chev" /></button>
         {coupon ? <div className="cpn on"><span>🎟️</span><div><b>{coupon.code} applied</b><small>{coupon.free_delivery ? 'Free delivery' : `−৳${Math.round(coupon.discount)}`}{coupon.shop_id ? ' · on ' + shopName(coupon.shop_id, shops) + ' items' : ''} · Cash on Delivery</small></div><button type="button" onClick={dropCoupon}>Remove</button></div>
         : <form className="promo" onSubmit={e => { e.preventDefault(); applyCode(promo) }}><input placeholder="Coupon code" aria-label="Coupon code" autoCapitalize="characters" autoComplete="off" maxLength={20} value={promo} onChange={e => setPromo(e.target.value.toUpperCase().replace(/[^A-Z0-9]/g, ''))} /><button type="submit" disabled={cbusy}>{cbusy ? '…' : 'Apply'}</button></form>}
         {!coupon && pubC.length > 0 && <div className="vch" role="list" aria-label="Coupons you can use">{pubC.slice(0, 6).map(c => <button type="button" role="listitem" key={c.code} className="vc" disabled={cbusy} onClick={() => applyCode(c.code)}><b>{vText(c)}</b><small>{c.shop_id ? shopName(c.shop_id, shops) : 'All of Everymarkt'}{c.min_order > 0 ? ` · ৳${+c.min_order}+` : ''}{c.first_order_only ? ' · first order' : ''}</small><em>{c.code}</em></button>)}</div>}
-      </div>
-      <aside className="c2-pay" aria-label="Payment info">
-        <h3>Payment info</h3>
         <p className="c2-l">Payment method</p>
         <div className="c2-m" role="radiogroup" aria-label="Payment method">{PAYS.map(([n, d], k) => <button key={n} type="button" role="radio" aria-checked={pay === k} className={'c2-r' + (pay === k ? ' on' : '')} onClick={() => setPay(k)}><i aria-hidden="true" /><PayLogo k={k} /><span><b>{n}</b><small>{d}</small></span></button>)}</div>
         {!cod && (coupon || +dcfg.free_over > 0) && <p className="c2-note">Coupons and free delivery apply to Cash on Delivery only.</p>}
-        <button type="button" className={'c2-dl' + (delivery.fee == null ? ' bad' : '')} onClick={() => go('address')}><Icon n="pin" /><span><small>Deliver to {loc.area || loc.city || 'your address'}</small><b>{delivery.fee == null ? OUT_MSG : delivery.label}</b></span><Icon n="chev" /></button>
         <div className="c2-sum">
-          <div><span>Subtotal</span><span><Money v={subtotal} /></span></div>
+          <div><span>Items ({count})</span><span><Money v={subtotal} /></span></div>
           {disc > 0 && <div><span>Coupon {coupon?.code}</span><span className="c2-save">−<Money v={disc} /></span></div>}
           <div><span>Delivery</span><span className={delivery.fee == null ? 'dl-bad' : ''}>{delivery.free && delivery.base > 0 && <s className="dl-was">৳{delivery.base}</s>}{feeTxt(delivery)}</span></div>
           <div className="t"><span>Total</span><span><Money v={total} /></span></div>
         </div>
-        <button type="button" className="c2-go" onClick={toCheckout}>Check out</button>
+        <button type="button" className="c2-go" onClick={toCheckout}>Proceed to checkout</button>
+        <p className="c2-trust"><Icon n="lock" />Secure checkout · Cash on Delivery available</p>
       </aside>
       <div className="c2-more"><Rail title="Add more to your order" list={cartSugg} {...gp} /></div></>}</div>
-    {cart.length > 0 && <div className="buybar c2-bar"><div><small>Total · {count} item{count === 1 ? '' : 's'}</small><b><Money v={total} /></b></div><button className="btn buy" onClick={toCheckout}>Check out</button></div>}</>
+    {cart.length > 0 && <div className="buybar c2-bar"><div><small>Total · {count} item{count === 1 ? '' : 's'}</small><b><Money v={total} /></b></div><button className="btn buy" onClick={toCheckout}>Check out ({count})</button></div>}</>
 
   if (s === 'checkout') body = <><Hdr title="Delivery Details" back={back} /><div className="scr narrow"><Steps n={1} />
     {[['name', 'Full Name', 'name'], ['phone', 'Phone Number (+8801XXXXXXXXX)', 'tel'], ['address', 'House, Road, Area, City / District', 'street-address'], ['note', 'Delivery Instructions (Optional)', 'off']].map(([k, l, ac]) => <input key={k} className="inp" placeholder={l} autoComplete={ac} inputMode={k === 'phone' ? 'tel' : undefined} value={addr[k]} onChange={e => setAddr(a => ({ ...a, [k]: e.target.value }))} />)}
@@ -2072,7 +2182,7 @@ export default function App() {
     body = <div className="scr narrow ol2"><div className="ol-h"><h2>My Orders</h2>{orders.length > 0 && <small>{on.active ? `${on.active} active · ` : ''}{on.all} order{on.all === 1 ? '' : 's'}</small>}</div>
       {orders.length > 0 && <div className="chips ochips">{[['all', 'All', on.all], ['active', 'Active', on.active], ['done', 'Delivered', on.done]].map(([k, l, c]) => <button key={k} className={oflt === k ? 'on' : ''} onClick={() => setOflt(k)}>{l}<span className="cnt">{c}</span></button>)}</div>}
       {!orders.length ? <div className="emp"><div className="emp-i"><OrdersArt /></div><h3>No orders yet</h3><p>Your orders and their live status will show up here.</p><button className="btn" onClick={() => tab('home')}>Start shopping</button></div>
-        : !list.length ? <p className="empty">No {oflt === 'active' ? 'active' : 'delivered'} orders.</p> : list.map(([o, st]) => <OrderCard key={o.id} o={o} st={st} ret={retBy.get(String(o.id))} open={openTrack} />)}</div> }
+        : !list.length ? <p className="empty">No {oflt === 'active' ? 'active' : 'delivered'} orders.</p> : <div className="ol-grid">{list.map(([o, st]) => <OrderCard key={o.id} o={o} st={st} ret={retBy.get(String(o.id))} open={openTrack} again={buyAgain} />)}</div>}</div> }
 
   if (s === 'tracking') { const o = orders.find(x => x.id === cur.order.id) || cur.order, st0 = liveSt[o.order_no] ?? stIx(o), st = st0 >= 0 && st0 <= 4 ? st0 : 0, t = dOf(o.created_at), its = Array.isArray(o.items) ? o.items : [], ad = o.address || {}, sub = its.reduce((x, i) => x + amt(i.price) * (+i.qty || 1), 0), df = o.delivery_fee == null ? null : amt(o.delivery_fee), dc = Math.max(0, sub + (df || 0) - amt(o.total))
     const cour = modeOf(o) === 'courier', z = orderZone(o), fin = st === 3, off = st === 4
@@ -2090,9 +2200,15 @@ export default function App() {
       safe(() => api.getOrders(user?.id), null).then(l => { if (Array.isArray(l)) setOrders(l); say(l ? 'Status is up to date: ' + stLabel(l.find(x => x.id === o.id)?.status ?? st) : 'Could not refresh. Check your connection.', 2400) })
     }
     body = <><Hdr title="Order Status" back={back} right={<button type="button" className="ib" aria-label="Copy order ID" onClick={cpy}><Icon n="copy" /></button>} /><div className="scr narrow os2">
-      <div className="os-hero"><OrderArt st={st} /><h2>{off ? 'Order cancelled' : 'Order Status'}</h2><p>{sub2}</p></div>
+      <div className="os-main">
+      <div className={'os-hero s' + st}><OrderArt st={st} /><div className="os-ht"><small>Order #{o.order_no}</small><h2>{off ? 'Order cancelled' : stLabel(st)}</h2><p>{sub2}</p>{!off && <span className="os-eta"><Icon n="clock" />{fin ? 'Delivered' : 'Arrives: ' + eta}</span>}</div></div>
       {!off && <ol className="os-st" aria-label={'Status: ' + stLabel(st)}>{STEPS.map((l, i) => <li key={l} className={i < st || fin ? 'dn' : i === st ? 'cur' : ''} aria-current={i === st ? 'step' : undefined}><i />{l}</li>)}</ol>}
-      {its.length > 0 && <section className="os-card os-items">{its.map((i, k) => <div className="os-it" key={i.key || k}><div className="os-pic"><Pic p={i} /></div><div className="os-tx"><small>{sub3(i)}</small><b>{i.name}</b><span>{i.variant && i.variant !== 'Standard' ? 'Size : ' + i.variant + ' · ' : ''}Qty : {+i.qty || 1}</span></div><b className="os-pr">{taka(amt(i.price) * (+i.qty || 1))}</b></div>)}</section>}
+      {its.length > 0 && <section className="os-card os-items"><h5>{its.length} item{its.length === 1 ? '' : 's'} in this order</h5>{its.map((i, k) => <div className="os-it" key={i.key || k}><div className="os-pic"><Pic p={i} /></div><div className="os-tx"><small>{sub3(i)}</small><b>{i.name}</b><span>{i.variant && i.variant !== 'Standard' ? 'Size : ' + i.variant + ' · ' : ''}Qty : {+i.qty || 1}</span></div><b className="os-pr">{taka(amt(i.price) * (+i.qty || 1))}</b></div>)}</section>}
+      <div id="os-live"><LiveTrack o={o} st={st} /></div>
+      {!cour && dcfg.require_code && <DeliveryCode o={o} st={st} />}
+      <ReturnCard o={o} st={st} ret={retBy.get(String(o.id))} onStart={() => (authed ? go('return', { order: { ...o, status: st } }) : needLogin('login'))} />
+      </div>
+      <aside className="os-side">
       <section className="os-card os-sum"><h5>Order Summary</h5>
         <div className="os-r"><span>Order ID</span><b className="os-id">{o.order_no}<button type="button" aria-label="Copy order ID" onClick={cpy}><Icon n="copy" /></button></b></div>
         {t && <div className="os-r"><span>Order date</span><b>{t.toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' })}, {t.toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })}</b></div>}
@@ -2101,10 +2217,8 @@ export default function App() {
         <div className="os-r"><span>{cour && o.courier_tracking ? 'Tracking ID' : 'Delivery by'}</span><b>{cour ? (o.courier_tracking || o.courier_name || 'Partner courier') : 'Everymarkt rider'}</b></div>
         <div className="os-r"><span>{fin ? 'Delivery' : 'Estimated delivery'}</span><b className={fin ? 'g' : ''}>{eta}</b></div>
         <div className="os-bill"><div className="os-r"><span>Subtotal</span><b>{taka(sub)}</b></div>{dc > 0.5 && <div className="os-r g"><span>Discount</span><b>−{taka(dc)}</b></div>}<div className="os-r"><span>Delivery{o.delivery_km != null && Number.isFinite(+o.delivery_km) ? ` · ${(+o.delivery_km).toFixed(1)} km` : ''}</span><b className={df == null ? 'g' : ''}>{df == null ? 'Free' : taka(df)}</b></div><div className="os-tot"><span>Total</span><b>{taka(amt(o.total))}</b></div></div></section>
-      <div className="os-cta"><button type="button" className="os-go" onClick={track}>{fin || off ? 'Order again' : 'Track order'}</button><p className={'os-note ' + note[1]} role="status">{note[0]}</p></div>
-      <div id="os-live"><LiveTrack o={o} st={st} /></div>
-      {!cour && dcfg.require_code && <DeliveryCode o={o} st={st} />}
-      <ReturnCard o={o} st={st} ret={retBy.get(String(o.id))} onStart={() => (authed ? go('return', { order: { ...o, status: st } }) : needLogin('login'))} />
+      <div className="os-cta"><button type="button" className="os-go" onClick={track}>{fin || off ? 'Buy again' : 'Track order'}</button><p className={'os-note ' + note[1]} role="status">{note[0]}</p></div>
+      </aside>
     </div></> }
 
   if (s === 'return') body = <ReturnScreen o={cur.order} user={user} back={back} say={say} onDone={r => { if (r) setRets(a => [r, ...a]); say('Request sent. We will update you here and in your notifications.', 3200); back() }} />
@@ -2180,7 +2294,7 @@ function ShopScreen({ shop, prods, loading, back, gp, follow, keepCode = null })
   const shown = useMemo(() => { const k = q.trim().toLowerCase(); return k ? list.filter(x => `${x.name} ${x.brand || ''} ${x.tag || ''}`.toLowerCase().includes(k)) : list }, [list, q])
   const name = shop.name || 'Shop'
   return <><Hdr title={name} back={back} /><div className="scr">
-    {shop.cover_url && <div className="shp-cv"><img src={shop.cover_url} alt="" decoding="async" fetchpriority="high" draggable="false" /></div>}
+    {shop.cover_url && <div className="shp-cv"><img src={shop.cover_url} alt="" decoding="async" {...fp('high')} draggable="false" /></div>}
     <div className={'shp' + (shop.cover_url ? ' has-cv' : '')}><span className="shp-lg">{shop.logo_url ? <img src={shop.logo_url} alt="" decoding="async" draggable="false" /> : <em>{name.trim().charAt(0).toUpperCase()}</em>}</span>
       <div className="shp-t"><b>{name}<i className="vf">✓</i></b><small>{shop.city ? 'Seller · ' + shop.city : 'Verified seller on Everymarkt'}</small><span className="shp-n">{loading ? 'Loading…' : list.length + (list.length === 1 ? ' product' : ' products')}{fc != null && ' · ' + fc + (fc === 1 ? ' follower' : ' followers')}</span></div>
       {shop.id && follow && <button className={'fol' + (followed ? ' on' : '')} aria-pressed={followed} onClick={async () => { const r = await follow.toggle(shop.id); if (r != null) setFc(c => c == null ? c : Math.max(0, c + (r ? 1 : -1))) }}>{followed ? 'Following ✓' : '+ Follow'}</button>}</div>
@@ -2197,6 +2311,7 @@ function ProductScreen({ p, back, addToCart, count, go, liked, like, prods = [],
   useEffect(() => () => clearTimeout(t.current), [])
   const price = p.price * (v?.mult || 1), st = stockOf(p), out = st === 0, maxQ = st == null ? 20 : Math.max(1, Math.min(20, st))
   const add = () => { if (out) return; addToCart(p, v, n); setAdded(true); clearTimeout(t.current); t.current = setTimeout(() => setAdded(false), 1200) }
+  const buyNow = () => { if (out) return; addToCart(p, v, n); go('cart') }
   const more = () => { if (n >= maxQ) { if (st != null) say(`Only ${st} in stock`); return } setN(n + 1) }
   const multi = (p.variants || []).length > 1
   const sugg = useMemo(() => suggest(prods, [p], new Set([p.id]), 8), [prods, p])
@@ -2208,15 +2323,17 @@ function ProductScreen({ p, back, addToCart, count, go, liked, like, prods = [],
   const moreShop = useMemo(() => { if (!p.shop_id) return NONE; const skip = new Set([p.id, ...also.map(x => x.id)]); return prods.filter(x => x.shop_id === p.shop_id && !skip.has(x.id) && x.is_active !== false).sort((a, b) => (stockOf(a) === 0) - (stockOf(b) === 0) || (+b.rating || 0) - (+a.rating || 0) || (+b.reviews || 0) - (+a.reviews || 0)).slice(0, 10) }, [prods, p.id, p.shop_id, also])
   const seenHere = useMemo(() => seen.filter(x => x.id !== p.id).slice(0, 10), [seen, p.id])
   const shopObj = shop?.id ? shop : p.shop_id ? { id: p.shop_id, name: 'this shop' } : null
-  return <><Hdr title="Details" back={back} right={<button className="ib" aria-label="Open cart" onClick={() => go('cart')}><Icon n="bag" />{count > 0 && <em className="cb" key={count}>{count}</em>}</button>} />
+  return <><Hdr title="Details" back={back} right={<button className="ib" aria-label="Open cart" onClick={() => go('cart')}><Icon n="bag" />{count > 0 && <em className="cb" key={count}>{count > 99 ? '99+' : count}</em>}</button>} />
     <div className="scr pd"><div className="pdp"><Gallery p={p} /><div className="fadeUp pdp-info">
       <small className="pk">{[p.brand, p.tag].filter(Boolean).join(' · ') || 'Everymarkt'}</small>
       <div className="row"><h3>{p.name}</h3><div className="pacts"><button className="ib shr" aria-label="Share this product" onClick={() => shareProduct(p, say)}><Icon n="share" /></button><Heart on={liked} toggle={() => like(p.id)} inl /></div></div>
       {deal && <div className="dealbar"><b className="rt"><i className="rt-i bolt sm"><BoltIc /></i>Flash deal -{api.dealPct(p)}%</b><span>Ends in <Countdown end={p.deal_ends_at} /></span></div>}
       {/* only real reviews get stars; a product without reviews says "New" instead of a made-up rating */}
       {(p.reviews || 0) > 0 && p.rating != null
-        ? <small style={{ color: '#8a817a' }}>★ {Number(p.rating).toFixed(1)} ({p.reviews > 999 ? (p.reviews / 1000).toFixed(1) + 'k' : p.reviews} review{p.reviews === 1 ? '' : 's'})</small>
-        : <small style={{ color: '#8a817a' }}>New on Everymarkt · no reviews yet</small>}
+        ? <div className="pd-rt"><b>{Number(p.rating).toFixed(1)}</b><Stars v={p.rating} /><small>{p.reviews > 999 ? (p.reviews / 1000).toFixed(1) + 'k' : p.reviews} review{p.reviews === 1 ? '' : 's'}</small></div>
+        : <small className="pd-rt nw">New on Everymarkt · no reviews yet</small>}
+      <div className="pd-price"><b>{taka(price)}</b>{deal && <><s>{taka(p.old_price * (v?.mult || 1))}</s><em>Save {taka((p.old_price - p.price) * (v?.mult || 1))}</em></>}</div>
+      <ul className="pd-perks"><li><Icon n="truck" />Delivered by Everymarkt</li><li><Icon n="card" />Cash on delivery</li><li><Icon n="ret" />{api.RETURN_DAYS}-day returns</li></ul>
       {out ? <div className="stl so" role="status"><i />Sold out · check back soon</div> : st != null && st <= LOW ? <div className="stl" role="status"><i />Only {st} left in stock · order soon</div> : null}
       {shop ? (() => { const sh = shop.id ? shop : { id: p.shop_id, name: 'Marketplace seller' }; const openShop = () => go('shop', { shop: sh }); return <div className="store link" role="button" tabIndex={0} aria-label={'View shop ' + (sh.name || '')} onClick={openShop} onKeyDown={e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); openShop() } }}><span className="sl shop">{sh.logo_url ? <img src={sh.logo_url} alt="" decoding="async" draggable="false" /> : <em>{(sh.name || 'S').trim().charAt(0).toUpperCase()}</em>}</span><div><b>{sh.name || 'Marketplace seller'}<i className="vf">✓</i></b><small>{sh.city ? 'Seller · ' + sh.city : 'Verified seller on Everymarkt'}</small></div><span className="fl">View shop</span></div> })()
         : <div className="store"><span className="sl"><Glyph v="🛡️" /></span><div><b><span className="bp">Every</span><span className="bi">markt</span> Store<i className="vf">✓</i></b><small>Official store</small></div><span className="fl">Verified</span></div>}
@@ -2230,7 +2347,7 @@ function ProductScreen({ p, back, addToCart, count, go, liked, like, prods = [],
       {moreShop.length > 0 && <Rail title={'More from ' + (shopObj?.name || 'this shop')} action={shopObj?.id && <a onClick={() => go('shop', { shop: shopObj })}>View shop</a>} list={moreShop} add={addToCart} open={open} wish={wish} like={like} />}
       {sugg.length > 0 && <Rail title="You may also like" list={sugg} add={addToCart} open={open} wish={wish} like={like} />}
       {seenHere.length > 0 && <Rail title="Recently viewed" list={seenHere} add={addToCart} open={open} wish={wish} like={like} />}</div>
-    <div className="buybar"><div><small>Total price</small><b><Money v={price * n} />{deal && <s className="old">{taka(p.old_price * (v?.mult || 1) * n)}</s>}</b></div><button className={'btn buy' + (added ? ' done' : '')} disabled={out} onClick={add}><Icon n="bag" />{out ? 'Sold out' : added ? 'Added ✓' : 'Add to Cart'}</button></div></>
+    <div className="buybar"><div><small>Total price</small><b><Money v={price * n} />{deal && <s className="old">{taka(p.old_price * (v?.mult || 1) * n)}</s>}</b></div><div className="bb-acts"><button className={'btn buy o2' + (added ? ' done' : '')} disabled={out} onClick={add}><Icon n="bag" /><span>{out ? 'Sold out' : added ? 'Added ✓' : 'Add to Cart'}</span></button>{!out && <button className="btn buy" onClick={buyNow}>Buy Now</button>}</div></div></>
 }
 /* ===== Motion system: every effect animates transform / opacity only, so the GPU does the work ===== */
 

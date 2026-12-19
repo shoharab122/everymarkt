@@ -5,11 +5,11 @@
 html,body{margin:0;overscroll-behavior:none;background:#f9efea}
 .slx,.slx *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
 .slx{
-  --p1:#c2410c;--p2:#d9480f;--p3:#f05722;--p:#f05722;--ink:#1f1b18;--mut:#8a817a;--bd:#f0e3dc;--edge:#f6ece6;
+  --p1:#e04a14;--p2:#d9480f;--p3:#f05722;--p:#f05722;--ink:#1f1b18;--mut:#8a817a;--bd:#f0e3dc;--edge:#f6ece6;
   --ok:#1f8a54;--warn:#b86e00;--bad:#c62d4a;
-  --grad:linear-gradient(120deg,#c2410c,#d9480f 50%,#f05722);
-  --glass:linear-gradient(145deg,#ffffff,#fffbf8);--serif:'Zilla Slab','Roboto Slab',Georgia,serif;
-  --sh:0 10px 24px -16px #c2410c66;--sh2:0 18px 34px -16px #c2410c88;
+  --grad:linear-gradient(120deg,#e04a14,#d9480f 50%,#f05722);
+  --glass:linear-gradient(145deg,#ffffff,#fffbf8);--serif:'Inter',system-ui,-apple-system,'Segoe UI',Roboto,sans-serif;
+  --sh:0 10px 24px -16px #e04a1466;--sh2:0 18px 34px -16px #e04a1488;
   --spring:cubic-bezier(.3,1.5,.5,1);--ease:cubic-bezier(.2,.8,.2,1);
   font:15px/1.45 'Inter',system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;-webkit-font-smoothing:antialiased;
   color:var(--ink);background:#fbf3ef;min-height:100vh;min-height:100dvh;position:relative;isolation:isolate
@@ -34,7 +34,7 @@ html,body{margin:0;overscroll-behavior:none;background:#f9efea}
 .slx .bmk{display:block;height:auto;object-fit:contain}
 
 /* ---------- simple top bar (pending / rejected / suspended states) ---------- */
-.sl-top{position:sticky;top:0;z-index:5;background:#ffffffb8;-webkit-backdrop-filter:saturate(160%) blur(16px);backdrop-filter:saturate(160%) blur(16px);border-bottom:1px solid #ffffffd9;box-shadow:0 10px 24px -20px #c2410c77}
+.sl-top{position:sticky;top:0;z-index:5;background:#ffffffb8;-webkit-backdrop-filter:saturate(160%) blur(16px);backdrop-filter:saturate(160%) blur(16px);border-bottom:1px solid #ffffffd9;box-shadow:0 10px 24px -20px #e04a1477}
 .sl-top-in{max-width:1040px;margin:0 auto;display:flex;align-items:center;justify-content:space-between;gap:12px;padding:10px 20px}
 .sl-who{display:flex;align-items:center;gap:12px;flex-wrap:wrap;min-width:0}
 .sl-logo{display:inline-flex;align-items:center;gap:9px;white-space:nowrap}
@@ -45,9 +45,9 @@ html,body{margin:0;overscroll-behavior:none;background:#f9efea}
 
 /* ---------- app shell (rounded card, sidebar, like the admin) ---------- */
 .slx.app{position:fixed;inset:0;min-height:0;padding:20px;display:flex;overflow:hidden}
-.slx .shell{flex:1;min-width:0;display:flex;height:calc(100dvh - 40px);border-radius:34px;background:linear-gradient(180deg,#fff,#fffbf9);border:1px solid #ffffffd9;box-shadow:0 40px 80px -30px #c2410c66,0 0 0 8px #ffffff40;overflow:hidden;animation:saup .5s var(--ease) backwards}
+.slx .shell{flex:1;min-width:0;display:flex;height:calc(100dvh - 40px);border-radius:34px;background:linear-gradient(180deg,#fff,#fffbf9);border:1px solid #ffffffd9;box-shadow:0 40px 80px -30px #e04a1466,0 0 0 8px #ffffff40;overflow:hidden;animation:saup .5s var(--ease) backwards}
 .slx .brand{display:flex;align-items:center;font-weight:800;font-size:1.15rem;padding:0 8px}
-.slx .bm{width:40px;height:40px;border-radius:13px;background:#fff;display:grid;place-items:center;margin-right:10px;flex:none;box-shadow:0 6px 16px #c2410c33}
+.slx .bm{width:40px;height:40px;border-radius:13px;background:#fff;display:grid;place-items:center;margin-right:10px;flex:none;box-shadow:0 6px 16px #e04a1433}
 .slx .bm img{width:26px;height:auto;display:block}
 .slx .sb{width:250px;flex:none;background:#f8f0ec;padding:26px 16px 20px;display:flex;flex-direction:column;overflow-y:auto}
 .slx .me{display:grid;justify-items:center;gap:2px;margin:26px 0;text-align:center;min-width:0}
@@ -58,7 +58,7 @@ html,body{margin:0;overscroll-behavior:none;background:#f9efea}
 .slx .nv{display:grid;gap:4px}
 .slx .sb .nv button{all:unset;cursor:pointer;box-sizing:border-box;display:flex;align-items:center;justify-content:flex-start;gap:12px;min-height:46px;padding:0 14px;border-radius:16px;color:#57504a;font-weight:500;position:relative;transition:background .2s,transform .3s var(--spring)}
 .slx .sb .nv button:active{transform:scale(.97)}
-.slx .sb .nv button.on{color:var(--ink);font-weight:800;background:#fff;box-shadow:0 10px 20px -12px #c2410c66}
+.slx .sb .nv button.on{color:var(--ink);font-weight:800;background:#fff;box-shadow:0 10px 20px -12px #e04a1466}
 .slx .nv .ic{display:grid;place-items:center}.slx .sb .nv button.on .ic{color:var(--p2)}
 @media(hover:hover){.slx .sb .nv button:not(.on):hover{background:#ffffff99}}
 .slx .sp{flex:1;min-height:12px}
@@ -70,7 +70,7 @@ html,body{margin:0;overscroll-behavior:none;background:#f9efea}
 .slx .top{flex:none;display:flex;justify-content:space-between;align-items:center;gap:12px;padding:28px clamp(16px,3vw,40px) 16px;position:relative;z-index:5}
 .slx .top h1{font:700 clamp(1.8rem,3vw,2.5rem)/1.1 var(--serif);letter-spacing:-.4px;margin:0}
 .slx .ta{display:flex;gap:8px;flex:none;align-items:center}
-.slx .ib2{all:unset;cursor:pointer;position:relative;width:44px;height:44px;border-radius:50%;display:grid;place-items:center;background:linear-gradient(145deg,#fff,#f8f0ec);border:1px solid #fff;box-shadow:0 8px 18px -10px #c2410c77,inset 0 1px 0 #fff;color:var(--p1);transition:transform .3s var(--spring),background .2s}
+.slx .ib2{all:unset;cursor:pointer;position:relative;width:44px;height:44px;border-radius:50%;display:grid;place-items:center;background:linear-gradient(145deg,#fff,#f8f0ec);border:1px solid #fff;box-shadow:0 8px 18px -10px #e04a1477,inset 0 1px 0 #fff;color:var(--p1);transition:transform .3s var(--spring),background .2s}
 .slx .ib2:active{transform:scale(.92)}
 @media(hover:hover){.slx .ib2:hover{background:#f5e7df}}
 .slx .mo{display:none}
@@ -103,7 +103,7 @@ input:-webkit-autofill{-webkit-box-shadow:0 0 0 40px #fff inset;-webkit-text-fil
 /* ---------- buttons ---------- */
 .sl-btn{all:unset;box-sizing:border-box;cursor:pointer;display:inline-flex;align-items:center;justify-content:center;gap:6px;min-height:46px;padding:0 20px;border-radius:99px;
   background:var(--grad);background-size:140% 100%;color:#fff;font-weight:700;text-align:center;white-space:nowrap;
-  box-shadow:0 12px 24px -10px #d9480fcc,inset 0 1.5px 0 #ffffff77,inset 0 -8px 14px #7c2d1233;text-shadow:0 1px 2px #7c2d1244;
+  box-shadow:0 12px 24px -10px #d9480fcc,inset 0 1.5px 0 #ffffff77,inset 0 -8px 14px #1c161233;text-shadow:0 1px 2px #1c161244;
   transition:transform .35s var(--spring),box-shadow .3s,opacity .2s;-webkit-user-select:none;user-select:none}
 .sl-btn:active:not(:disabled){transform:scale(.96)}
 .sl-btn:disabled{opacity:.5;cursor:not-allowed}
@@ -138,7 +138,7 @@ input:-webkit-autofill{-webkit-box-shadow:0 0 0 40px #fff inset;-webkit-text-fil
 .sl-stat .sl-mut{font-size:.78rem;font-weight:600;color:var(--mut)}
 
 /* ---------- overview hero ---------- */
-.sl-hero{display:flex;justify-content:space-between;align-items:flex-end;gap:16px;flex-wrap:wrap;position:relative;overflow:hidden;color:#fff;padding:26px 28px;border-radius:28px;background:radial-gradient(70% 90% at 0 0,#f05722 0,transparent 62%),radial-gradient(60% 80% at 100% 100%,#d9480f 0,transparent 60%),linear-gradient(135deg,#c2410c,#d9480f);box-shadow:0 24px 44px -24px #d9480fcc,inset 0 1.5px 0 #ffffff55}
+.sl-hero{display:flex;justify-content:space-between;align-items:flex-end;gap:16px;flex-wrap:wrap;position:relative;overflow:hidden;color:#fff;padding:26px 28px;border-radius:28px;background:radial-gradient(70% 90% at 0 0,#f05722 0,transparent 62%),radial-gradient(60% 80% at 100% 100%,#d9480f 0,transparent 60%),linear-gradient(135deg,#e04a14,#d9480f);box-shadow:0 24px 44px -24px #d9480fcc,inset 0 1.5px 0 #ffffff55}
 .sl-hero::after{content:'';position:absolute;inset:0;background-image:radial-gradient(#ffffff26 1.2px,transparent 1.6px);background-size:22px 22px;-webkit-mask-image:linear-gradient(120deg,transparent 35%,#000);mask-image:linear-gradient(120deg,transparent 35%,#000);pointer-events:none}
 .sl-hero>*{position:relative;z-index:1}
 .sl-hero-k{display:block;font-size:.85rem;font-weight:600;opacity:.88}
@@ -167,7 +167,7 @@ input:-webkit-autofill{-webkit-box-shadow:0 0 0 40px #fff inset;-webkit-text-fil
 .sl-pimg{position:relative;overflow:hidden;background:linear-gradient(145deg,#ffede3,#ffebe0)}
 .sl-pimg img,.sl-ph{display:flex;width:100%;aspect-ratio:4/3;object-fit:contain;align-items:center;justify-content:center;font-size:42px;color:var(--p2);transition:transform .4s}
 .sl-prod:hover .sl-pimg img{transform:scale(1.04)}
-.sl-pimg .sl-badge{position:absolute;top:10px;left:10px;box-shadow:0 6px 14px -6px #c2410c77}
+.sl-pimg .sl-badge{position:absolute;top:10px;left:10px;box-shadow:0 6px 14px -6px #e04a1477}
 .sl-prod.off .sl-pimg img,.sl-prod.off .sl-ph{filter:grayscale(.7);opacity:.65}
 .sl-prod div.b{display:flex;flex-direction:column;gap:2px;padding:14px 15px 15px;flex:1}
 .sl-prod .n{font-weight:700;font-size:.95rem;line-height:1.3;overflow:hidden;text-overflow:ellipsis;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical}
@@ -210,7 +210,7 @@ input:-webkit-autofill{-webkit-box-shadow:0 0 0 40px #fff inset;-webkit-text-fil
 .slx .pg>.sl-card,.slx .pg>.sl-nudge{margin:0}
 
 /* ---------- verification form / waiting ---------- */
-.sl-vf{padding:24px;border-radius:28px;box-shadow:0 30px 60px -30px #c2410c99}
+.sl-vf{padding:24px;border-radius:28px;box-shadow:0 30px 60px -30px #e04a1499}
 .sl-vf-h{display:flex;gap:14px;align-items:center;margin-bottom:12px}
 .sl-vf-h h1{margin:0 0 2px}.sl-vf-h p{margin:0}
 .sl-vf-ic,.sl-state{flex:none;display:grid;place-items:center;color:#fff;background:var(--grad);box-shadow:0 14px 26px -10px #d9480fcc,inset 0 1.5px 0 #ffffff66}
@@ -238,7 +238,7 @@ input:-webkit-autofill{-webkit-box-shadow:0 0 0 40px #fff inset;-webkit-text-fil
 
 /* ---------- sign-in / sign-up (deep orange like the admin sign-in) ---------- */
 .sa{min-height:100vh;min-height:100dvh;display:grid;grid-template-columns:minmax(0,1.05fr) minmax(0,1fr)}
-.sa-hero{position:relative;overflow:hidden;color:#fff;padding:56px 48px;display:flex;flex-direction:column;justify-content:center;gap:14px;background:radial-gradient(120% 60% at 50% -8%,#d9480f 0,#c2410c 48%,#7c2d12 100%)}
+.sa-hero{position:relative;overflow:hidden;color:#fff;padding:56px 48px;display:flex;flex-direction:column;justify-content:center;gap:14px;background:radial-gradient(120% 60% at 50% -8%,#d9480f 0,#e04a14 48%,#d9480f 100%)}
 .sa-hero::before{content:'';position:absolute;inset:-20%;background:radial-gradient(35% 30% at 20% 20%,#f0572288,#0000 70%),radial-gradient(30% 30% at 90% 80%,#f5baa066,#0000 70%);animation:sdrift 24s ease-in-out infinite alternate;pointer-events:none}
 .sa-hero::after{content:'';position:absolute;inset:0;background-image:radial-gradient(#ffffff2e 1.2px,transparent 1.6px);background-size:24px 24px;-webkit-mask-image:linear-gradient(#000,transparent 60%);mask-image:linear-gradient(#000,transparent 60%);pointer-events:none}
 .sa-hero>*{position:relative;z-index:1}
@@ -254,11 +254,11 @@ input:-webkit-autofill{-webkit-box-shadow:0 0 0 40px #fff inset;-webkit-text-fil
 .sa-main{display:grid;place-items:center;padding:32px 20px}
 .sa-card{width:100%;max-width:460px;border-radius:30px;padding:26px 24px;border:1px solid #ffffffd9;
   background:radial-gradient(60% 45% at 12% 8%,#ffe3d3cc,#fff0 70%),radial-gradient(55% 45% at 92% 22%,#ffe2d2cc,#fff0 70%),linear-gradient(160deg,#fff,#fff9f6 55%,#fff8f4);
-  box-shadow:0 30px 70px -26px #c2410caa,0 0 0 6px #ffffff40,inset 0 2px 0 #fff;animation:saup .55s var(--ease) both}
+  box-shadow:0 30px 70px -26px #e04a14aa,0 0 0 6px #ffffff40,inset 0 2px 0 #fff;animation:saup .55s var(--ease) both}
 .sa-card h2{font:700 1.5rem/1.2 var(--serif);margin:16px 0 4px}.sa-card>p.sl-mut{margin:0 0 16px}
 .sa-tabs{display:flex;background:#f8f0ec;border-radius:99px;padding:4px;gap:4px}
 .sa-tabs button{all:unset;cursor:pointer;flex:1;text-align:center;padding:10px;border-radius:99px;font-weight:700;color:#57504a;transition:background .2s}
-.sa-tabs .on{background:#fff;color:var(--p1);box-shadow:0 6px 14px -6px #c2410c55}
+.sa-tabs .on{background:#fff;color:var(--p1);box-shadow:0 6px 14px -6px #e04a1455}
 .sa-pw{display:block;position:relative;margin:0;font-weight:400}
 .sa-pw input{padding-right:72px;display:block}
 .sa-pw button{all:unset;cursor:pointer;position:absolute;right:8px;top:50%;transform:translateY(-50%);min-width:48px;text-align:center;background:#f8f0ec;color:var(--p2);font-size:.75rem;font-weight:700;border-radius:99px;padding:7px 12px}
@@ -290,7 +290,7 @@ input:-webkit-autofill{-webkit-box-shadow:0 0 0 40px #fff inset;-webkit-text-fil
   .slx.app{padding:0;display:block}
   .slx .shell{display:flex;flex-direction:column;height:100%;border-radius:0;background:none;border:0;box-shadow:none;overflow:hidden;animation:none}
   .slx .mn{order:1}
-  .slx .sb{order:2;flex:none;width:auto;margin:0 10px calc(8px + env(safe-area-inset-bottom));padding:6px;border-radius:26px;flex-direction:row;overflow:visible;background:#fffffff2;border:1px solid #fff;box-shadow:0 10px 30px -8px #c2410c66,inset 0 1px 0 #fff}
+  .slx .sb{order:2;flex:none;width:auto;margin:0 10px calc(8px + env(safe-area-inset-bottom));padding:6px;border-radius:26px;flex-direction:row;overflow:visible;background:#fffffff2;border:1px solid #fff;box-shadow:0 10px 30px -8px #e04a1466,inset 0 1px 0 #fff}
   .slx .sb .brand,.slx .sb .me,.slx .sb .sp,.slx .sb .lo{display:none}
   .slx .nv{display:flex;flex:1;gap:2px;min-width:0}
   .slx .sb .nv button{flex:1;min-width:0;flex-direction:column;justify-content:center;gap:3px;padding:7px 2px;min-height:54px;border-radius:20px;color:var(--mut);font-size:.66rem;font-weight:600;text-align:center}
@@ -357,7 +357,7 @@ input:-webkit-autofill{-webkit-box-shadow:0 0 0 40px #fff inset;-webkit-text-fil
 .slx .sb .nv button.on em{background:#fff;color:var(--p3);box-shadow:0 0 0 2px #fdefe7}
 .sl-seg{display:flex;gap:6px;padding:4px;border-radius:99px;background:#f8f0ec;width:max-content;max-width:100%;overflow-x:auto;scrollbar-width:none}
 .sl-seg button{all:unset;cursor:pointer;display:inline-flex;align-items:center;gap:7px;padding:9px 16px;border-radius:99px;font-weight:700;font-size:.88rem;color:#57504a;white-space:nowrap}
-.sl-seg button.on{background:#fff;color:var(--p1);box-shadow:0 6px 14px -6px #c2410c55}
+.sl-seg button.on{background:#fff;color:var(--p1);box-shadow:0 6px 14px -6px #e04a1455}
 .sl-seg em{font-style:normal;min-width:20px;padding:1px 7px;border-radius:99px;background:#d9480f1a;font-size:.72rem;text-align:center}
 .sl-ret{border-left-color:var(--warn)}
 .sl-ret.approved{border-left-color:#2757b3}.sl-ret.received{border-left-color:var(--warn)}.sl-ret.completed{border-left-color:var(--ok)}.sl-ret.rejected{border-left-color:#d6c5bc}
@@ -377,14 +377,14 @@ input:-webkit-autofill{-webkit-box-shadow:0 0 0 40px #fff inset;-webkit-text-fil
 .sl-tog.on .ic{background:linear-gradient(135deg,#25d366,#128c7e);color:#fff}
 .sl-tog>span:nth-child(2){flex:1;min-width:0;display:grid;gap:2px}.sl-tog b{font-size:.92rem}.sl-tog small{font-size:.78rem;color:var(--mut)}
 .sl-tog i{position:relative;flex:none;width:48px;height:28px;border-radius:99px;background:#e8dad2;transition:background .25s}
-.sl-tog i::after{content:'';position:absolute;top:3px;left:3px;width:22px;height:22px;border-radius:50%;background:#fff;box-shadow:0 2px 6px #c2410c33;transition:transform .3s var(--spring)}
+.sl-tog i::after{content:'';position:absolute;top:3px;left:3px;width:22px;height:22px;border-radius:50%;background:#fff;box-shadow:0 2px 6px #e04a1433;transition:transform .3s var(--spring)}
 .sl-tog.on i{background:var(--grad)}.sl-tog.on i::after{transform:translateX(20px)}
 @media(max-width:899px){.slx .sb .nv button em{top:3px;right:calc(50% - 22px);min-width:17px;height:17px;font-size:.62rem;padding:0 4px}.slx .sb .nv button{font-size:.62rem}}
 /* =========================================================
    Seller Centre v4: handover to rider, action centre, health, insights
    ========================================================= */
 /* toast */
-.sl-toast{position:fixed;left:50%;bottom:calc(28px + env(safe-area-inset-bottom));transform:translateX(-50%);z-index:40;max-width:min(92vw,460px);padding:12px 20px;border-radius:99px;background:linear-gradient(120deg,#7c2d12ee,#78391eee);color:#fff;font-weight:600;font-size:.9rem;text-align:center;box-shadow:0 16px 32px -10px #2a120699,inset 0 1px 0 #ffffff33;-webkit-backdrop-filter:blur(14px);backdrop-filter:blur(14px);animation:saup .3s var(--ease) both}
+.sl-toast{position:fixed;left:50%;bottom:calc(28px + env(safe-area-inset-bottom));transform:translateX(-50%);z-index:40;max-width:min(92vw,460px);padding:12px 20px;border-radius:99px;background:linear-gradient(120deg,#1c1612ee,#2a211bee);color:#fff;font-weight:600;font-size:.9rem;text-align:center;box-shadow:0 16px 32px -10px #2a120699,inset 0 1px 0 #ffffff33;-webkit-backdrop-filter:blur(14px);backdrop-filter:blur(14px);animation:saup .3s var(--ease) both}
 /* skeletons */
 .sl-skel{height:280px;border-radius:24px;background:linear-gradient(90deg,#f9efea,#fff,#f9efea);background-size:200% 100%;animation:sskel 1.2s linear infinite}
 .sl-skel.tall{height:420px}
@@ -403,12 +403,12 @@ input:-webkit-autofill{-webkit-box-shadow:0 0 0 40px #fff inset;-webkit-text-fil
 /* products */
 .sl-pform .sl-head{margin-bottom:12px}
 .sl-sticky{position:sticky;bottom:-36px;z-index:3;margin:0 -20px -20px;padding:12px 20px calc(12px + env(safe-area-inset-bottom));background:linear-gradient(#fff0,#fff 30%);border-radius:0 0 22px 22px}
-.sl-pshare{all:unset;cursor:pointer;position:absolute;top:10px;right:10px;width:34px;height:34px;border-radius:50%;display:grid;place-items:center;background:#ffffffe6;color:var(--p1);box-shadow:0 6px 14px -6px #c2410c77}
+.sl-pshare{all:unset;cursor:pointer;position:absolute;top:10px;right:10px;width:34px;height:34px;border-radius:50%;display:grid;place-items:center;background:#ffffffe6;color:var(--p1);box-shadow:0 6px 14px -6px #e04a1477}
 .sl-pshare:active{transform:scale(.9)}
 .sl-pm{display:flex;flex-wrap:wrap;gap:6px;margin:6px 0 2px}
 .sl-pm span{display:inline-flex;align-items:center;gap:4px;padding:3px 9px;border-radius:99px;background:#f8f0ec;color:#57504a;font-size:.74rem;font-weight:600}
 .sl-step{display:grid;grid-template-columns:40px 1fr 40px;align-items:center;gap:6px;margin-top:10px;padding:4px;border-radius:16px;background:#fbf5f1;border:1px solid var(--edge)}
-.sl-step button{all:unset;cursor:pointer;height:38px;border-radius:12px;display:grid;place-items:center;background:#fff;color:var(--p1);font-size:1.2rem;font-weight:700;box-shadow:0 4px 10px -6px #c2410c66;touch-action:manipulation}
+.sl-step button{all:unset;cursor:pointer;height:38px;border-radius:12px;display:grid;place-items:center;background:#fff;color:var(--p1);font-size:1.2rem;font-weight:700;box-shadow:0 4px 10px -6px #e04a1466;touch-action:manipulation}
 .sl-step button:active{transform:scale(.9);background:var(--grad);color:#fff}
 .sl-step span{display:grid;text-align:center;line-height:1.1}.sl-step b{font:700 1.05rem var(--serif);font-variant-numeric:tabular-nums}.sl-step small{font-size:.66rem;color:var(--mut);font-weight:600}
 .sl-step.low{background:#fff6ea;border-color:#f6dcb3}.sl-step.low small{color:var(--warn)}
@@ -530,7 +530,7 @@ input:-webkit-autofill{-webkit-box-shadow:0 0 0 40px #fff inset;-webkit-text-fil
 .sl-live{display:grid;gap:6px}.sl-live .sl-mut{margin:0;font-size:.8rem}
 
 /* ---------- offline bar (shown when the phone loses internet) ---------- */
-.sl-offline{flex:none;position:sticky;top:0;z-index:30;display:flex;align-items:center;justify-content:center;gap:8px;padding:8px 14px;background:linear-gradient(120deg,#7c2d12,#78391e);color:#fff;font-size:.84rem;font-weight:600;text-align:center;line-height:1.35}
+.sl-offline{flex:none;position:sticky;top:0;z-index:30;display:flex;align-items:center;justify-content:center;gap:8px;padding:8px 14px;background:linear-gradient(120deg,#1c1612,#2a211b);color:#fff;font-size:.84rem;font-weight:600;text-align:center;line-height:1.35}
 .sl-offline::before{content:'';flex:none;width:8px;height:8px;border-radius:50%;background:#ffb04a;box-shadow:0 0 0 3px #ffb04a44}
 @media(max-width:899px){.sl-offline{padding:calc(8px + env(safe-area-inset-top)) 14px 8px}}
 /* ---------- v5: Pathao direct pickup + shop coupons ---------- */
@@ -561,3 +561,101 @@ input:-webkit-autofill{-webkit-box-shadow:0 0 0 40px #fff inset;-webkit-text-fil
 .sl-prv.bad{background:#fdf2ec;color:var(--bad)}
 .sl-shopset>.sl-prv{margin:0!important}
 .sl-cover-pv .sl-ph-tag{z-index:1}
+/* =====================================================================
+   Everymarkt v6 · Seller Centre brand layer (logo orange on white, same system as the store)
+   Appended last so it wins. No animated background, no blur: cheaper on low-end phones.
+   ===================================================================== */
+.slx{
+  --p1:#d9480f;--p2:#f05722;--p3:#f05722;--pl:#d9480f;--pk:#f05722;
+  --ink:#16120f;--mut:#6f6761;--bd:#ebe5e1;--ln:#ebe5e1;--edge:#ebe5e1;--bg:#f4f2f0;
+  --ok:#13804a;--bad:#d62d3a;--er:#d62d3a;
+  --grad:linear-gradient(135deg,#ff6a2e,#f05722 55%,#e24a13);
+  --glass:#fff;--sh:0 1px 2px #16120f0d,0 4px 14px -6px #16120f1a;--sh2:0 2px 6px #16120f0f,0 12px 28px -10px #16120f26;
+  background:#f4f2f0;font-family:'Inter',system-ui,-apple-system,'Segoe UI',Roboto,'Noto Sans Bengali',sans-serif
+}
+.slx::before{display:none!important;animation:none!important}
+.slx h1,.slx h2,.slx h3{color:#16120f}
+.slx ::selection{background:#ffd1bc}
+/* shell: flat white card, white sidebar, orange active item */
+.slx.app,.slx{background:#f4f2f0}
+.slx .shell{background:#fff;border:1px solid #ebe5e1;box-shadow:0 20px 50px -30px #16120f40;animation:none}
+.slx .sb{background:#fff;border-right:1px solid #ebe5e1}
+.slx .bm{background:#f05722;box-shadow:0 4px 12px -4px #f05722}
+.slx .mav{background:#f05722;box-shadow:0 0 0 4px #fff,0 0 0 5px #ffd1bc}
+.slx .sb .nv button{border-radius:12px;color:#3a3430;font-weight:600;transition:background .2s,color .2s,transform .25s cubic-bezier(.34,1.4,.5,1)}
+.slx .sb .nv button.on{background:#fff5f0;color:#d9480f;box-shadow:inset 3px 0 0 #f05722}
+.slx .sb .nv button.on .ic{color:#f05722}
+@media(hover:hover){.slx .sb .nv button:not(.on):hover{background:#f6f3f1}}
+.slx .sb .nv button em{background:#f05722;box-shadow:0 0 0 2px #fff}
+.slx .ib2{background:#fff;border:1px solid #ebe5e1;box-shadow:none;color:#3a3430}
+@media(hover:hover){.slx .ib2:hover{background:#fff5f0;color:#d9480f}}
+.slx .top h1{font-family:inherit;font-weight:800;letter-spacing:-.6px}
+/* buttons + fields */
+.slx .sl-btn,.slx .bt{background:#f05722;box-shadow:0 6px 16px -8px #f05722;text-shadow:none}
+@media(hover:hover){.slx .sl-btn:not(:disabled):hover,.slx .bt:not(:disabled):hover{background:#d9480f}}
+.slx .sl-btn.ghost{background:#fff;color:#d9480f;border:1.5px solid #ebe5e1;box-shadow:none}
+.slx .sl-btn.bad{color:#d62d3a;border-color:#f6c9cf}
+.slx .sl-f input,.slx .sl-f select,.slx .sl-f textarea,.slx .in{background:#fff;border:1.5px solid #ebe5e1;box-shadow:none}
+.slx .sl-f input:focus,.slx .sl-f select:focus,.slx .sl-f textarea:focus,.slx .in:focus{border-color:#f05722;box-shadow:0 0 0 3px #ffe8dd}
+/* cards: white, small shadow, no gradient wash */
+.slx .sl-card,.slx .sl-stat,.slx .sl-prod,.slx .sl-ord,.slx .cd{background:#fff;border:0;box-shadow:0 1px 2px #16120f0d,0 4px 14px -8px #16120f1f}
+.slx .sl-stat .ic,.slx .sl-td .ic,.slx .sl-send>.ic,.slx .sl-note>span,.slx .sl-vf-ic,.slx .sl-state{background:#f05722;box-shadow:none}
+.slx .sl-stat.ok .ic{background:#13804a}.slx .sl-stat.warn .ic{background:#e8860c}
+.slx .sl-hero{background:linear-gradient(135deg,#f05722,#ff7a3d);box-shadow:0 18px 40px -22px #d9480f}
+.slx .sl-bar i{background:#f05722;box-shadow:none}
+.slx .sl-top5 li i,.slx .sl-av,.slx .sl-tag{background:#f05722}
+.slx .sl-seg button.on,.slx .sa-tabs .on{color:#d9480f}
+.slx .sl-otabs .on{box-shadow:0 0 0 2px #f05722}
+/* sign-in screens: logo-orange hero */
+.slx .sa-hero{background:radial-gradient(120% 70% at 20% 0,#ff7a3d 0,#f05722 45%,#d9480f 100%)}
+.slx .sa-hero::before{animation:none}
+.slx .sa-card{background:#fff;box-shadow:0 30px 60px -30px #16120f59}
+.slx .sa-lg{background:#f05722}
+@media(max-width:899px){
+  .slx .shell{background:none;border:0;box-shadow:none}
+  .slx .sb{background:#fff;border:1px solid #ebe5e1;box-shadow:0 10px 30px -12px #16120f33;border-radius:22px}
+  .slx .sb .nv button.on{background:#f05722;color:#fff;box-shadow:0 6px 14px -6px #f05722}
+  .slx .sb .nv button.on .ic{color:#fff}
+  .slx .top{background:#fff;border-bottom:1px solid #ebe5e1}
+}
+@media(prefers-reduced-motion:reduce){.slx *{animation:none!important;transition:none!important}}
+
+.slx .sa-hero h1,.slx .sa-hero h2{color:#fff}
+.slx h1,.slx h2{letter-spacing:-.4px}
+
+/* =====================================================================
+   v7 · Buttons that are always easy to see
+   One clear system:  primary = solid orange + white text
+                      secondary = white + dark text + grey border
+                      danger = white + red text (turns solid red on hover)
+                      disabled = grey, never a faded orange
+   Earlier brand layers painted EVERY button solid orange, so outline and
+   danger buttons ended up as orange/red text on orange. Fixed here.
+   ===================================================================== */
+.slx .sl-btn{background:#f05722;color:#fff;border:1.5px solid transparent;box-shadow:0 1px 2px #16120f14,0 6px 14px -8px #f05722;font-weight:700;text-shadow:none;transition:background .2s,color .2s,border-color .2s,box-shadow .2s,transform .25s var(--spring)}
+.slx .sl-btn .ico{flex:none}
+.slx .sl-btn:focus-visible{outline:3px solid #f0572259;outline-offset:2px}
+.slx .sl-btn.ghost{background:#fff;color:#16120f;border-color:#ddd5cf;box-shadow:0 1px 2px #16120f0d}
+.slx .sl-btn.bad{background:#fff;color:#c8202f;border-color:#f0c0c5;box-shadow:none}
+.slx .sl-btn:disabled,.slx .sl-btn.ghost:disabled,.slx .sl-btn.bad:disabled,.slx .sl-up.dis{background:#efebe8;color:#9b928c;border-color:transparent;box-shadow:none;opacity:1;cursor:not-allowed}
+@media(hover:hover){
+  .slx .sl-btn:not(:disabled):hover{background:#d9480f;color:#fff}
+  .slx .sl-btn.ghost:not(:disabled):hover{background:#fff5f0;color:#c2410c;border-color:#f05722}
+  .slx .sl-btn.bad:not(:disabled):hover{background:#d62d3a;color:#fff;border-color:#d62d3a}
+}
+/* icon-only buttons and small helpers */
+.slx .ib2{color:#16120f}
+.slx .sl-pshare{background:#fff;color:#16120f;box-shadow:0 1px 3px #16120f26}
+.slx .sl-step button{background:#fff;color:#16120f;border:1px solid #e6dfda;box-shadow:none}
+.slx .sl-step button:active{background:#f05722;color:#fff;border-color:#f05722}
+.slx .sa-back{color:#57504a}
+.slx .sa-pw button{background:#f1ece8;color:#16120f}
+.slx .sl-hw summary{color:#c2410c}
+/* less orange wash: product pictures and line thumbnails sit on neutral grey */
+.slx .sl-pimg,.slx .sl-lth,.slx .sl-empty i{background:#f6f3f1}
+.slx .sl-pimg .sl-badge{box-shadow:0 1px 3px #16120f26}
+/* filters: white tabs, active one dark (same as the store) */
+.slx .sl-seg{background:#f1ece8}
+.slx .sl-seg button.on{background:#16120f;color:#fff;box-shadow:none}
+.slx .sl-seg button.on em{background:#ffffff2e;color:#fff}
+.slx .sl-seg em{background:#16120f12;color:inherit}

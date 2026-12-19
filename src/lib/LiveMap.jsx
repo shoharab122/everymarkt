@@ -28,27 +28,27 @@ const CSS = `
 .lm .leaflet-control-attribution{font-size:9px!important;background:#ffffffcc!important}
 .lm .leaflet-control-zoom{display:none}
 .lm-ph{position:absolute;inset:0;z-index:2;display:grid;place-items:center;text-align:center;padding:16px;color:#8a817a;font-size:13px}
-.lm-tap{all:unset;box-sizing:border-box;cursor:pointer;position:absolute;inset:0;z-index:3;display:grid;place-content:center;justify-items:center;gap:4px;color:#c2410c;font-weight:700;background:linear-gradient(135deg,#fbf0e9,#fdefe7)}
+.lm-tap{all:unset;box-sizing:border-box;cursor:pointer;position:absolute;inset:0;z-index:3;display:grid;place-content:center;justify-items:center;gap:4px;color:#e04a14;font-weight:700;background:linear-gradient(135deg,#fbf0e9,#fdefe7)}
 .lm-tap small{font-weight:500;color:#8a817a}
-.lm-btn{all:unset;cursor:pointer;position:absolute;right:10px;bottom:10px;z-index:500;width:40px;height:40px;border-radius:50%;display:grid;place-items:center;background:#fff;color:#c2410c;box-shadow:0 6px 16px #c2410c44}
+.lm-btn{all:unset;cursor:pointer;position:absolute;right:10px;bottom:10px;z-index:500;width:40px;height:40px;border-radius:50%;display:grid;place-items:center;background:#fff;color:#e04a14;box-shadow:0 6px 16px #e04a1444}
 .lm-btn:active{transform:scale(.92)}
-.lm-chip{position:absolute;left:10px;top:10px;z-index:500;max-width:calc(100% - 20px);display:inline-flex;align-items:center;gap:6px;padding:6px 12px;border-radius:99px;background:#fffffff2;color:#c2410c;font-size:12px;font-weight:700;box-shadow:0 6px 16px #c2410c26;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.lm-chip{position:absolute;left:10px;top:10px;z-index:500;max-width:calc(100% - 20px);display:inline-flex;align-items:center;gap:6px;padding:6px 12px;border-radius:99px;background:#fffffff2;color:#e04a14;font-size:12px;font-weight:700;box-shadow:0 6px 16px #e04a1426;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .lm-chip i{width:8px;height:8px;border-radius:50%;background:#1f8a54;flex:none;box-shadow:0 0 0 0 #1f8a5488;animation:lmPulse 1.6s infinite}
 .lm-chip.old i{background:#b86e00;animation:none}
-.lm-ic{display:grid;place-items:center;border-radius:50%;color:#fff;border:2.5px solid #fff;box-shadow:0 6px 14px #c2410c66;font:700 12px/1 system-ui,sans-serif}
+.lm-ic{display:grid;place-items:center;border-radius:50%;color:#fff;border:2.5px solid #fff;box-shadow:0 6px 14px #e04a1466;font:700 12px/1 system-ui,sans-serif}
 .lm-ic svg{display:block}
 .lm-rider{width:38px;height:38px;background:linear-gradient(135deg,#d9480f,#f05722);position:relative}
 .lm-rider::after{content:'';position:absolute;inset:-7px;border-radius:50%;border:2px solid #f0572288;animation:lmRing 1.8s ease-out infinite}
 .lm-rider.off{background:#a8998f}.lm-rider.off::after{display:none}
-.lm-home{width:34px;height:34px;background:#c2410c}
+.lm-home{width:34px;height:34px;background:#e04a14}
 .lm-shop{width:32px;height:32px;background:#e69500}
-.lm-hub{width:34px;height:34px;background:#7c2d12}
+.lm-hub{width:34px;height:34px;background:#1c1612}
 .lm-dest{width:26px;height:26px;background:#2757b3;font-size:10px}
 .lm-tip{font:600 12px/1.3 system-ui,sans-serif;color:#1f1b18}
 @keyframes lmRing{from{transform:scale(.7);opacity:1}to{transform:scale(1.5);opacity:0}}
 @keyframes lmPulse{to{box-shadow:0 0 0 7px #1f8a5400}}
 @media(prefers-reduced-motion:reduce){.lm-rider::after,.lm-chip i{animation:none}}
-.lm-pin{position:absolute;left:50%;top:50%;width:40px;height:50px;margin:-50px 0 0 -20px;z-index:500;pointer-events:none;filter:drop-shadow(0 8px 6px #c2410c55);transition:transform .2s}
+.lm-pin{position:absolute;left:50%;top:50%;width:40px;height:50px;margin:-50px 0 0 -20px;z-index:500;pointer-events:none;filter:drop-shadow(0 8px 6px #e04a1455);transition:transform .2s}
 .lm.mv .lm-pin{transform:translateY(-8px)}
 `
 const injectCss = () => { if (typeof document === 'undefined' || document.getElementById('lm-css')) return; const s = document.createElement('style'); s.id = 'lm-css'; s.textContent = CSS; document.head.appendChild(s) }

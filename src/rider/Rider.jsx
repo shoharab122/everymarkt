@@ -101,7 +101,7 @@ const Hero = () => <svg className="rx-ill" viewBox="0 0 320 210" aria-hidden="tr
   <g fill="#f2e4dc">{[[20, 120, 26, 60], [52, 95, 22, 85], [80, 110, 30, 70], [236, 100, 24, 80], [266, 80, 30, 100], [300, 115, 18, 65]].map(([x, y, w, h], i) => <rect key={i} x={x} y={y} width={w} height={h} rx="3" />)}</g>
   <ellipse cx="160" cy="196" rx="130" ry="9" fill="#f2e4dc" />
   <circle cx="160" cy="98" r="78" fill="url(#rxg)" opacity=".14" />
-  <g transform="translate(92 92)"><rect x="6" y="38" width="96" height="44" rx="12" fill="url(#rxg)" /><rect x="58" y="10" width="54" height="40" rx="8" fill="url(#rxb)" /><path d="M58 24h54M85 10v40" stroke="#b9804f" strokeWidth="3" /><circle cx="24" cy="88" r="15" fill="#7c2d12" /><circle cx="24" cy="88" r="6" fill="#fff" /><circle cx="96" cy="88" r="15" fill="#7c2d12" /><circle cx="96" cy="88" r="6" fill="#fff" /><path d="M6 48L-6 18" stroke="#7c2d12" strokeWidth="6" strokeLinecap="round" /><circle cx="-8" cy="14" r="6" fill="#7c2d12" /></g>
+  <g transform="translate(92 92)"><rect x="6" y="38" width="96" height="44" rx="12" fill="url(#rxg)" /><rect x="58" y="10" width="54" height="40" rx="8" fill="url(#rxb)" /><path d="M58 24h54M85 10v40" stroke="#b9804f" strokeWidth="3" /><circle cx="24" cy="88" r="15" fill="#1c1612" /><circle cx="24" cy="88" r="6" fill="#fff" /><circle cx="96" cy="88" r="15" fill="#1c1612" /><circle cx="96" cy="88" r="6" fill="#fff" /><path d="M6 48L-6 18" stroke="#1c1612" strokeWidth="6" strokeLinecap="round" /><circle cx="-8" cy="14" r="6" fill="#1c1612" /></g>
   <g transform="translate(232 30)"><path d="M14 0a14 14 0 0 1 14 14c0 11-14 24-14 24S0 25 0 14A14 14 0 0 1 14 0z" fill="#f05722" /><circle cx="14" cy="14" r="5" fill="#fff" /></g>
   <path d="M60 60c40-30 90-36 170-10" fill="none" stroke="#f05722" strokeWidth="2.5" strokeDasharray="5 7" strokeLinecap="round" />
 </svg>
@@ -126,29 +126,29 @@ function useOnline() {
 /* Delivery illustrations for the home tiles and cards (drawn in code, Everymarkt colours, no image downloads) */
 const ArtVan = ({ className = '' }) => <svg className={'rx-art ' + className} viewBox="0 0 140 100" aria-hidden="true">
   <defs><linearGradient id="rxaV" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stopColor="#f05722" /><stop offset="1" stopColor="#d9480f" /></linearGradient><linearGradient id="rxaK" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stopColor="#f7d3a6" /><stop offset="1" stopColor="#dea067" /></linearGradient></defs>
-  <ellipse cx="70" cy="91" rx="58" ry="6" fill="#7c2d12" opacity=".12" />
+  <ellipse cx="70" cy="91" rx="58" ry="6" fill="#1c1612" opacity=".12" />
   <rect x="50" y="14" width="30" height="24" rx="3" fill="url(#rxaK)" /><path d="M50 22h30" stroke="#f05722" strokeWidth="3" />
   <rect x="82" y="6" width="34" height="32" rx="3" fill="url(#rxaK)" /><path d="M99 6v32" stroke="#f05722" strokeWidth="3" />
   <rect x="42" y="36" width="82" height="40" rx="9" fill="url(#rxaV)" />
-  <path d="M12 58c0-6 3-11 8-14l11-7h15v39H17a5 5 0 0 1-5-5z" fill="#c2410c" />
+  <path d="M12 58c0-6 3-11 8-14l11-7h15v39H17a5 5 0 0 1-5-5z" fill="#e04a14" />
   <path d="M21 46l10-6h10v13H18z" fill="#ffe9dc" />
   <circle cx="84" cy="56" r="9" fill="#fff" opacity=".92" /><path d="M80 56l3 3 5-6" stroke="#f05722" strokeWidth="2.6" fill="none" strokeLinecap="round" strokeLinejoin="round" />
-  <circle cx="31" cy="78" r="11" fill="#7c2d12" /><circle cx="31" cy="78" r="4.5" fill="#faefe9" />
-  <circle cx="104" cy="78" r="11" fill="#7c2d12" /><circle cx="104" cy="78" r="4.5" fill="#faefe9" />
+  <circle cx="31" cy="78" r="11" fill="#1c1612" /><circle cx="31" cy="78" r="4.5" fill="#faefe9" />
+  <circle cx="104" cy="78" r="11" fill="#1c1612" /><circle cx="104" cy="78" r="4.5" fill="#faefe9" />
   <rect x="9" y="63" width="7" height="5" rx="2" fill="#ffd36b" />
 </svg>
 const ArtBox = ({ className = '' }) => <svg className={'rx-art ' + className} viewBox="0 0 120 112" aria-hidden="true">
-  <ellipse cx="60" cy="104" rx="48" ry="6" fill="#7c2d12" opacity=".14" />
+  <ellipse cx="60" cy="104" rx="48" ry="6" fill="#1c1612" opacity=".14" />
   <path d="M60 10l50 22-50 22-50-22z" fill="#f7d3a6" /><path d="M10 32l50 22v50L10 82z" fill="#e6a86b" /><path d="M110 32L60 54v50l50-22z" fill="#d18c4d" />
   <path d="M39 19.2l50 22-8 3.6-50-22z" fill="#f05722" opacity=".92" /><path d="M81 44.8l8-3.6V71l-8 3.6z" fill="#da541b" opacity=".92" />
   <path d="M19 52l26 11.4v19L19 71z" fill="#fff" opacity=".95" /><path d="M23 58.5l9 4M23 63l14 6.2" stroke="#d8c1b6" strokeWidth="2" strokeLinecap="round" /><path d="M35 72.5l6 2.6v5.6l-6-2.6z" fill="#f05722" />
 </svg>
 const ArtCash = ({ className = '' }) => <svg className={'rx-art ' + className} viewBox="0 0 130 100" aria-hidden="true">
   <defs><linearGradient id="rxaC" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stopColor="#f05722" /><stop offset="1" stopColor="#d9480f" /></linearGradient></defs>
-  <ellipse cx="64" cy="92" rx="50" ry="6" fill="#7c2d12" opacity=".12" />
+  <ellipse cx="64" cy="92" rx="50" ry="6" fill="#1c1612" opacity=".12" />
   <rect x="24" y="30" width="80" height="44" rx="9" fill="#ee9b77" transform="rotate(-9 64 52)" />
   <rect x="16" y="38" width="86" height="48" rx="10" fill="url(#rxaC)" />
-  <rect x="74" y="52" width="34" height="20" rx="10" fill="#c2410c" /><circle cx="85" cy="62" r="4.5" fill="#ffd36b" />
+  <rect x="74" y="52" width="34" height="20" rx="10" fill="#e04a14" /><circle cx="85" cy="62" r="4.5" fill="#ffd36b" />
   <path d="M28 50h26M28 58h16" stroke="#fff" strokeOpacity=".65" strokeWidth="3.5" strokeLinecap="round" />
   <circle cx="104" cy="28" r="15" fill="#ffc94d" /><circle cx="104" cy="28" r="10" fill="none" stroke="#e8a21a" strokeWidth="2.5" /><text x="104" y="33.5" textAnchor="middle" fontSize="14" fontWeight="800" fill="#a86400" fontFamily="system-ui,sans-serif">৳</text>
 </svg>
@@ -430,7 +430,7 @@ function JobMap({ j, cu, pos, ops }) {
     const ll = j.status === 'out' && me && home ? [[me.lat, me.lng], [+cu.lat, +cu.lng]] : null
     if (!ll) { line.current?.remove(); line.current = null; return }
     if (line.current) line.current.setLatLngs(ll)
-    else line.current = L.polyline(ll, { color: '#7c2d12', weight: 4, opacity: 0.75, dashArray: '2 9', lineCap: 'round', interactive: false }).addTo(lm)
+    else line.current = L.polyline(ll, { color: '#1c1612', weight: 4, opacity: 0.75, dashArray: '2 9', lineCap: 'round', interactive: false }).addTo(lm)
   }, [lm, j.status, me?.lat, me?.lng, home, cu.lat, cu.lng]) // eslint-disable-line react-hooks/exhaustive-deps
   if (!home && !pts.length) { const src = mapEmbed(cu.address, cu.lat, cu.lng); return src ? <EmbedMap src={src} /> : null }
   const km = me && home ? havKm(me.lat, me.lng, +cu.lat, +cu.lng) : null
@@ -844,7 +844,7 @@ export default function Rider() {
     document.title = 'Everymarkt Rider'
     try { sessionStorage.removeItem('pk_rider') } catch { /* storage unavailable */ }
     const add = (tag, attrs) => { const e = document.createElement(tag); Object.assign(e, attrs); document.head.appendChild(e); return e }
-    const tc = add('meta', { name: 'theme-color', content: '#7c2d12' }), rb = add('meta', { name: 'robots', content: 'noindex,nofollow' }), rf = add('meta', { name: 'referrer', content: 'strict-origin-when-cross-origin' })
+    const tc = add('meta', { name: 'theme-color', content: '#1c1612' }), rb = add('meta', { name: 'robots', content: 'noindex,nofollow' }), rf = add('meta', { name: 'referrer', content: 'strict-origin-when-cross-origin' })
     const mf = document.querySelector('link[rel="manifest"]'), oldMf = mf?.getAttribute('href'), m2 = mf || add('link', { rel: 'manifest' })
     m2.setAttribute('href', '/rider.webmanifest')
     supabase?.auth.getSession().then(({ data }) => setUser(toUserObj(data?.session?.user))).catch(() => setUser(null))
