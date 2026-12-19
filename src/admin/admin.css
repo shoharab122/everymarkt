@@ -1181,4 +1181,7 @@ button.rw[disabled]{cursor:default;opacity:.65}
 .tx-scan .mc{display:flex;flex-direction:column;gap:12px}.tx-scan .mc>*{flex-shrink:0}.tx-scan .mc>h3{margin:4px 0 -4px}
 .tx-scan .tx-modes,.tx-scan .tx-to{align-self:flex-start}
 .tx-cam{aspect-ratio:auto;height:min(64vw,44dvh,420px)}
-@media(max-width:899px){.tx-cam{aspect-ratio:auto;height:min(78vw,42dvh)}}
+@media(max-width:899px){.tx-cam{aspect-ratio:auto;height:min(78vw,42dvh)}}/* camera blocked: message + Try again stacked; photo fallback button */
+.tx-msg.er{flex-direction:column;gap:12px;padding:0 6px}
+.tx-msg.er .bt{min-height:38px}
+.tx-photo{cursor:pointer;position:relative}.tx-photo.busy{opacity:.7;pointer-events:none}
