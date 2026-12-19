@@ -57,10 +57,58 @@ const loadJsQR = () => jsqrP || (jsqrP = new Promise((res, rej) => {
   s.onerror = () => { jsqrP = null; s.remove(); rej(new Error('jsqr')) }
   document.head.appendChild(s)
 }))
-const CAM_MSG = { denied: 'Camera access is blocked. Allow the camera for this site in the browser settings, or type the code below.', nocam: 'No camera found here (the camera also needs the site on https). Type the code or use a handheld scanner below.', nodecoder: 'This browser cannot read codes from the camera. Type the code or use a handheld scanner below.' }
+const IOS = /iPhone|iPad|iPod/i.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1)
+const INAPP = /FBAN|FBAV|FB_IAB|Instagram|Messenger|WhatsApp|Line\/|Snapchat|TikTok|MicroMessenger/i.test(navigator.userAgent)
+const CAM_MSG = {
+  policy: 'The site itself blocks the camera: the server sends a "Permissions-Policy: camera=()" header. Change it to camera=(self) and redeploy. Until then, use "Take a photo" below.',
+  denied: IOS
+    ? 'Camera access is blocked for this site. On iPhone: tap "aA" in the address bar → Website Settings → Camera → Allow (or Settings → Safari → Camera → Allow), then tap Try again.'
+    : 'Camera access is blocked for this site. Tap the lock or ⓘ icon next to the address → Permissions (Site settings) → Camera → Allow, then tap Try again.',
+  inapp: 'This page is open inside another app (WhatsApp, Facebook…), which does not give websites the camera. Open the admin in Chrome or Safari, or use "Take a photo" below.',
+  insecure: 'The camera only works on https:// (or localhost). Open the admin over https.',
+  busy: 'Another app or tab is using the camera. Close it, then tap Try again.',
+  nocam: 'No camera found on this device. Type the code or use a handheld scanner below.',
+  nodecoder: 'This browser cannot read codes from the camera. Use "Take a photo", type the code, or use a handheld scanner.',
+}
+// why getUserMedia was refused: the browser says only "NotAllowedError" for several different causes
+async function blockedWhy(err) {
+  if (!window.isSecureContext) return 'insecure'
+  if (err?.name === 'NotReadableError' || err?.name === 'AbortError') return 'busy'
+  if (err?.name === 'NotFoundError' || err?.name === 'OverconstrainedError') return 'nocam'
+  try { const pp = document.permissionsPolicy || document.featurePolicy; if (pp?.allowsFeature && !pp.allowsFeature('camera')) return 'policy' } catch { /* not supported */ }
+  if (INAPP) return 'inapp'
+  return 'denied'
+}
+
+// read a code from a still photo (file input with capture): needs no camera permission at all
+export async function decodeImage(file) {
+  const bmp = await createImageBitmap(file)
+  try {
+    if ('BarcodeDetector' in window) {
+      try {
+        const ok = await window.BarcodeDetector.getSupportedFormats(), f = FMTS.filter(x => ok.includes(x))
+        if (f.length) { const r = await new window.BarcodeDetector({ formats: f }).detect(bmp); if (r[0]?.rawValue) return r[0].rawValue }
+      } catch { /* fall through to jsQR */ }
+    }
+    const jsqr = await loadJsQR(), k = Math.min(1, 1600 / Math.max(bmp.width, bmp.height)), c = document.createElement('canvas')
+    c.width = Math.round(bmp.width * k); c.height = Math.round(bmp.height * k)
+    const x = c.getContext('2d', { willReadFrequently: true }); x.drawImage(bmp, 0, 0, c.width, c.height)
+    return jsqr(x.getImageData(0, 0, c.width, c.height).data, c.width, c.height, { inversionAttempts: 'attemptBoth' })?.data || ''
+  } finally { bmp.close?.() }
+}
+function PhotoScan({ onCode, onFail }) {
+  const [busy, setBusy] = useState(false)
+  const pick = async e => {
+    const f = e.target.files?.[0]; e.target.value = ''; if (!f) return
+    setBusy(true)
+    try { const t = await decodeImage(f); t ? onCode(t) : onFail('No code found in the photo. Hold the phone closer and keep the code sharp.') } catch { onFail('Could not read that photo') }
+    setBusy(false)
+  }
+  return <label className={'bt g sm tx-photo' + (busy ? ' busy' : '')}><Ic n="scan" s={15} />{busy ? 'Reading…' : 'Take a photo'}<input type="file" accept="image/*" capture="environment" hidden onChange={pick} disabled={busy} /></label>
+}
 
 function Camera({ on, paused, onCode }) {
-  const v = useRef(null), track = useRef(null), cb = useRef(onCode), pz = useRef(paused), [st, setSt] = useState('idle'), [torch, setTorch] = useState(null)
+  const v = useRef(null), track = useRef(null), cb = useRef(onCode), pz = useRef(paused), [st, setSt] = useState('idle'), [torch, setTorch] = useState(null), [tries, setTries] = useState(0)
   cb.current = onCode; pz.current = paused
   useEffect(() => {
     if (!on) { setSt('idle'); return }
@@ -69,8 +117,12 @@ function Camera({ on, paused, onCode }) {
     const vid = v.current
     ;(async () => {
       setSt('starting')
-      if (!navigator.mediaDevices?.getUserMedia) return setSt('nocam')
-      try { stream = await navigator.mediaDevices.getUserMedia({ audio: false, video: { facingMode: { ideal: 'environment' }, width: { ideal: 1280 }, height: { ideal: 720 } } }) } catch (e) { if (!dead) setSt(e?.name === 'NotAllowedError' || e?.name === 'SecurityError' ? 'denied' : 'nocam'); return }
+      if (!navigator.mediaDevices?.getUserMedia) return setSt(window.isSecureContext ? (INAPP ? 'inapp' : 'nocam') : 'insecure')
+      try { stream = await navigator.mediaDevices.getUserMedia({ audio: false, video: { facingMode: { ideal: 'environment' }, width: { ideal: 1280 }, height: { ideal: 720 } } }) } catch (e) {
+        // some phones reject the size hints: try once more with any camera
+        if (e?.name === 'OverconstrainedError' || e?.name === 'NotReadableError') { try { stream = await navigator.mediaDevices.getUserMedia({ audio: false, video: true }) } catch (e2) { e = e2 } }
+        if (!stream) { const why = await blockedWhy(e); if (!dead) setSt(why); return }
+      }
       if (dead) { stream.getTracks().forEach(t => t.stop()); return }
       const el = vid; if (!el) return
       el.srcObject = stream; el.muted = true; el.setAttribute('playsinline', '')
@@ -106,14 +158,14 @@ function Camera({ on, paused, onCode }) {
       tick()
     })()
     return () => { dead = true; clearTimeout(timer); stream?.getTracks().forEach(t => t.stop()); track.current = null; setTorch(null); if (vid) vid.srcObject = null }
-  }, [on])
+  }, [on, tries])
   const flip = async () => { try { const n = !torch; await track.current.applyConstraints({ advanced: [{ torch: n }] }); setTorch(n) } catch { setTorch(null) } }
   if (!on) return null
   return <div className={'tx-cam ' + st}>
     <video ref={v} playsInline muted aria-label="Camera preview" />
     {st === 'live' && <><i className="tx-aim" aria-hidden="true"><b /></i><span className="tx-hint">Point at a QR code or barcode</span></>}
     {st === 'starting' && <span className="tx-msg"><i className="spin" />Starting camera…</span>}
-    {CAM_MSG[st] && <span className="tx-msg er">{CAM_MSG[st]}</span>}
+    {CAM_MSG[st] && <span className="tx-msg er"><span>{CAM_MSG[st]}</span>{['denied', 'busy', 'nocam'].includes(st) && <button type="button" className="bt sm" onClick={() => setTries(n => n + 1)}>Try again</button>}</span>}
     {torch !== null && <button type="button" className="tx-torch" aria-pressed={torch} aria-label={torch ? 'Turn light off' : 'Turn light on'} onClick={flip}><Ic n="bolt" s={20} /></button>}
   </div>
 }
@@ -354,7 +406,7 @@ export function ScanFlow({ d, risk, setFw, reload, say, openOrder, mode0 = 'look
     <div className="a-p mut tx-tip">{MODE_TIP[mode]}</div>
     {mode === 'ship' && <div className="seg tx-to" role="radiogroup" aria-label="New status">{[1, 2, 3].map(s => <button key={s} role="radio" aria-checked={to === s} className={to === s ? 'on' : ''} onClick={() => { setTo(s) }}>{STEPS[s]}</button>)}</div>}
     {cam ? <Camera on={cam} paused={false} onCode={handle} /> : <button type="button" className="tx-camoff" onClick={() => setCam(true)}><Ic n="scan" s={30} /><b>Turn on camera</b><small>Or type the code / use a handheld scanner below</small></button>}
-    <form className="tx-in" onSubmit={submit}><label className="sr"><Ic n="barcode" s={18} /><input ref={inp} className="in" autoFocus={!cam} autoComplete="off" autoCapitalize="characters" spellCheck="false" enterKeyHint="go" placeholder="Type or scan a code (EM-…, EMO-…, order no.)" aria-label="Code" value={txt} onChange={e => setTxt(e.target.value)} /></label><button className="bt sm" disabled={!txt.trim()}>Go</button>{cam && <button type="button" className="bt g sm" onClick={() => setCam(false)}>Camera off</button>}</form>
+    <form className="tx-in" onSubmit={submit}><label className="sr"><Ic n="barcode" s={18} /><input ref={inp} className="in" autoFocus={!cam} autoComplete="off" autoCapitalize="characters" spellCheck="false" enterKeyHint="go" placeholder="Type or scan a code (EM-…, EMO-…, order no.)" aria-label="Code" value={txt} onChange={e => setTxt(e.target.value)} /></label><button className="bt sm" disabled={!txt.trim()}>Go</button><PhotoScan onCode={handle} onFail={t => note(false, t)} />{cam &&<button type="button" className="bt g sm" onClick={() => setCam(false)}>Camera off</button>}</form>
 
     {mode === 'pack' && (packO ? <div className="cd tx-pack">
       <div className="tx-rh"><span className="g1"><b>Packing #{packO.order_no}</b><small>{packO.address?.name} · {packed}/{need} items checked</small></span><span className={'pl s' + (packO.status || 0)}>{STEPS[packO.status || 0] || 'Cancelled'}</span></div>
