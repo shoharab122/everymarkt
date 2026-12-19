@@ -101,8 +101,8 @@ function usePerf() {
 const SPLASH = {
   card: { width: 'auto', maxWidth: '86vw', minWidth: 0, padding: 'clamp(14px,4vw,20px) clamp(20px,6vw,30px)', margin: '0 auto 12px', boxSizing: 'border-box' },
   lk: { display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 8 },
-  img: { display: 'block', width: 'clamp(60px,17vw,76px)', height: 'auto', aspectRatio: '1 / 1', objectFit: 'contain', borderRadius: '22%' },
-  wm: { display: 'block', fontSize: 'clamp(22px,6.6vw,30px)', fontWeight: 800, lineHeight: 1, letterSpacing: '-.5px', whiteSpace: 'nowrap' },
+  img: { display: 'block', width: 'clamp(52px,14.5vw,76px)', height: 'auto', aspectRatio: '1 / 1', objectFit: 'contain', borderRadius: '22%' },
+  wm: { display: 'block', fontSize: 'clamp(19px,5.6vw,30px)', fontWeight: 800, lineHeight: 1, letterSpacing: '-.5px', whiteSpace: 'nowrap' },
 }
 function useLiquid() {
   useEffect(() => {

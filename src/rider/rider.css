@@ -784,3 +784,68 @@ html,body{background:#f4f2f0}
 }
 .rx-ib{color:#16120f}
 .rx-sheet{background:#16120f73}
+/* =====================================================================
+   v9 · Mobile type scale (phones < 700px)
+   Smaller, tighter text and a slightly smaller logo so more fits on a phone screen.
+   Inputs stay at 16px (below that iPhone zooms the page on focus); only their placeholders shrink.
+   ===================================================================== */
+@media(max-width:699px){
+  .rx{font-size:14px;line-height:1.4}
+  :where(.rx) small{font-size:11.5px}
+  /* logo */
+  .rx-brand{font-size:16.5px;gap:7px}
+  .rx-bm{width:29px;height:29px;border-radius:9px}
+  .rx-brand em{font-size:9.5px;padding:3px 7px}
+  .rx-hero .rx-bm{width:26px;height:26px}
+  /* headings */
+  .rx-hero h1{font-size:23px}
+  .rx-hero p{font-size:13.5px}
+  .rx-hero li{font-size:11.5px;padding:5px 10px}
+  .rx-authc h2{font-size:20px}
+  .rx-head h1{font-size:19px}
+  .rx-card.center h1{font-size:20px}
+  .rx-ttl h1{font-size:23px}
+  .rx-ttl small{font-size:12px}
+  .rx-h2{font-size:16px}
+  .rx-card h3,.rx-sec>h3{font-size:15.5px}
+  .rx-me>b{font-size:19px}
+  /* home */
+  .rx-locic{width:40px;height:40px}
+  .rx-loc b{font-size:14px}
+  .rx-loc small{font-size:11px}
+  .rx-duty{height:36px;font-size:12px;padding:0 12px 0 10px}
+  .rx-quick button{min-height:104px;padding:14px;border-radius:20px}
+  .rx-quick .t b{font-size:14.5px}
+  .rx-quick .t small{font-size:11px}
+  .rx-today b{font-size:16px}
+  .rx-earn b{font-size:30px}
+  .rx-empty b{font-size:15px}
+  /* jobs + tracking */
+  .rx-job{padding:14px;border-radius:22px}
+  .rx-vh b{font-size:17px}
+  .rx-trh b{font-size:21px}
+  .rx-kv b{font-size:14.5px}
+  .rx-shh b{font-size:17px}
+  .rx-code b{font-size:28px;letter-spacing:8px;padding-left:8px}
+  .rx-collect>b{font-size:27px}
+  .rx-otp input{font-size:26px;letter-spacing:13px;padding-left:13px}
+  .rx-pill{font-size:11px;padding:4px 9px}
+  /* controls */
+  .rx-btn{min-height:48px;font-size:14.5px}
+  .rx-btn.sm{min-height:38px;font-size:13px;padding:0 14px}
+  .rx-chips button{min-height:38px;font-size:13px;padding:0 14px}
+  .rx-tabs button{min-height:40px;font-size:13.5px}
+  .rx-f input:not([type=file]),.rx-ta{min-height:46px;border-radius:14px}
+  .rx input::placeholder,.rx textarea::placeholder{font-size:14px}
+  .rx-lock{font-size:11.5px}
+  .rx-av.lg{font-size:28px}
+  /* bottom nav */
+  .rx-navin>:is(button,a):not(.rx-fab){font-size:10px;gap:3px}
+  .rx-fab{width:50px;height:50px}
+}
+@media(max-width:360px){
+  .rx-brand{font-size:15.5px}
+  .rx-hero h1{font-size:21px}
+  .rx-ttl h1{font-size:21px}
+  .rx-earn b{font-size:27px}
+}

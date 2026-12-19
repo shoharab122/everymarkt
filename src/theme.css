@@ -767,3 +767,113 @@ html.lite .app .card,html.lite .app .rise{animation:none;transition:none}
 @media(min-width:900px){.app .rail{margin-inline:0}.app .rail .sec,.app .rail .rail-s{padding-inline:0;scroll-padding-inline:0}.app .rail .rail-s{grid-auto-columns:210px;gap:16px}}
 /* bigger phones and small tablets: 3 products per row instead of 2 wide ones */
 @media(min-width:480px) and (max-width:599px){.app .grid{grid-template-columns:repeat(3,minmax(0,1fr));gap:10px}}
+/* =====================================================================
+   v9 · Mobile type scale (phones ≤ 899px)
+   Smaller, tighter text and a slightly smaller logo so more fits on a phone screen.
+   Inputs stay at 16px (below that iPhone zooms the page on focus); only their placeholders shrink.
+   ===================================================================== */
+@media(max-width:899px){
+  .app{font-size:14px;line-height:1.4}
+  /* home header + logo */
+  .eh-top{padding:calc(8px + env(safe-area-inset-top)) 0 8px;gap:10px}
+  .eh-logo{gap:7px}
+  .eh-logo img{width:28px;height:28px;border-radius:8px}
+  .eh-logo .wm{font-size:18px;letter-spacing:-.5px}
+  .eh .tbr{gap:6px}
+  .eh .tbr .ib{width:36px;height:36px}
+  .eh .tbr .ib svg{width:18px;height:18px}
+  .eh-srch{padding:6px var(--sx)}
+  .eh-srch .search{min-height:42px;padding:0 5px 0 12px;border-radius:11px}
+  .eh-srch .search>svg,.eh-srch .search>.ico{width:18px;height:18px}
+  .eh-srch .search input{padding:9px 2px}
+  .eh-srch .search input::placeholder{font-size:14px}
+  .eh-srch .search .sf{width:34px;height:34px;border-radius:8px}
+  .eh-srch .search .sf svg{width:17px;height:17px}
+  .eh-loc{font-size:12.5px;padding:6px 2px 2px;gap:6px}
+  .eh-loc .ico{width:16px;height:16px}
+  .eh-loc i{font-size:17px}
+  .eh-chips{gap:6px;margin-top:6px}
+  .eh-chips button{height:30px;padding:0 12px;font-size:12px;gap:5px}
+  .eh-chips button svg{width:13px;height:13px}
+  .hm-hi2{font-size:13.5px;margin-top:12px}
+  /* page header + section titles */
+  .app .hdr{font-size:15.5px;padding:8px var(--sx)}
+  .app .hdr .ib,.app .topbar .ib{width:36px;height:36px}
+  .app .sec,.app .hm2 .sec{font-size:16px;margin:18px 2px 10px}
+  .app .sec a,.app .hm2 .sec a{font-size:12.5px}
+  .app .hcat .sec{font-size:15px}
+  .app .hc span{width:52px;height:52px;border-radius:14px}
+  .app .hc span img,.app .hc span svg{width:23px;height:23px}
+  .app .hc b{font-size:11px}
+  .app .hq-b span{width:44px;height:44px}
+  .app .hq-b span svg{width:20px;height:20px}
+  .app .hq-b b{font-size:11px}
+  /* banner */
+  .bw .bs .bt h3,.bw .bs.pic .bt h3{font-size:clamp(15px,4.4vw,18px)}
+  .bsub{font-size:11.5px}
+  .bw .bs .bchip{font-size:10.5px}
+  .bw .bs .bshop{font-size:12.5px}
+  /* product cards */
+  .app .card .cinfo{padding:8px 10px 10px;gap:2px}
+  .app .card .cinfo .cbr{font-size:10px}
+  .app .card .cinfo h4{font-size:12.5px;line-height:1.32;min-height:2.64em}
+  .app .card .cfoot b{font-size:15px}
+  .app .card .cfoot b s{font-size:11px}
+  .app .card .cfoot .add,.app .card .add{width:32px;height:32px}
+  .app .card .heart{width:30px;height:30px;font-size:14px}
+  .app .card .dl{font-size:10px;padding:3px 6px}
+  .app .card .stk{font-size:10px}
+  .app .card .csave{font-size:10.5px}
+  .stars{font-size:11px}.stars i{font-size:11.5px}
+  /* categories */
+  .app .cat,.app .cat:nth-child(2n){font-size:13px;padding:16px 8px 13px}
+  .app .cat span{width:54px;height:54px;font-size:24px}
+  .app .cat span svg,.app .cat span img{width:26px;height:26px}
+  /* product page */
+  .app .pdp-info h3{font-size:17.5px}
+  .app .pdp-info .pk{font-size:10.5px}
+  .pd-rt{font-size:12px}.pd-rt b{font-size:13px}
+  .pd-price b{font-size:23px}
+  .pd-price s{font-size:13.5px}
+  .pd-price em{font-size:11.5px}
+  .pd-perks li{font-size:10.5px;padding:8px 5px}
+  .app .buybar b{font-size:17px}
+  .app .btn.buy{min-height:44px;font-size:14px}
+  .app .btn{padding:12px 16px;font-size:14.5px}
+  /* cart, checkout, orders */
+  .app .c2-hd h2,.app .ol-h h2{font-size:19px}
+  .app .c2-sum .t,.app .c2-pay h3{font-size:16px}
+  .app .c2-sum .t>span:last-child{font-size:19px}
+  .app .os-hero h2{font-size:18px}
+  .app .ci2-q button,.app .ci2-q button:last-child{font-size:16px}
+  /* bottom nav */
+  .en-tabs button{font-size:10.5px;height:56px}
+  .en-tabs button svg{width:21px;height:21px}
+  /* inputs: real text stays 16px, hints read smaller */
+  .app input::placeholder,.app textarea::placeholder{font-size:14px}
+}
+@media(max-width:360px){
+  .eh-logo img{width:26px;height:26px}
+  .eh-logo .wm{font-size:17px}
+  .app .card .cinfo h4{font-size:12px}
+  .app .card .cfoot b{font-size:14px}
+  .en-tabs button{font-size:10px}
+}
+/* other store screens on phones: sign-in, profile, shop page, welcome */
+@media(max-width:899px){
+  .app .lk .wm{font-size:22px}
+  .app .lgcard{width:92px}
+  .app .lgcard .lk .wm{font-size:28px}
+  .auth .ah h2{font-size:19px}
+  .auth .tag{font-size:11px}
+  .abar h1{font-size:17px}
+  .abar .am{width:44px;height:44px}
+  .ob h1{font-size:23px}
+  .pf-id b{font-size:20px}
+  .pf-stats b{font-size:16px}
+  .shp-t b{font-size:17px}
+  .shp-lg em{font-size:27px}
+  .bk-hero b{font-size:31px}
+  .bk-num b{font-size:19px}
+  .app .toast{font-size:13px}
+}

@@ -767,3 +767,98 @@ input:-webkit-autofill{-webkit-box-shadow:0 0 0 40px #fff inset;-webkit-text-fil
   .slx .sb .nv button .lb{font-size:.56rem}
 }
 @media(prefers-reduced-motion:reduce){.slx .nv-pill{will-change:auto}}
+/* =====================================================================
+   v9 · Mobile type scale (phones ≤ 899px)
+   Smaller, tighter text and a slightly smaller logo so more fits on a phone screen.
+   Inputs stay at 16px (below that iPhone zooms the page on focus); only their placeholders shrink.
+   ===================================================================== */
+@media(max-width:899px){
+  .slx{font-size:14px;line-height:1.4}
+  .slx h1{font-size:1.25rem}.slx h2{font-size:1.05rem}.slx h3{font-size:.9rem}
+  .slx .sl-mut{font-size:.82rem}
+  /* logo: pending / sign-in top bar and sign-in hero */
+  .sl-logo{gap:7px}
+  .sl-logo .bmk{width:28px}
+  .slx .wm{font-size:1.05rem}
+  .sl-tag{font-size:.62rem;padding:2px 8px}
+  .sa-brand{font-size:1.02rem;gap:8px}
+  .sa-lg{width:36px;height:36px;border-radius:11px}
+  .sa-hero h1{font-size:1.35rem}
+  .sa-card h2{font-size:1.25rem}
+  .sa-tabs button{padding:9px;font-size:.88rem}
+  .sa-go{min-height:46px;font-size:.95rem}
+  .sa-alt{font-size:.82rem}
+  /* dashboard header */
+  .slx .top{padding-top:calc(8px + env(safe-area-inset-top));padding-bottom:8px}
+  .slx .top h1{font-size:1.28rem;letter-spacing:-.4px}
+  .slx .ib2{width:38px;height:38px}
+  .slx .ib2 .ico{width:18px;height:18px}
+  /* bottom tab bar */
+  .slx .sb .nv button{min-height:50px;font-size:.6rem;gap:2px}
+  .slx .sb .nv button .ic .ico{width:19px;height:19px}
+  /* cards, forms, buttons */
+  .sl-card{padding:14px}
+  .sl-f,.sl-f>span:first-child{font-size:.78rem}
+  .sl-f input,.sl-f select,.sl-f textarea{min-height:44px;padding:9px 12px;border-radius:14px}
+  .sl-f input::placeholder,.sl-f textarea::placeholder,.sl-search input::placeholder,.sl-rf textarea::placeholder,.sl-q textarea::placeholder{font-size:14px}
+  .sl-f:has(>input[type=checkbox]){font-size:.88rem}
+  .sl-sec{font-size:.92rem;margin:16px 0 10px;padding-top:12px}
+  .sl-btn{min-height:42px;padding:0 16px;font-size:.88rem}
+  .sl-btn.sm{font-size:.8rem;padding:0 12px}
+  .sl-err,.sl-ok{font-size:.84rem;padding:9px 12px}
+  .sl-warn{font-size:.78rem}
+  .sl-badge{font-size:.7rem;padding:3px 9px}
+  .sl-note,.sl-notice p{font-size:.84rem}
+  .sl-note>span,.sl-notice>span{width:34px;height:34px;border-radius:11px}
+  /* overview */
+  .sl-hero{padding:16px 18px}
+  .sl-hero-k{font-size:.78rem}
+  .sl-hero-v{font-size:1.9rem}
+  .sl-hero-s{font-size:.75rem}
+  .sl-hero-side{padding:9px 14px}.sl-hero-side b{font-size:1.15rem}
+  .sl-stat{padding:11px}
+  .sl-stat .ic{width:34px;height:34px;border-radius:11px}
+  .sl-stat b{font-size:1.05rem}
+  .sl-stat .sl-mut{font-size:.72rem}
+  .sl-td{padding:10px 12px;gap:10px}
+  .sl-td .ic{width:34px;height:34px}
+  .sl-td b{font-size:.86rem}.sl-td small{font-size:.72rem}
+  .sl-ring{width:76px;height:76px}
+  .sl-tips li{font-size:.82rem}
+  .sl-payg b{font-size:1.1rem}
+  .sl-chart{height:150px}
+  .sl-top5 li{font-size:.86rem}
+  /* products */
+  .sl-prod .n{font-size:.84rem}
+  .sl-price{font-size:1rem}
+  .sl-stk,.sl-pm span{font-size:.7rem}
+  .sl-step b{font-size:.95rem}
+  .sl-seg button{padding:8px 13px;font-size:.8rem}
+  .sl-search input,.sl-sel{min-height:42px}
+  .sl-empty{padding:32px 16px}.sl-empty b{font-size:1rem}.sl-empty p{font-size:.82rem}
+  /* orders */
+  .sl-ord{padding:12px 14px}
+  .sl-ord .h b,.sl-ord .tot{font-size:1rem}
+  .sl-ord ul{font-size:.84rem}
+  .sl-lt b{font-size:.84rem}
+  .sl-otabs b{font-size:1.15rem}
+  .sl-otabs span{font-size:.7rem}
+  .sl-send>div>b{font-size:.96rem}
+  .sl-send>div>p,.sl-how{font-size:.82rem}
+  .sl-code input{font-size:1.3rem;min-height:48px}
+  .sl-code .sl-btn{min-height:48px}
+  .sl-toast{font-size:.84rem;padding:10px 16px}
+  /* shop settings / verification */
+  .sl-av.lg{width:76px;height:76px;font-size:1.8rem}
+  .sl-vf{padding:18px}
+  .sl-vf-ic{width:44px;height:44px;border-radius:14px}
+  .sl-state{width:60px;height:60px}
+  .sl-steps li{font-size:.66rem}
+  .sl-sum div{font-size:.82rem}
+  .slx .me b{font-size:1rem}
+}
+@media(max-width:360px){
+  .slx .top h1{font-size:1.15rem}
+  .sl-hero-v{font-size:1.65rem}
+  .slx .sb .nv button{font-size:.56rem}
+}
