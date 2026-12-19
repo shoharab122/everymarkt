@@ -1,4 +1,4 @@
-import React, { memo, useEffect, useState, useCallback, useMemo, useRef, useDeferredValue } from 'react'
+import React, { memo, useEffect, useLayoutEffect, useState, useCallback, useMemo, useRef, useDeferredValue } from 'react'
 import './seller.css'
 import { signIn, signUp, signOut, onAuthChange, resetPassword, signInWithGoogle, supabase, dealLive, getFollowerCount, productUrl } from '../api.js'
 import { LiveMap, PinPicker, usePoll } from '../lib/LiveMap.jsx'
@@ -518,8 +518,8 @@ function SendTo({ ops, shop, compact, open }) {
       <b>{drop ? 'Drop off at the Everymarkt hub' : 'An Everymarkt rider collects from you'}</b>
       <p>{drop ? (ops.hub_address || 'Everymarkt will tell you the hub address.') : 'Pickup address: ' + (shop.address || 'your shop address')}{ops.hours ? ' · ' + ops.hours : ''}</p>
       {!compact && <details className="sl-hw" open={open}><summary>How handover works</summary><ol className="sl-how"><li>Pack the items and tap <b>Mark packed</b>.</li><li>{drop ? 'Bring the parcel to the hub.' : 'Wait for the Everymarkt rider.'} Ask for the <b>4-digit pickup code</b>.</li><li>Enter the code. Only hand the parcel over if the code is accepted.</li></ol>
-        <p className="sl-rule"><Ico n="truck" s={14} />Orders outside Chattogram: Everymarkt may book <b>Pathao</b> to collect from you directly. The order then shows a consignment ID. Hand that parcel only to the Pathao rider and tap <b>Handed to Pathao</b>.</p>
-        <p className="sl-rule"><Ico n="lock" s={14} />Never give a parcel to the customer or anyone else, and never sell outside Everymarkt. Everymarkt delivers every order.</p></details>}
+        <p className="sl-rule"><Ico n="truck" s={14} /><span>Orders outside Chattogram: Everymarkt may book <b>Pathao</b> to collect from you directly. The order then shows a consignment ID. Hand that parcel only to the Pathao rider and tap <b>Handed to Pathao</b>.</span></p>
+        <p className="sl-rule"><Ico n="lock" s={14} /><span>Never give a parcel to the customer or anyone else, and never sell outside Everymarkt. Everymarkt delivers every order.</span></p></details>}
     </div>
   </div>
 }
@@ -934,6 +934,49 @@ function Toast({ api: r }) {
   }, [r])
   return m ? <div className="sl-toast" role="status">{m}</div> : null
 }
+// ---------------- Nav bar: one pill slides to the active tab (Apple-style) ----------------
+// Only `transform` is animated (runs on the GPU compositor, no layout work). The pill stretches a little while it
+// travels, like the iOS tab bar, and a fast second tap picks up from where the pill is instead of jumping.
+const reducedMotion = () => { try { return matchMedia('(prefers-reduced-motion: reduce)').matches } catch { return false } }
+const pillT = (x, y, sx = 1, sy = 1) => `translate3d(${x}px,${y}px,0) scale(${sx},${sy})`
+const NavBar = memo(function NavBar({ items, tab, go }) {
+  const wrap = useRef(null), pill = useRef(null), last = useRef(null)
+  const place = useCallback(anim => {
+    const w = wrap.current, p = pill.current
+    if (!w || !p) return
+    const b = w.querySelector('button[aria-current="page"]')
+    if (!b || !b.offsetWidth) { p.style.opacity = '0'; last.current = null; return } // nav hidden (keyboard open)
+    const to = { x: b.offsetLeft, y: b.offsetTop, w: b.offsetWidth, h: b.offsetHeight }, from = last.current
+    if (!anim && from && from.x === to.x && from.y === to.y && from.w === to.w && from.h === to.h) return
+    last.current = to
+    const running = p.getAnimations ? p.getAnimations() : []
+    const start = running.length ? getComputedStyle(p).transform : from && pillT(from.x, from.y)
+    running.forEach(a => a.cancel())
+    p.style.width = to.w + 'px'; p.style.height = to.h + 'px'; p.style.transform = pillT(to.x, to.y); p.style.opacity = '1'
+    if (!anim || !from || !p.animate || reducedMotion() || (from.x === to.x && from.y === to.y)) return
+    const dx = to.x - from.x, dy = to.y - from.y, horiz = Math.abs(dx) >= Math.abs(dy)
+    const k = Math.min(1, (horiz ? Math.abs(dx) / to.w : Math.abs(dy) / to.h) / 3)
+    const frames = running.length
+      ? [{ transform: start }, { transform: pillT(to.x, to.y) }]
+      : [{ transform: start }, { transform: pillT(from.x + dx * 0.55, from.y + dy * 0.55, horiz ? 1 + 0.22 * k : 1 - 0.05 * k, horiz ? 1 - 0.1 * k : 1 + 0.14 * k), offset: 0.45 }, { transform: pillT(to.x, to.y) }]
+    p.animate(frames, { duration: 520, easing: 'cubic-bezier(.32,.72,0,1)' })
+  }, [])
+  useLayoutEffect(() => { place(true) }, [tab, place])
+  useEffect(() => {
+    const w = wrap.current
+    if (!w) return
+    let ro
+    try { ro = new ResizeObserver(() => place(false)); ro.observe(w) } catch { addEventListener('resize', () => place(false)) }
+    document.fonts?.ready?.then(() => place(false))
+    return () => ro?.disconnect()
+  }, [place])
+  return <div className="nv" ref={wrap}>
+    <span className="nv-pill" ref={pill} aria-hidden="true" />
+    {items.map(([k, l, ic, n]) => <button key={k} type="button" title={l} className={tab === k ? 'on' : ''} aria-current={tab === k ? 'page' : undefined} onClick={() => go(k)}><span className="ic" aria-hidden="true"><Ico n={ic} s={20} /></span><span className="lb">{l}</span>{n > 0 && <em aria-label={n + ' need attention'}>{n > 99 ? '99+' : n}</em>}</button>)}
+  </div>
+})
+const TABS = ['overview', 'orders', 'products', 'returns', 'questions', 'shop']
+
 function Dashboard({ shop, user, setShop, logout }) {
   const [tab, setTab] = useState(() => { try { return sessionStorage.getItem('sl_tab') || 'overview' } catch { return 'overview' } }), toastR = useRef({}), scr = useRef(null)
   const say = useCallback(m => { const o = toastR.current; if (o.fn) o.fn(m); else o.pend = m }, [])
@@ -950,22 +993,33 @@ function Dashboard({ shop, user, setShop, logout }) {
     return () => clearInterval(t)
   }, [shop.photo_status, shop.owner_id, setShop])
   const go = useCallback(t => { setTab(t); try { sessionStorage.setItem('sl_tab', t) } catch { /* storage unavailable */ } scr.current?.scrollTo?.(0, 0) }, [])
-  const NAV = [['overview', 'Home', 'overview'], ['orders', 'Orders', 'receipt', D.toPack], ['products', 'Products', 'box'], ['returns', 'Returns', 'ret', retN], ['questions', 'Q&A', 'chat', D.qOpen], ['shop', 'Shop', 'store']]
+  const NAV = useMemo(() => [['overview', 'Home', 'overview'], ['orders', 'Orders', 'receipt', D.toPack], ['products', 'Products', 'box'], ['returns', 'Returns', 'ret', retN], ['questions', 'Q&A', 'chat', D.qOpen], ['shop', 'Shop', 'store']], [D.toPack, retN, D.qOpen])
+  // the new page slides in from the side of the tab that was tapped
+  const prevTab = useRef(tab), dir = TABS.indexOf(tab) >= TABS.indexOf(prevTab.current) ? 1 : -1
+  useEffect(() => { prevTab.current = tab }, [tab])
+  // header gets a thin shadow once the page is scrolled (no scroll listener: one IntersectionObserver)
+  const head = useRef(null), sent = useRef(null)
+  useEffect(() => {
+    const s = sent.current, h = head.current
+    if (!s || !h || typeof IntersectionObserver === 'undefined') return
+    const io = new IntersectionObserver(([e]) => h.classList.toggle('sc', !e.isIntersecting), { root: scr.current })
+    io.observe(s); return () => io.disconnect()
+  }, [])
   const TITLE = { overview: 'Overview', products: 'Products', orders: 'Orders', returns: 'Returns', questions: 'Questions', shop: 'Shop settings' }
   return (
     <div className="slx app"><div className="shell">
       <nav className="sb" aria-label="Seller sections">
         <div className="brand"><span className="bm"><img src="/logo-mark.webp?v=4" width="26" height="26" alt="" decoding="async" /></span><span className="bp">Every</span><span className="bi">markt</span></div>
         <div className="me"><span className="mav" aria-hidden="true">{shop.logo_url ? <img src={shop.logo_url} alt="" /> : initial(shop.name)}</span><b>{shop.name}</b><small>Seller Centre{D.followers ? ' · ' + D.followers + ' followers' : ''}</small></div>
-        <div className="nv">{NAV.map(([k, l, ic, n]) => <button key={k} title={l} className={tab === k ? 'on' : ''} aria-current={tab === k ? 'page' : undefined} onClick={() => go(k)}><span className="ic" aria-hidden="true"><Ico n={ic} s={20} /></span><span className="lb">{l}</span>{n > 0 && <em aria-label={n + ' need attention'}>{n > 99 ? '99+' : n}</em>}</button>)}</div>
+        <NavBar items={NAV} tab={tab} go={go} />
         <div className="sp" />
         <a className="lo vs" href="/"><i aria-hidden="true"><Ico n="bag" s={15} /></i>View store</a>
         <button className="lo" onClick={logout}><i aria-hidden="true"><Ico n="out" s={15} /></i>Log out</button>
       </nav>
       <main className="mn">
         {!online && <div className="sl-offline" role="status">No internet. Showing your last update. Changes need a connection.</div>}
-        <header className="top"><h1>{TITLE[tab]}</h1><div className="ta"><a className="ib2" href="/" aria-label="View store"><Ico n="bag" s={20} /></a><button className="ib2 mo" aria-label="Log out" onClick={logout}><Ico n="out" s={20} /></button></div></header>
-        <div className="scr" ref={scr}><div className="pg" key={tab}>
+        <header className="top" ref={head}><h1>{TITLE[tab]}</h1><div className="ta"><a className="ib2" href="/" aria-label="View store"><Ico n="bag" s={20} /></a><button className="ib2 mo" aria-label="Log out" onClick={logout}><Ico n="out" s={20} /></button></div></header>
+        <div className="scr" ref={scr}><div className="sl-sent" ref={sent} aria-hidden="true" /><div className="pg" key={tab} style={{ '--d': dir }}>
           <Welcome shop={shop} user={user} />
           {!shop.logo_url && tab !== 'shop' && tab !== 'overview' && <div className="sl-card sl-nudge"><span className="sl-av">{initial(shop.name)}</span><div><b>Add your shop logo</b><p className="sl-mut">Customers see your logo and name on every product. It takes a few seconds.</p></div><button className="sl-btn sm" onClick={() => go('shop')}>Add logo</button></div>}
           {tab === 'overview' && <Overview shop={shop} go={go} retN={retN} {...D} />}
@@ -992,7 +1046,8 @@ export default function Seller() {
     try { sessionStorage.removeItem('pk_seller') } catch { /* storage unavailable */ }
     // private area: keep it out of search engines and give phones the right theme colour
     const meta = (name, content) => { let m = document.querySelector(`meta[name="${name}"]`); const had = !!m, old = m?.getAttribute('content'); if (!m) { m = document.createElement('meta'); m.name = name; document.head.appendChild(m) } m.setAttribute('content', content); return () => { if (had) m.setAttribute('content', old || ''); else m.remove() } }
-    const undo = [meta('robots', 'noindex,nofollow'), meta('theme-color', '#fbf3ef'), meta('referrer', 'strict-origin-when-cross-origin')]
+    // viewport-fit=cover lets the bottom bar sit above the iPhone home indicator (safe-area insets)
+    const undo = [meta('robots', 'noindex,nofollow'), meta('theme-color', '#ffffff'), meta('referrer', 'strict-origin-when-cross-origin'), meta('viewport', 'width=device-width,initial-scale=1,viewport-fit=cover')]
     // session comes straight from local storage: no extra admin/profile lookups for sellers
     supabase?.auth.getSession().then(({ data }) => { const a = data?.session?.user; setUser(a ? { id: a.id, email: a.email, name: a.user_metadata?.full_name || a.email?.split('@')[0] || 'Seller', mobile: a.user_metadata?.phone || '' } : null) }).catch(() => setUser(null))
     const off = onAuthChange((u, ev) => {
