@@ -1,6 +1,8 @@
 import { version as REACT_V, memo, startTransition, useCallback, useDeferredValue, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 import * as api from './api'
+// named on purpose: if api.js is older than this file the build stops with an error, instead of going live with product checks that do nothing
+import { getProducts, getProductsByIds, getLiveIds } from './api'
 // styles.css holds the base theme and, at the end, the store's extra layers (they must come last)
 import './styles.css'
 // Everymarkt v6 design layer (logo orange, marketplace layout). Loaded last so it wins over the older layers.
@@ -1561,12 +1563,11 @@ export default function App() {
   useLiquid(); usePerf()
   const [stack, setStack] = useState([{ s: 'splash' }])
   const [user, setUser] = useState(() => { try { return api.getUser() } catch { return null } })
-  // the saved catalogue can be large: parse it from storage once, not once per state
-  // and it is only shown while it is recent: an old copy would show products that shops have removed since
-  const boot = useRef(null); if (!boot.current) { const age = Date.now() - (+readLS('pk_pt', 0) || 0), p = age >= 0 && age < 30 * 60000 ? readLS('pk_p', []) : []; boot.current = { p: Array.isArray(p) ? p : [], l: readLS('ms_loc', null) } }
-  const [cats, setCats] = useState(() => readLS('pk_c', [])), [prods, setProds] = useState(() => boot.current.p), [shops, setShops] = useState(() => readLS('pk_s', {})), [loading, setLoading] = useState(() => !boot.current.p.length)
+  // Products are never shown from a saved copy: it could still hold ones that were deleted. The splash screen covers the first load.
+  const boot = useRef(null); if (!boot.current) { boot.current = { l: readLS('ms_loc', null) }; try { localStorage.removeItem('pk_p'); localStorage.removeItem('pk_pt') } catch { /* storage unavailable */ } } // clears the copy older versions saved
+  const [cats, setCats] = useState(() => readLS('pk_c', [])), [prods, setProds] = useState([]), [shops, setShops] = useState(() => readLS('pk_s', {})), [loading, setLoading] = useState(true)
   const [cartAll, setCart] = useState(() => { const c = readLS('ms_cart', []); return Array.isArray(c) ? c : [] })
-  const [live, setLive] = useState(false), liveR = useRef(false); liveR.current = live // true once the real catalogue has arrived (not the saved copy)
+  const [live, setLive] = useState(false), liveR = useRef(false); liveR.current = live // true once the real catalogue has arrived
   const [orders, setOrders] = useState([]), [liveSt, setLiveSt] = useState({})
   const [mode, setMode] = useState(() => api.RECOVERY_LINK ? 'reset' : api.LINK_EXPIRED ? 'forgot' : 'login')
   const [form, setForm] = useState({ name: '', phone: '', id: '', pw: '', pw2: '' }), [showPw, setShowPw] = useState(false), [shake, setShake] = useState(false), [busy, setBusy] = useState(false)
@@ -1670,6 +1671,15 @@ export default function App() {
   const googleGate = () => { try { sessionStorage.setItem('pk_after', gate === 'checkout' ? 'checkout' : '') } catch { /* storage unavailable */ } setGate(null); api.signInWithGoogle().catch(e => say(e?.message || 'Google login failed')) }
   const closeAuth = () => { pending.current = null; setMode('login'); if (depth.current > 0) back(); else tab('home') }
 
+  // Deleted or hidden products: remembered with the time, so a slow answer that was asked for earlier can never bring one back.
+  const goneR = useRef(new Map())
+  const dropProds = useCallback(ids => {
+    const t = Date.now(), g = new Set(ids.map(String)); g.forEach(id => goneR.current.set(id, t))
+    if (!prodsR.current.some(p => g.has(String(p.id)))) return
+    sigs.current.p = null // the next full load must compare with this, not with the older list
+    setProds(a => a.filter(p => !g.has(String(p.id))))
+  }, [])
+  const goneSince = useCallback((id, t0) => (goneR.current.get(String(id)) ?? -1) >= t0, [])
   const busyL = useRef(false), againL = useRef(null), sigs = useRef({ c: null, p: null, s: null }), shopTry = useRef(0)
   // Seller names: a complete list (public_shops) replaces what we have; a partial one is only added.
   // Nothing ever wipes a name the screen already shows, so a product never falls back to "Marketplace seller"
@@ -1689,19 +1699,21 @@ export default function App() {
   const load = useCallback(async only => {
     if (busyL.current) { againL.current = againL.current === 'all' || only !== 'p' ? 'all' : 'p'; return }
     busyL.current = true
+    const t0 = Date.now()
     try {
       if (only !== 'p') shopTry.current = Date.now()
-      const [c, p, sh] = await Promise.all([only === 'p' ? null : safe(() => api.getCategories()), safe(() => api.getProducts()), only === 'p' ? null : safe(() => api.getShops())])
+      const [c, p0, sh] = await Promise.all([only === 'p' ? null : safe(() => api.getCategories()), safe(() => getProducts()), only === 'p' ? null : safe(() => api.getShops())])
+      const p = p0 && p0.filter(x => !goneSince(x.id, t0))
       const put = (k, v, set, sg, store) => { if (!v) return; if (sigs.current[k] !== sg) { sigs.current[k] = sg; set(v); if (store) idle(() => writeLS(store, v)) } }
       put('c', c, setCats, c && JSON.stringify(c), 'pk_c')
       put('p', p, setProds, p && p.map(x => [x.id, x.name, x.price, x.old_price, x.deal_ends_at, x.stock, x.is_active, x.image_url, x.tag, x.brand, x.rating, x.reviews, x.category_id, x.shop_id, JSON.stringify(x.variants), JSON.stringify(x.features), (x.images || []).join(',')].join('|')).join('~'))
-      if (p) { writeLS('pk_pt', Date.now()); setLive(true) }
+      if (p) { setLive(true); setLoading(false) } // no answer yet: keep the loading cards, never an empty or an old store
       mergeShops(sh)
       if (!c && !p && only !== 'p') say('Could not load products. Check your connection.')
-    } finally { busyL.current = false; setLoading(false) }
+    } finally { busyL.current = false }
     const next = againL.current; againL.current = null
     if (next) load(next === 'p' ? 'p' : undefined)
-  }, [say, mergeShops])
+  }, [say, mergeShops, goneSince])
 
   useEffect(() => { load() }, [load])
   useEffect(() => { // weak connection on the first visit: keep trying, never leave an empty store
@@ -1712,8 +1724,10 @@ export default function App() {
   // Newest version of a few products, straight from the database: removed ones leave the store at once, the rest is updated.
   // → the Map from api.getProductsByIds, or undefined when there is no connection
   const refreshSome = useCallback(async ids => {
-    const m = await safe(() => api.getProductsByIds(ids), undefined)
+    const t0 = Date.now(), m = await safe(() => getProductsByIds(ids), undefined)
     if (!m) return undefined
+    for (const id of [...m.keys()]) if (goneSince(id, t0)) m.delete(id)
+    for (const id of ids) if (!m.has(String(id))) goneR.current.set(String(id), Math.max(t0, goneR.current.get(String(id)) || 0))
     const ask = new Set(ids.map(String)); let diff = false
     const have = new Set(prodsR.current.map(p => String(p.id)))
     for (const p of prodsR.current) { const id = String(p.id); if (ask.has(id) && (!m.has(id) || JSON.stringify(m.get(id)) !== JSON.stringify(p))) { diff = true; break } }
@@ -1724,7 +1738,7 @@ export default function App() {
       setProds(a => { const out = [], got = new Set(); for (const p of a) { const id = String(p.id); if (!ask.has(id)) out.push(p); else if (m.has(id)) { out.push(m.get(id)); got.add(id) } } for (const [id, p] of m) if (!got.has(id)) out.unshift(p); return out })
     }
     return m
-  }, [])
+  }, [goneSince])
   // A product whose shop we do not know yet (new seller approved, a products-only refresh, or the shop list
   // failed on a weak signal): fetch the shop list again, at most once every 20 seconds.
   useEffect(() => {
@@ -1796,7 +1810,7 @@ export default function App() {
   useEffect(() => {
     const sb = api.supabase; if (!sb) return
     // bursts of changes are merged into one refresh, at most one every 4 seconds
-    let t = 0, last = 0, full = false, up = false, was = false, ti = 0, lastI = 0
+    let t = 0, last = Date.now(), full = false, up = false, was = false, ti = 0, lastI = 0
     const ids = new Set()
     const soon = (all, spread = 0) => { if (all) full = true; if (t) return; t = setTimeout(() => { t = 0; last = Date.now(); const f = full; full = false; load(f ? undefined : 'p') }, Math.max(500, 4000 - (Date.now() - last)) + Math.random() * spread) }
     // One product changed (every sale changes its stock): fetch that product only, not the whole catalogue on every open phone
@@ -1806,17 +1820,26 @@ export default function App() {
       ids.add(String(id))
       if (!ti) ti = setTimeout(async () => { ti = 0; lastI = Date.now(); const l = [...ids]; ids.clear(); if (l.length > 100 || !(await refreshSome(l))) soon(false, 1500) }, Math.max(300, 2000 - (Date.now() - lastI)))
     }
+    // Every minute, also while live updates seem fine: compare the ids on screen with the database.
+    // A missing one is asked for by id first (it may be brand new), then it goes. An unknown one triggers a load.
+    let sig = ''
+    const verify = async () => {
+      const now = await getLiveIds(); if (!now) return
+      const have = prodsR.current.map(p => String(p.id)), known = new Set(have), miss = have.filter(id => !now.has(id)), s = [...now].join()
+      if (miss.length > 100 || (miss.length && !(await refreshSome(miss)))) soon(false)
+      else if (s !== sig && [...now].some(id => !known.has(id))) soon(false, 1500)
+      sig = s
+    }
     const vis = () => { if (!document.hidden) soon(true) }
     const back = () => soon(true)
-    const ch = sb.channel('store-live').on('postgres_changes', { event: '*', schema: 'public', table: 'products' }, e => one(e.new?.id ?? e.old?.id)).on('postgres_changes', { event: '*', schema: 'public', table: 'categories' }, () => soon(true))
+    const ch = sb.channel('store-live').on('postgres_changes', { event: '*', schema: 'public', table: 'products' }, e => { if (e.eventType === 'DELETE' && e.old?.id != null) dropProds([e.old.id]); else one(e.new?.id ?? e.old?.id) }).on('postgres_changes', { event: '*', schema: 'public', table: 'categories' }, () => soon(true))
       // a hidden product or a paused shop: the database may not send that row to customers any more, so it rings this bell instead (supabase-store-v8.sql)
       .on('postgres_changes', { event: '*', schema: 'public', table: 'site_settings', filter: 'key=eq.catalog' }, e => { const id = e.new?.value?.id; id ? one(id) : soon(true, 1500) })
       .subscribe(st => { up = st === 'SUBSCRIBED'; if (up) { if (was) soon(false, 3000); was = true } }) // connected again after a drop: catch up on what was missed
-    let bc; try { bc = new BroadcastChannel('pk-products'); bc.onmessage = () => load('p') } catch { /* not supported */ }
-    document.addEventListener('visibilitychange', vis); window.addEventListener('focus', back); window.addEventListener('online', back); const poll = setInterval(() => { if (!document.hidden && navigator.onLine !== false && (!up || Date.now() - last > 600000)) soon(false) }, 120000) // safety net: every 2 minutes without a live connection, every 10 with one
+    let bc; try { bc = new BroadcastChannel('pk-products'); bc.onmessage = e => { if (e.data?.gone?.length) dropProds(e.data.gone); load('p') } } catch { /* not supported */ }
+    document.addEventListener('visibilitychange', vis); window.addEventListener('focus', back); window.addEventListener('online', back); const poll = setInterval(() => { if (document.hidden || navigator.onLine === false) return; if (!liveR.current || Date.now() - last > (up ? 600000 : 120000)) soon(false); else verify() }, 60000) // safety net: ids every minute, everything every 10 minutes (2 without a live connection)
     return () => { clearTimeout(t); clearTimeout(ti); clearInterval(poll); try { bc && bc.close() } catch { /* closed */ } document.removeEventListener('visibilitychange', vis); window.removeEventListener('focus', back); window.removeEventListener('online', back); sb.removeChannel(ch) }
-  }, [load, refreshSome])
-  useEffect(() => { if (!live) return; const t = setTimeout(() => idle(() => writeLS('pk_p', prods.slice(0, 300))), 1200); return () => clearTimeout(t) }, [live, prods]) // the newest products, for a fast first screen next time
+  }, [load, refreshSome, dropProds])
   useEffect(() => { const t = setTimeout(() => writeLS('ms_cart', cartAll), 250); return () => clearTimeout(t) }, [cartAll])
   useEffect(() => { const t = setTimeout(() => writeLS('ms_wish', wish), 250); return () => clearTimeout(t) }, [wish])
   prodsR.current = prods
