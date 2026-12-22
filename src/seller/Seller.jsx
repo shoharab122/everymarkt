@@ -1,9 +1,9 @@
 import React, { memo, useEffect, useLayoutEffect, useState, useCallback, useMemo, useRef, useDeferredValue } from 'react'
 import './seller.css'
-import { signIn, signUp, signOut, onAuthChange, resetPassword, signInWithGoogle, supabase, dealLive, getFollowerCount, productUrl } from '../api.js'
+import { signIn, signUp, signOut, onAuthChange, resetPassword, signInWithGoogle, supabase, dealLive, getFollowerCount, productUrl, onNotification } from '../api.js'
 import { LiveMap, PinPicker, usePoll } from '../lib/LiveMap.jsx'
 import { HUB, RIDER_KM, okLL, kmFromHub, havKm, kmTxt, etaMin, seenAgo, fresh, safeUrl } from '../lib/zone.js'
-import { photoState, inStore, getMyShop, createShop, resubmitShop, updateShop, removeCover, getCategoriesList, myProducts, saveProduct, deleteProduct, sellerOrders, validPhone, validNid, PHOTOS, existingImages, sellerQuestions, answerQuestion, preparePhoto, sellerReturns, respondReturn, hasContact, setStock, sellerHandovers, markPacked, confirmPickup, getSellerOps, productStats, OPS0, telHref, setShopLocation, riderLocation, sellerExtras, courierHanded, myCoupons, saveCoupon, setCouponActive, deleteCoupon } from './sellerApi.js'
+import { photoState, inStore, getMyShop, createShop, resubmitShop, updateShop, removeCover, getCategoriesList, myProducts, saveProduct, deleteProduct, sellerOrders, validPhone, validNid, PHOTOS, existingImages, sellerQuestions, answerQuestion, preparePhoto, sellerReturns, respondReturn, hasContact, setStock, setProductActive, sellerHandovers, markPacked, confirmPickup, getSellerOps, productStats, OPS0, telHref, setShopLocation, riderLocation, sellerExtras, courierHanded, myCoupons, saveCoupon, setCouponActive, deleteCoupon } from './sellerApi.js'
 
 const taka = n => '৳' + Number(n || 0).toLocaleString('en-BD')
 const when = d => { try { return new Date(d).toLocaleString('en-BD', { dateStyle: 'medium', timeStyle: 'short' }) } catch { return '' } }
@@ -302,7 +302,9 @@ function ProductForm({ shop, cats, product, copy, onSaved, onCancel }) {
     if (filled < PHOTOS) return setErr(`Add all ${PHOTOS} product photos (${filled}/${PHOTOS} added).`)
     if (bad) return setErr(CONTACT_WARN)
     setBusy(true)
-    try { onSaved(await saveProduct(shop, f, files, product, copy)) } catch (x) { setErr(msg(x)) }
+    // stock the seller did not touch is not sent: orders placed while this form was open keep their count
+    const stock = product && product.stock != null && String(f.stock) === String(product.stock) ? null : f.stock
+    try { onSaved(await saveProduct(shop, { ...f, stock }, files, product, copy)) } catch (x) { setErr(msg(x)) }
     setBusy(false)
   }
   return (
@@ -338,21 +340,31 @@ function ProductForm({ shop, cats, product, copy, onSaved, onCancel }) {
 
 // quick restock: tap − / + and it saves by itself a moment later
 function StockStep({ p, onSave }) {
-  const [v, setV] = useState(p.stock ?? 0), t = useRef(0), pend = useRef(null), save = useRef(onSave)
-  save.current = onSave
-  useEffect(() => { if (pend.current == null) setV(p.stock ?? 0) }, [p.stock])
-  useEffect(() => {
-    if (v === (p.stock ?? 0)) { pend.current = null; return }
-    pend.current = v
-    clearTimeout(t.current); t.current = setTimeout(() => { pend.current = null; save.current(p, v) }, 700)
-  }, [v]) // eslint-disable-line react-hooks/exhaustive-deps
+  // base = what the database has as far as we know, pend = what the seller wants. One save at a time, in order.
+  const [v, setV] = useState(p.stock ?? 0), t = useRef(0), pend = useRef(null), base = useRef(p.stock ?? null), busy = useRef(false), cur = useRef({ p, onSave })
+  cur.current = { p, onSave }
+  useEffect(() => { if (pend.current == null && !busy.current) { base.current = p.stock ?? null; setV(p.stock ?? 0) } }, [p.stock])
+  const flush = async () => {
+    clearTimeout(t.current)
+    if (busy.current || pend.current == null) return
+    const to = pend.current, from = base.current; pend.current = null
+    if (to === from) return // tapped + and then −: nothing to save
+    busy.current = true
+    const r = await cur.current.onSave(cur.current.p, to, from) // the saved product, or null when it failed
+    busy.current = false
+    if (r) base.current = r.stock ?? null
+    const now = base.current ?? 0
+    // taps made while the save was on its way count on top of the real number
+    if (pend.current != null) { pend.current = Math.max(0, now + pend.current - to); setV(pend.current); t.current = setTimeout(flush, 300) } else setV(now)
+  }
+  const bump = d => { const n = Math.min(100000, Math.max(0, (pend.current ?? v) + d)); pend.current = n; setV(n); clearTimeout(t.current); t.current = setTimeout(flush, 700) }
   // leaving the page (tab switch, edit) saves straight away instead of dropping the change
-  useEffect(() => () => { clearTimeout(t.current); if (pend.current != null) save.current(p, pend.current) }, []) // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => () => { flush() }, []) // eslint-disable-line react-hooks/exhaustive-deps
   const low = v <= 5
   return <div className={'sl-step' + (low ? ' low' : '')} aria-label={'Stock for ' + p.name}>
-    <button type="button" aria-label="One less" onClick={() => setV(x => Math.max(0, x - 1))}>−</button>
+    <button type="button" aria-label="One less" onClick={() => bump(-1)}>−</button>
     <span><b>{v}</b><small>{v === 0 ? 'sold out' : low ? 'low stock' : 'in stock'}</small></span>
-    <button type="button" aria-label="One more" onClick={() => setV(x => Math.min(100000, x + 1))}>+</button>
+    <button type="button" aria-label="One more" onClick={() => bump(1)}>+</button>
   </div>
 }
 
@@ -392,10 +404,10 @@ function Products({ shop, list, put, cats, reload, sold, saves, say }) {
   const dq = useDeferredValue(q)
   useEffect(() => { setLim(24) }, [dq, pf, ps])
   const del = async p => { if (!confirm(`Delete "${p.name}"? This cannot be undone.`)) return; try { await deleteProduct(shop, p.id); put(l => l.filter(x => x.id !== p.id)); say('Product deleted') } catch (x) { setErr(msg(x)) } }
-  const toggle = async p => { try { const n = await saveProduct(shop, { ...p, price: p.price, stock: null, is_active: !(p.is_active !== false) }, null, p); put(l => l.map(x => x.id === p.id ? n : x)); say(n.is_active === false ? 'Hidden from the store' : inStore(n) ? 'Live in the store' : 'It goes live once Everymarkt approves the photos') } catch (x) { setErr(msg(x)) } }
+  const toggle = async p => { try { const n = await setProductActive(shop, p.id, p.is_active === false); put(l => l.map(x => x.id === p.id ? n : x)); say(n.is_active === false ? 'Hidden from the store' : inStore(n) ? 'Live in the store' : 'It goes live once Everymarkt approves the photos') } catch (x) { setErr(msg(x)) } }
   const fns = useRef(null); fns.current = { del, toggle, say }
   const act = useMemo(() => ({ edit: p => setEdit({ p }), copy: p => setEdit({ copy: p }), del: p => fns.current.del(p), toggle: p => fns.current.toggle(p), share: p => share(p, fns.current.say) }), [])
-  const restock = useCallback(async (p, n) => { try { const r = await setStock(shop, p.id, n); put(l => l.map(x => x.id === p.id ? r : x)); say(`Stock saved: ${n}`) } catch (x) { setErr(msg(x)) } }, [shop, put, say])
+  const restock = useCallback(async (p, n, from) => { try { const r = await setStock(shop, p.id, n, from); put(l => l.map(x => x.id === p.id ? r : x)); setErr(''); say(`Stock saved: ${r.stock}`); return r } catch (x) { setErr(msg(x)); return null } }, [shop, put, say])
   const saved = n => { put(l => (l.some(x => x.id === n.id) ? l.map(x => (x.id === n.id ? n : x)) : [n, ...l])); setEdit(null); setErr(''); say(photoState(n) === 'pending' ? (n.image_url ? 'Saved. Your new photos go live after Everymarkt checks them.' : 'Saved. It goes live after Everymarkt checks the photos.') : n.is_active !== false ? 'Saved. It is live in the store now.' : 'Saved. It is hidden from the store.'); reload() }
   const cnt = useMemo(() => { const c = { all: 0, live: 0, hidden: 0, low: 0, deal: 0, review: 0 }; (list || []).forEach(p => { c.all++; if (inStore(p)) c.live++; if (p.is_active === false) c.hidden++; if (photoState(p) === 'pending') c.review++; if ((p.stock ?? 0) <= 5) c.low++; if (dealLive(p)) c.deal++ }); return c }, [list])
   const shown = useMemo(() => {
@@ -572,7 +584,7 @@ function PathaoPickup({ o, x, stage, say, onHanded }) {
   </div>
 }
 
-const SOrder = memo(function SOrder({ o, h, stage, ops, hoOn, img, shop, onPack, onConfirm, say, reload }) {
+const SOrder = memo(function SOrder({ o, h, stage, ops, hoOn, hoErr, img, shop, onPack, onConfirm, say, reload }) {
   const [tick, setTick] = useState(() => new Set()), [code, setCode] = useState(''), [busy, setBusy] = useState(false), [err, setErr] = useState('')
   const lines = o.lines || [], n = lines.reduce((t, l) => t + Number(l.qty || 0), 0)
   const due = new Date(o.created_at).getTime() + (Number(ops.pack_hours) || 24) * 36e5, left = due - Date.now()
@@ -594,7 +606,7 @@ const SOrder = memo(function SOrder({ o, h, stage, ops, hoOn, img, shop, onPack,
     {o.ship?.consignment_id && (stage === 'pack' || stage === 'ready') && <PathaoPickup o={o} x={o.ship} stage={stage} say={say} onHanded={reload} />}
     {stage === 'pack' && <div className="sl-oact">
       {hoOn ? <button className="sl-btn" disabled={busy} onClick={() => { if (!all && !confirm('Not every item is ticked. Mark the parcel packed anyway?')) return; run(async () => { await onPack(o, true); say(`#${o.order_no} is packed. ${ops.mode === 'dropoff' ? 'Bring it to the hub.' : 'A rider will collect it.'}`) }) }}><Ico n="pkg" s={18} />{busy ? 'Saving…' : 'Mark packed & ready'}</button>
-        : <p className="sl-mut">Pack it now. Everymarkt will collect it and update the status.</p>}
+        : <p className="sl-mut">{hoErr ? 'You can pack it now. Wait with the handover until the pickup status has loaded.' : 'Pack it now. Everymarkt will collect it and update the status.'}</p>}
       <button className="sl-btn ghost sm" onClick={() => { if (!printSlip(o, shop)) say('Printing is not available on this device.') }}><Ico n="print" s={15} />Packing slip</button>
     </div>}
     {stage === 'ready' && !o.ship?.consignment_id && <div className="sl-hand">
@@ -613,7 +625,7 @@ const SOrder = memo(function SOrder({ o, h, stage, ops, hoOn, img, shop, onPack,
   </article>
 })
 
-function Orders({ orders, ho, hoOn, ops, shop, img, reload, say, err }) {
+function Orders({ orders, ho, hoOn, hoErr, ops, shop, img, reload, say, err }) {
   const [t, setT] = useState(null), [q, setQ] = useState(''), [lim, setLim] = useState(20)
   const dq = useDeferredValue(q)
   const hm = useMemo(() => new Map((ho || []).map(h => [String(h.order_id), h])), [ho])
@@ -622,8 +634,13 @@ function Orders({ orders, ho, hoOn, ops, shop, img, reload, say, err }) {
   const tab = t || (cnt.pack ? 'pack' : cnt.ready ? 'ready' : 'handed')
   const list = useMemo(() => { const k = dq.trim().toLowerCase(); return rows.filter(r => r.stage === tab && (!k || `${r.o.order_no} ${(r.o.lines || []).map(l => l.name).join(' ')}`.toLowerCase().includes(k))).sort((a, b) => tab === 'pack' ? new Date(a.o.created_at) - new Date(b.o.created_at) : 0) }, [rows, tab, dq])
   useEffect(() => { setLim(20) }, [tab, dq])
-  const onPack = useCallback(async (o, v) => { await markPacked(o.id, v); await reload() }, [reload])
-  const onConfirm = useCallback(async (o, c) => { await confirmPickup(o.id, c); await reload() }, [reload])
+  const onPack = useCallback(async (o, v) => { await markPacked(o.id, v); await reload(true) }, [reload])
+  const onConfirm = useCallback(async (o, c) => {
+    await confirmPickup(o.id, c)
+    // believe the database, not the reply: the parcel leaves the shop only when the pickup really is closed
+    const h = (await reload(true))?.find?.(x => String(x.order_id) === String(o.id))
+    if (h && (h.status === 'packed' || h.status === 'new')) throw new Error('The handover was not saved. Keep the parcel and enter the code again.')
+  }, [reload])
   const csv = () => {
     const c = v => { v = String(v ?? ''); if (/^[=+\-@\t\r|]/.test(v)) v = "'" + v; return '"' + v.replace(/"/g, '""') + '"' }
     const out = [['Order', 'Date', 'Items', 'Status', 'Sales', 'Shop coupon', 'Courier', 'Your payout'], ...rows.map(r => [r.o.order_no, r.o.created_at, (r.o.lines || []).map(l => `${l.name}${l.variant ? ' (' + l.variant + ')' : ''} x${l.qty}`).join('; '), STG[r.stage][0], r.o.subtotal, r.o.shop_discount || 0, r.o.ship?.consignment_id ? (r.o.ship.courier || 'Pathao') + ' ' + r.o.ship.consignment_id : '', Math.round(earn(r.o, ops))])]
@@ -633,12 +650,13 @@ function Orders({ orders, ho, hoOn, ops, shop, img, reload, say, err }) {
   return (
     <>
       <SendTo ops={ops} shop={shop} open={!orders.length} />
-      {!hoOn && <div className="sl-ok">Everymarkt will collect your orders and update their status here.</div>}
+      {hoErr ? <div className="sl-err" role="alert">Could not load the pickup status. Do not hand over any parcel until this message is gone. <button type="button" className="sl-btn ghost sm" onClick={() => reload(true)}>Try again</button></div>
+        : !hoOn && <div className="sl-ok">Everymarkt will collect your orders and update their status here.</div>}
       {err && <div className="sl-err" role="alert">{err}</div>}
       <div className="sl-otabs" role="tablist" aria-label="Order status">{OTABS.map(k => <button key={k} role="tab" aria-selected={tab === k} className={'s-' + k + (tab === k ? ' on' : '')} onClick={() => setT(k)}><b>{cnt[k]}</b><span>{STG[k][0]}</span></button>)}</div>
       {orders.length > 0 && <div className="sl-tools"><label className="sl-search"><Ico n="search" s={18} /><input type="search" inputMode="search" enterKeyHint="search" placeholder="Search order number or product" aria-label="Search orders" value={q} onChange={e => setQ(e.target.value)} /></label><button className="sl-btn ghost sm" onClick={csv}><Ico n="dl" s={15} />CSV</button></div>}
       {!list.length ? <div className="sl-empty"><i><Ico n={tab === 'pack' ? 'pkg' : 'receipt'} s={34} /></i><b>{tab === 'pack' ? 'Nothing to pack' : 'Nothing here'}</b><p>{!orders.length ? 'New orders from customers will show up here. You get a notification too.' : tab === 'pack' ? 'You are all caught up. New orders appear here first.' : 'Orders move here as they progress.'}</p></div>
-        : list.slice(0, lim).map(r => <SOrder key={r.o.id} o={r.o} h={r.h} stage={r.stage} ops={ops} hoOn={hoOn} img={img} shop={shop} onPack={onPack} onConfirm={onConfirm} say={say} reload={reload} />)}
+        : list.slice(0, lim).map(r => <SOrder key={r.o.id} o={r.o} h={r.h} stage={r.stage} ops={ops} hoOn={hoOn} hoErr={hoErr} img={img} shop={shop} onPack={onPack} onConfirm={onConfirm} say={say} reload={reload} />)}
       {list.length > lim && <button className="sl-btn ghost" onClick={() => setLim(l => l + 20)}>Show more · {list.length - lim} left</button>}
     </>
   )
@@ -883,11 +901,13 @@ function useSellerData(shop, say) {
   // true when the value is the same as last time (then the screen is not redrawn)
   const same = (k, v) => { let g; try { g = JSON.stringify(v) } catch { return false } if (sig.current[k] === g) return true; sig.current[k] = g; return false }
   // calls made while a refresh is still on its way share it (timers, tab switches and buttons can overlap)
-  const load = useCallback(() => inflight.current || (inflight.current = loadNow().finally(() => { inflight.current = null })), []) // eslint-disable-line react-hooks/exhaustive-deps
+  // load(true) comes after a change: an answer that was already on its way may be older than the change, so ask again
+  const load = useCallback(fresh => inflight.current ? (fresh === true ? inflight.current.then(() => {}, () => {}).then(() => load()) : inflight.current)
+    : (inflight.current = loadNow().finally(() => { inflight.current = null })), []) // eslint-disable-line react-hooks/exhaustive-deps
   const loadNow = async () => {
     const [o0, h, q, ex] = await Promise.all([
       sellerOrders().catch(x => { setErr(msg(x)); return null }),
-      sellerHandovers().catch(() => MEM.ho ?? null),
+      sellerHandovers().catch(() => MEM.ho), // undefined = not known yet (null = pickups are not set up)
       sellerQuestions().catch(() => null),
       sellerExtras(),
     ])
@@ -899,8 +919,10 @@ function useSellerData(shop, say) {
       if (seen.current) { const fresh = o.filter(x => !seen.current.has(String(x.id)) && x.status !== 4); if (fresh.length) { say(fresh.length === 1 ? `🛍️ New order #${fresh[0].order_no}. Pack it now.` : `🛍️ ${fresh.length} new orders`); navigator.vibrate?.([80, 60, 80]) } }
       seen.current = ids; MEM.orders = o; if (!same('o', o)) setOrders(o); setErr('')
     } else setOrders(p => p ?? [])
-    MEM.ho = h; if (!same('h', h)) setHo(h)
+    if (h !== undefined) MEM.ho = h
+    if (!same('h', h)) setHo(h)
     if (q) { MEM.qs = q; if (!same('q', q)) setQs(q) } else setQs(p => p ?? [])
+    return h
   }
   const putProds = useCallback(fn => setProds(l => { const n = fn(l || []); PCACHE[shop.id] = n; return n }), [shop.id])
   const loadProds = useCallback(async () => {
@@ -915,8 +937,10 @@ function useSellerData(shop, say) {
     const t = setInterval(() => { if (live()) { load(); if (inReview.current) loadProds() } }, 45000)
     const vis = () => { if (live()) { load(); if (inReview.current) loadProds() } }
     document.addEventListener('visibilitychange', vis); addEventListener('online', vis)
-    return () => { clearInterval(t); document.removeEventListener('visibilitychange', vis); removeEventListener('online', vis) }
-  }, [load, loadProds, shop.id])
+    // a new order, a rider on the way, a cancelled order: every one sends a notification, so the screen updates at once
+    const off = onNotification(shop.owner_id, () => load(true))
+    return () => { clearInterval(t); document.removeEventListener('visibilitychange', vis); removeEventListener('online', vis); off() }
+  }, [load, loadProds, shop.id, shop.owner_id])
   const sold = useMemo(() => { const m = {}; (orders || []).filter(o => o.status !== 4).forEach(o => (o.lines || []).forEach(l => { m[l.name] = (m[l.name] || 0) + Number(l.qty || 0) })); return m }, [orders])
   const img = useMemo(() => Object.fromEntries((prods || []).filter(p => p.image_url).map(p => [p.name, p.image_url])), [prods])
   const toPack = useMemo(() => { const hm = new Map((ho || []).map(h => [String(h.order_id), h])); return (orders || []).filter(o => stageOf(o, hm.get(String(o.id))) === 'pack').length }, [orders, ho])
@@ -1005,9 +1029,14 @@ function Dashboard({ shop, user, setShop, logout }) {
     const io = new IntersectionObserver(([e]) => h.classList.toggle('sc', !e.isIntersecting), { root: scr.current })
     io.observe(s); return () => io.disconnect()
   }, [])
+  // Phones hide the bottom bar while a field is in use. Pressing a button used to take the focus away first: the bar came
+  // back, the page moved and the tap missed the button ("Save does nothing"). Now the field keeps the focus until the tap is done.
+  const held = useRef(null)
+  const press = e => { const a = document.activeElement; held.current = null; if (/^(INPUT|TEXTAREA)$/.test(a?.tagName || '') && !/^(checkbox|radio|file)$/.test(a.type) && e.target.closest?.('button')) { e.preventDefault(); held.current = a } }
+  const pressed = () => { const a = held.current; held.current = null; a?.blur?.() }
   const TITLE = { overview: 'Overview', products: 'Products', orders: 'Orders', returns: 'Returns', questions: 'Questions', shop: 'Shop settings' }
   return (
-    <div className="slx app"><div className="shell">
+    <div className="slx app" onMouseDown={press} onClick={pressed}><div className="shell">
       <nav className="sb" aria-label="Seller sections">
         <div className="brand"><span className="bm"><img src="/logo-mark.webp?v=4" width="26" height="26" alt="" decoding="async" /></span><span className="bp">Every</span><span className="bi">markt</span></div>
         <div className="me"><span className="mav" aria-hidden="true">{shop.logo_url ? <img src={shop.logo_url} alt="" /> : initial(shop.name)}</span><b>{shop.name}</b><small>Seller Centre{D.followers ? ' · ' + D.followers + ' followers' : ''}</small></div>
@@ -1023,7 +1052,7 @@ function Dashboard({ shop, user, setShop, logout }) {
           <Welcome shop={shop} user={user} />
           {!shop.logo_url && tab !== 'shop' && tab !== 'overview' && <div className="sl-card sl-nudge"><span className="sl-av">{initial(shop.name)}</span><div><b>Add your shop logo</b><p className="sl-mut">Customers see your logo and name on every product. It takes a few seconds.</p></div><button className="sl-btn sm" onClick={() => go('shop')}>Add logo</button></div>}
           {tab === 'overview' && <Overview shop={shop} go={go} retN={retN} {...D} />}
-          {tab === 'orders' && <Orders orders={D.orders} ho={D.ho} hoOn={D.hoOn} ops={D.ops} shop={shop} img={D.img} reload={D.load} say={say} err={D.err} />}
+          {tab === 'orders' && <Orders orders={D.orders} ho={D.ho} hoOn={D.hoOn} hoErr={D.ho === undefined} ops={D.ops} shop={shop} img={D.img} reload={D.load} say={say} err={D.err} />}
           {tab === 'products' && <Products shop={shop} list={D.prods} put={D.putProds} cats={D.cats} reload={D.loadProds} sold={D.sold} saves={D.saves} say={say} />}
           {tab === 'returns' && <Returns onCount={setRetN} />}
           {tab === 'questions' && <Questions rows={D.qs} reload={D.load} say={say} />}
