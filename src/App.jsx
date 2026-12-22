@@ -55,6 +55,13 @@ const realUid = u => (u?.id && u.id !== 'local' ? u.id : null)
 /* ---------- Liquid button skin: injected once, layered on top of styles.css ---------- */
 const POP = '.add,.fab,.qty button,.ib'
 const LP = { x: 0, y: 0, t: 0 } // last tap / click position, shared by the liquid effects
+// true while the window is at least this wide; follows rotation and resizing. Used for parts that only exist on big screens,
+// so phones never build them at all.
+const useWide = (q = '(min-width:1100px)') => {
+  const [w, setW] = useState(() => typeof matchMedia === 'function' && matchMedia(q).matches)
+  useEffect(() => { if (typeof matchMedia !== 'function') return; const m = matchMedia(q), f = () => setW(m.matches); f(); m.addEventListener?.('change', f); return () => m.removeEventListener?.('change', f) }, [q])
+  return w
+}
 const lite = () => NOMOTION || document.documentElement.classList.contains('lite')
 // "Added to cart": the product picture flies in an arc to the cart button, which then bounces (Web Animations API, compositor only)
 function flyToCart(src) {
@@ -716,7 +723,7 @@ const Nav = memo(({ s: sp, count, tab, onSearch }) => {
     const k = e => { if (e.key !== '/' || e.metaKey || e.ctrlKey || e.altKey) return; const t = e.target; if (t && (t.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(t.tagName))) return; e.preventDefault(); onSearch() }
     addEventListener('keydown', k); return () => removeEventListener('keydown', k)
   }, [onSearch])
-  return <nav ref={ref} className={'enav' + (TABS.includes(s) ? '' : ' hide-m') + (s === 'home' ? ' at-home' : '')} aria-label="Main">
+  return <nav ref={ref} className={'enav' + (TABS.includes(s) ? '' : ' hide-m') } aria-label="Main">
     <button type="button" className="en-brand" aria-label="Everymarkt home" onClick={() => go('home')}><img src="/logo-mark.webp?v=4" width="38" height="38" alt="" decoding="async" /><span className="wm"><span className="bp">Every</span><span className="bi">markt</span></span></button>
     <button type="button" className="en-search" onClick={onSearch} aria-label="Search products"><Icon n="search" /><span>Search products, brands and shops</span><kbd>/</kbd></button>
     <div className="en-tabs"><i ref={blob} className="en-ind" aria-hidden="true" />{NAV.map(([k, ic, l]) => <button key={k} data-k={k} className={s === k ? 'on' : ''} aria-current={s === k ? 'page' : undefined} aria-label={l} onClick={() => go(k)}><span className="en-ic"><Icon n={ic} />{k === 'cart' && count > 0 && <em key={count}>{count > 99 ? '99+' : count}</em>}</span><b className="nl">{l}</b></button>)}</div>
@@ -795,7 +802,7 @@ const Grid = memo(({ list, loading, add, open, wish, like }) => {
     io.observe(el)
     return () => io.disconnect()
   }, [n, list.length])
-  if (loading) return <div className="grid">{[...Array(6)].map((_, i) => <div key={i} className="skel" />)}</div>
+  if (loading) return <div className="grid">{[...Array(12)].map((_, i) => <div key={i} className="skel" />)}</div>
   if (!list.length) return <p className="empty">No products found.</p>
   const shown = n >= list.length ? list : list.slice(0, n)
   return <><div className="grid">{shown.map((p, i) => <ProductCard key={p.id} {...{ p, i, add, open, like }} eager={i < 6} liked={wish.has(p.id)} />)}</div>{n < list.length && <div ref={end} aria-hidden="true" style={{ height: 400, marginTop: -400, pointerEvents: 'none' }} />}</>
@@ -939,7 +946,21 @@ const suggest = (prods, refs, skip, n = 8) => {
 }
 
 // memoised: a rail redraws only when its own products, title or wishlist change (not on every keystroke in search)
-const Rail = memo(({ title, action, list, add, open, wish, like }) => list.length ? <section className="rail"><div className="sec"><span>{title}</span>{action}</div><div className="rail-s">{list.map((p, i) => <ProductCard key={p.id} {...{ p, i, add, open, like }} liked={wish.has(p.id)} />)}</div></section> : null)
+// Phones swipe. With a mouse there are arrows: they move one screenful and hide when there is nothing more that way.
+const RailS = ({ children, n }) => {
+  const el = useRef(null), raf = useRef(0), mouse = useWide('(min-width:900px) and (hover:hover)'), [e, setE] = useState({ l: false, r: false })
+  const read = useCallback(() => { cancelAnimationFrame(raf.current); raf.current = requestAnimationFrame(() => { const x = el.current; if (!x) return; const l = x.scrollLeft > 8, r = x.scrollLeft + x.clientWidth < x.scrollWidth - 8; setE(o => (o.l === l && o.r === r ? o : { l, r })) }) }, [])
+  useEffect(() => {
+    if (!mouse || !el.current) return
+    read(); if (typeof ResizeObserver === 'undefined') return
+    const ro = new ResizeObserver(read); ro.observe(el.current); return () => { ro.disconnect(); cancelAnimationFrame(raf.current) }
+  }, [mouse, n, read])
+  const by = d => { const x = el.current; x?.scrollBy({ left: d * x.clientWidth, behavior: NOMOTION ? 'auto' : 'smooth' }) }
+  return <div className="rail-w"><div className="rail-s" ref={el} onScroll={mouse ? read : undefined}>{children}</div>
+    {mouse && e.l && <button type="button" className="rail-a prev" aria-label="Show previous products" onClick={() => by(-1)}><Icon n="back" /></button>}
+    {mouse && e.r && <button type="button" className="rail-a next" aria-label="Show more products" onClick={() => by(1)}><Icon n="chev" /></button>}</div>
+}
+const Rail = memo(({ title, action, list, add, open, wish, like }) => list.length ? <section className="rail"><div className="sec"><span>{title}</span>{action}</div><RailS n={list.length}>{list.map((p, i) => <ProductCard key={p.id} {...{ p, i, add, open, like }} liked={wish.has(p.id)} />)}</RailS></section> : null)
 
 // one cart line: picture, name, price, quantity stepper, line total, Remove / Save for later
 const CartItem = memo(({ i, qty, later, open }) => <div className="ci2 rise">
@@ -1042,27 +1063,35 @@ const useSheet = onClose => useEffect(() => {
 }, [onClose])
 const Switch = ({ on, set, label, sub }) => <button type="button" role="switch" aria-checked={on} className={'fs-sw' + (on ? ' on' : '')} onClick={() => set(!on)}><span><b>{label}</b>{sub && <small>{sub}</small>}</span><i /></button>
 
-function FilterSheet({ base, shops, f, onApply, onClose }) {
-  const [d, setD] = useState(f)
-  useSheet(onClose)
+// The filter fields, shared by the pop-up sheet (phones, tablets) and the side column (desktop)
+function FilterFields({ base, shops, d, setD }) {
   const brands = useMemo(() => [...new Set(base.map(p => p.brand).filter(Boolean))].sort((a, b) => a.localeCompare(b)).slice(0, 40), [base])
   const shopOpts = useMemo(() => { const m = new Map(); for (const p of base) { const k = p.shop_id || 'own'; if (!m.has(k)) m.set(k, shopName(p.shop_id, shops)) } return [...m] }, [base, shops])
   const ranges = useMemo(() => priceRanges(base.reduce((m, p) => Math.max(m, +p.price || 0), 0)), [base])
-  const n = useMemo(() => applyF(base, d).length, [base, d])
   const tog = (k, v) => setD(x => ({ ...x, [k]: x[k].includes(v) ? x[k].filter(y => y !== v) : [...x[k], v] }))
-  const num = k => e => setD(x => ({ ...x, [k]: e.target.value.replace(/[^\d.]/g, '').slice(0, 8) }))
-  return <div className="gt-bg" onClick={onClose}><div className="gt fsh" role="dialog" aria-modal="true" aria-label="Filters" onClick={e => e.stopPropagation()}>
-    <span className="gt-bar" aria-hidden="true" /><button type="button" className="gt-x" aria-label="Close" onClick={onClose}>✕</button>
-    <h3>Filters</h3>
+  const num = k => e => { const v = e.target.value.replace(/[^\d.]/g, '').slice(0, 8); setD(x => ({ ...x, [k]: v })) }
+  return <>
     <section><h5>Price (৳)</h5><div className="fs-pr"><input inputMode="decimal" placeholder="Min" aria-label="Minimum price" value={d.min} onChange={num('min')} /><span>to</span><input inputMode="decimal" placeholder="Max" aria-label="Maximum price" value={d.max} onChange={num('max')} /></div>
-      {ranges.length > 0 && <div className="chips wrap">{ranges.map(([l, a, b]) => { const on = d.min === String(a) && d.max === (b == null ? '' : String(b)); return <button type="button" key={l} className={on ? 'on' : ''} onClick={() => setD(x => on ? { ...x, min: '', max: '' } : { ...x, min: String(a), max: b == null ? '' : String(b) })}>{l}</button> })}</div>}</section>
+      {ranges.length > 0 && <div className="chips wrap">{ranges.map(([l, a, b]) => { const on = d.min === String(a) && d.max === (b == null ? '' : String(b)); return <button type="button" key={l} className={on ? 'on' : ''} aria-pressed={on} onClick={() => setD(x => on ? { ...x, min: '', max: '' } : { ...x, min: String(a), max: b == null ? '' : String(b) })}>{l}</button> })}</div>}</section>
     <section className="fs-tg"><Switch on={d.stock} set={v => setD(x => ({ ...x, stock: v }))} label="In stock only" sub="Hide sold-out items" /><Switch on={d.deal} set={v => setD(x => ({ ...x, deal: v }))} label="On sale" sub="Flash deals right now" /></section>
     <section><h5>Customer rating</h5><div className="chips wrap">{[[4, '★ 4 & up'], [3, '★ 3 & up']].map(([r, l]) => <button type="button" key={r} className={d.rating === r ? 'on' : ''} aria-pressed={d.rating === r} onClick={() => setD(x => ({ ...x, rating: x.rating === r ? 0 : r }))}>{l}</button>)}</div></section>
     {brands.length > 1 && <section><h5>Brand</h5><div className="chips wrap">{brands.map(b => <button type="button" key={b} className={d.brands.includes(b) ? 'on' : ''} aria-pressed={d.brands.includes(b)} onClick={() => tog('brands', b)}>{b}</button>)}</div></section>}
     {shopOpts.length > 1 && <section><h5>Shop</h5><div className="chips wrap">{shopOpts.map(([k, l]) => <button type="button" key={k} className={d.shops.includes(k) ? 'on' : ''} aria-pressed={d.shops.includes(k)} onClick={() => tog('shops', k)}>{l}</button>)}</div></section>}
+  </>
+}
+function FilterSheet({ base, shops, f, onApply, onClose }) {
+  const [d, setD] = useState(f)
+  useSheet(onClose)
+  const n = useMemo(() => applyF(base, d).length, [base, d])
+  return <div className="gt-bg" onClick={onClose}><div className="gt fsh" role="dialog" aria-modal="true" aria-label="Filters" onClick={e => e.stopPropagation()}>
+    <span className="gt-bar" aria-hidden="true" /><button type="button" className="gt-x" aria-label="Close" onClick={onClose}>✕</button>
+    <h3>Filters</h3>
+    <FilterFields {...{ base, shops, d, setD }} />
     <div className="fs-ft"><button type="button" className="btn o" disabled={!fCount(d)} onClick={() => setD(F0)}>Reset</button><button type="button" className="btn" onClick={() => onApply(d)}>Show {n} result{n === 1 ? '' : 's'}</button></div>
   </div></div>
 }
+// Desktop: filters stay open next to the products and work at once
+const FilterSide = memo(({ base, shops, f, set }) => <aside className="fside fsh" aria-label="Filters"><div className="fside-h"><h3>Filters</h3>{fCount(f) > 0 && <button type="button" className="rv-x" onClick={() => set(F0)}>Clear all</button>}</div><FilterFields base={base} shops={shops} d={f} setD={set} /></aside>)
 // active filters as removable chips
 const FChips = ({ f, set, shops }) => {
   if (!fCount(f)) return null
@@ -1149,7 +1178,7 @@ function VisualSearch({ file: f0, prods, cats, gp, back, loading }) {
 }
 
 function SearchScreen({ q0 = '', f0 = F0, idx, prods, cats, shops, loading, back, gp, go, recent, addRecent, clearRecent, seen = NONE }) {
-  const [q, setQ] = useState(q0), [f, setF] = useState(f0), [sort, setSort] = useState('rel'), [sheet, setSheet] = useState(false), [foc, setFoc] = useState(false), inp = useRef(null)
+  const [q, setQ] = useState(q0), [f, setF] = useState(f0), [sort, setSort] = useState('rel'), [sheet, setSheet] = useState(false), [foc, setFoc] = useState(false), inp = useRef(null), wide = useWide()
   const dq = useDeferredValue(q)
   useEffect(() => { if (!q0 && !fCount(f0)) inp.current?.focus() }, []) // eslint-disable-line react-hooks/exhaustive-deps
   const base = useMemo(() => (dq.trim() ? searchIn(idx, dq) : prods), [idx, dq, prods])
@@ -1166,14 +1195,15 @@ function SearchScreen({ q0 = '', f0 = F0, idx, prods, cats, shops, loading, back
   return <><Hdr title="Search" back={back} /><div className="scr srch">
     <div className="sbox"><form className="search" onSubmit={submit} role="search"><Icon n="search" /><input ref={inp} type="search" enterKeyHint="search" placeholder="Search products, brands, shops" aria-label="Search" value={q} onChange={e => setQ(e.target.value)} onFocus={() => setFoc(true)} onBlur={() => setTimeout(() => setFoc(false), 120)} />{q && <button type="button" className="sx" aria-label="Clear search" onMouseDown={e => e.preventDefault()} onClick={() => { setQ(''); inp.current?.focus() }}>✕</button>}<PhotoBtn onFile={f => go('vsearch', { file: f })} /></form>
       {foc && <Suggest q={q} idx={idx} cats={cats} shops={shops} recent={recent} onPick={pick} onClearRecent={clearRecent} />}</div>
-    <div className="tools ftools"><FBtn n={fCount(f)} onClick={() => setSheet(true)} /><select className="inp sort" aria-label="Sort" value={sort} onChange={e => setSort(e.target.value)}><option value="rel">{dq.trim() ? 'Best match' : 'Popular'}</option>{Object.entries(SORTS).filter(([k]) => k !== 'pop').map(([k, v]) => <option key={k} value={k}>{v[0]}</option>)}</select></div>
+    <div className={wide && base.length > 0 ? 'lay' : undefined}>{wide && base.length > 0 && <FilterSide base={base} shops={shops} f={f} set={setF} />}<div className="lay-m">
+    <div className="tools ftools">{!wide && <FBtn n={fCount(f)} onClick={() => setSheet(true)} />}<p className="rcount">{loading ? 'Loading…' : <><b>{list.length}</b> result{list.length === 1 ? '' : 's'}{dq.trim() && <> for “{dq.trim()}”</>}</>}</p><select className="inp sort" aria-label="Sort" value={sort} onChange={e => setSort(e.target.value)}><option value="rel">{dq.trim() ? 'Best match' : 'Popular'}</option>{Object.entries(SORTS).filter(([k]) => k !== 'pop').map(([k, v]) => <option key={k} value={k}>{v[0]}</option>)}</select></div>
     <FChips f={f} set={setF} shops={shops} />
-    <p className="rcount">{loading ? 'Loading…' : <><b>{list.length}</b> result{list.length === 1 ? '' : 's'}{dq.trim() && <> for “{dq.trim()}”</>}</>}</p>
     {dq.trim() && base.fixed && <p className="sfix">Showing results for <b>{base.fixed}</b>. <button type="button" onClick={() => setQ(base.fixed)}>Search that instead</button></p>}
     {dq.trim() && base.loose && <p className="sfix">No product matches every word, so these match most of them.</p>}
     {!dq.trim() && !fCount(f) && seen.length > 0 && <Rail title="Recently viewed" list={seen} {...gp} />}
     {!loading && !list.length ? <div className="emp"><div className="emp-i"><Icon n="search" /></div><h3>Nothing found</h3><p>{fCount(f) ? 'Try removing a filter or two.' : 'Check the spelling or try a shorter word.'}</p>{fCount(f) > 0 && <button className="btn" onClick={() => setF(F0)}>Clear filters</button>}</div> : <Grid list={list} loading={loading} {...gp} />}
-    {sheet && <FilterSheet base={base} shops={shops} f={f} onApply={v => { setF(v); setSheet(false) }} onClose={closeSheet} />}
+    </div></div>
+    {sheet && !wide && <FilterSheet base={base} shops={shops} f={f} onApply={v => { setF(v); setSheet(false) }} onClose={closeSheet} />}
   </div></>
 }
 
@@ -1560,6 +1590,10 @@ const QA_IC = {
 }
 const QuickRow = memo(({ items }) => <div className="hq">{items.map(([k, l, ic, fn, n]) => <button key={k} type="button" className={'hq-b q-' + k} onClick={fn}><span><QIc d={QA_IC[ic]} />{n > 0 && <em>{n > 99 ? '99+' : n}</em>}</span><b>{l}</b></button>)}</div>)
 const ShopMark = ({ s }) => s.logo_url ? <img src={s.logo_url} alt="" loading="lazy" decoding="async" /> : <i>{String(s.name || 'S').trim().charAt(0).toUpperCase()}</i>
+// Marketplace panels: four products of one category in a card, with a link to the rest
+const CatPanels = memo(({ list, open, openCat }) => list.length ? <div className="cpn-row" style={{ '--n': list.length }}>{list.map(([c, l]) => <section className="cp" key={c.id}><h3>Top in {c.name}</h3>
+  <div className="cp-g">{l.map(p => <button type="button" key={p.id} className="cp-i" aria-label={`${p.name}, ${taka(p.price)}`} onClick={() => open(p)}><Pic p={p.image_url ? p : { ...p, image_url: imgsOf(p)[0] }} /><small>{p.name}</small><b>{taka(p.price)}</b></button>)}</div>
+  <button type="button" className="cp-m" onClick={() => openCat(c)}>See more<Icon n="chev" /></button></section>)}</div> : null)
 const ShopRow = memo(({ list, openShop }) => list.length ? <section className="hsr" id="hm-shops"><div className="sec"><span>Shops to explore</span></div><div className="hs-row">{list.map(s => <button key={s.id} type="button" className="hs" onClick={() => openShop(s)}><span><ShopMark s={s} /></span><b>{s.name}</b></button>)}</div></section> : null)
 
 export default function App() {
@@ -1605,6 +1639,7 @@ export default function App() {
   }, [cartAll, byId, live])
   const cartR = useRef(cartAll); cartR.current = cartAll // every line
   const buyR = useRef(cart); buyR.current = cart // only what can be ordered
+  const wide = useWide()
   const cur = stack[stack.length - 1]
   const s = cur.s
   const admin = useMemo(() => !!user && !!safeAdmin(user), [user])
@@ -1877,7 +1912,7 @@ export default function App() {
       let r = ''; try { r = sessionStorage.getItem('pk_after') || ''; sessionStorage.removeItem('pk_after') } catch { /* storage unavailable */ } if (r === 'checkout' && me) { tab('cart'); say('You are logged in. Continue to checkout.', 3000) } else if (!DEEP && !api.AUTH_RETURN && !welSeen()) { markWel(); setDir('fade'); setStack([{ s: 'ob' }]) } else tab('home') })
     return () => { on = false }
   }, []) // eslint-disable-line react-hooks/exhaustive-deps -- runs once, on the splash screen
-  useEffect(() => { if (s === 'orders' || s === 'tracking' || s === 'profile') safe(() => api.getOrders(user?.id), null).then(o => { if (o) setOrders(o) }) }, [s, user])
+  useEffect(() => { if (s === 'orders' || s === 'tracking' || s === 'profile' || (s === 'home' && user?.id)) safe(() => api.getOrders(user?.id), null).then(o => { if (o) setOrders(o) }) }, [s, user])
   // return requests: only fetched where they are shown, and again when a return update arrives in the bell
   const retOn = s === 'orders' || s === 'tracking'
   useEffect(() => {
@@ -1971,12 +2006,20 @@ export default function App() {
   const homePop = useMemo(() => {
     if (dq) return hits
     const base = hc === 'all' ? prods : hc === 'deal' ? prods.filter(api.dealLive) : prods.filter(p => String(p.category_id) === hc)
-    return base.slice(0, 8)
+    return base.slice(0, 12) // 12 fills whole rows with 2, 3, 4 or 6 products per row
   }, [dq, hits, hc, prods])
+  // "Top in Fashion" panels: categories with at least four pictured products, best stocked first
+  const panels = useMemo(() => {
+    const m = new Map()
+    for (const p of prods) if (p.category_id != null && (p.image_url || p.images?.length)) { const k = String(p.category_id), a = m.get(k); a ? a.push(p) : m.set(k, [p]) }
+    const out = cats.map(c => [c, m.get(String(c.id)) || NONE]).filter(x => x[1].length >= 4).sort((a, b) => b[1].length - a[1].length).slice(0, 4)
+    return out.length > 1 ? out.map(([c, l]) => [c, [...l].sort((a, b) => (stockOf(a) === 0) - (stockOf(b) === 0) || (+b.reviews || 0) - (+a.reviews || 0)).slice(0, 4)]) : NONE
+  }, [cats, prods])
+  const openCat = useCallback(c => go('category', { c }), [go])
   const shopList = useMemo(() => Object.values(shops || {}).filter(x => x && x.id && x.name).sort((a, b) => (b.logo_url ? 1 : 0) - (a.logo_url ? 1 : 0)).slice(0, 12), [shops])
   const actN = useMemo(() => orders.filter(o => (liveSt[o.order_no] ?? (o.status || 0)) < 3).length, [orders, liveSt])
   const openShop = useCallback(shop => go('shop', { shop }), [go])
-  const openSearch = useCallback(() => go('search', { q: '' }), [go])
+  const openSearch = useCallback(() => { const box = document.querySelector('.srch .sbox input'); if (box) { box.focus(); box.select() } else go('search', { q: '' }) }, [go]) // already searching: jump to the box instead of opening a second search page
   // "Shops" (home quick action, profile): go home if needed, then bring the shop row into view
   const toShops = useCallback(() => { const sc = () => document.getElementById('hm-shops')?.scrollIntoView({ behavior: lite() ? 'auto' : 'smooth', block: 'start' }); if (s === 'home') sc(); else { tab('home'); setTimeout(sc, 380) } }, [s, tab])
   // Profile → Edit: name + mobile saved to the account (and the profiles table used at checkout)
@@ -2218,33 +2261,33 @@ export default function App() {
       {cats.length > 0 && <section className="hcat"><div className="sec"><span>Shop by category</span><a onClick={() => tab('categories')}>See all</a></div>
         <div className={'hc-grid' + (cats.length > 5 ? ' two' : '') + (cats.length <= 10 ? ' fit' : '')} style={{ '--ct': cats.length <= 7 ? cats.length : Math.ceil(cats.length / 2), '--cd': cats.length <= 12 ? cats.length : Math.ceil(cats.length / 2) }}>{cats.map(c => <button key={c.id} type="button" className="hc" onClick={() => go('category', { c })}><span><CatIcon c={c} /></span><b>{c.name}</b></button>)}</div></section>}
       <QuickRow items={quick} />
-      <div className="hst">
-        <button type="button" className="hst-c" onClick={() => go('address')}><i><Icon n="pin" /></i><span><small>Deliver to</small><b>{loc.area || loc.city || 'Set your location'}</b></span></button>
-        <button type="button" className="hst-c" onClick={() => tab('orders')}><i><Icon n="truck" /></i><span><small>Active orders</small><b>{actN}</b></span></button>
-      </div>
+      {authed && actN > 0 && <button type="button" className="hact" onClick={() => tab('orders')}><i><Icon n="truck" /></i><span><b>{actN} active order{actN === 1 ? '' : 's'}</b><small>See where {actN === 1 ? 'it is' : 'they are'}</small></span><Icon n="chev" /></button>}
       <div className="htr"><span><Icon n="card" />Cash on delivery</span><span><Icon n="ret" />{api.RETURN_DAYS}-day returns</span><span><Icon n="shield" />Verified shops</span></div>
-      <ShopRow list={shopList} openShop={openShop} />
       {deals.length > 0 && <Rail title={dealT} list={deals} {...gp} />}
+      <CatPanels list={panels} open={open} openCat={openCat} />
+      <ShopRow list={shopList} openShop={openShop} />
     </>}
     <div className="sec">{dq ? `Results (${hits.length})` : 'Popular products'} {dq ? <a onClick={() => go('search', { q: dq.trim() })}>Filter &amp; sort</a> : <a onClick={() => go('search', { q: '' })}>Show all</a>}</div>
     {!dq && homeChips.length > 1 && <div className="chips hm-chips" role="tablist" aria-label="Filter popular products">{homeChips.map(([k, l]) => <button key={k} type="button" role="tab" aria-selected={hc === k} className={hc === k ? 'on' : ''} onClick={() => setHc(k)}>{l}</button>)}</div>}
-    <Grid list={homePop} loading={loading} {...gp} />
+    <div className="hpop"><Grid list={homePop} loading={loading} {...gp} /></div>
     {!dq && <>
       {bestList.length > 0 && <Rail title={bestT} list={bestList} {...gp} />}
       {rvList.length > 0 && <Rail title="Recently viewed" action={rvAct} list={rvList} {...gp} />}
     </>}</div>
 
   if (s === 'categories') body = <><Hdr title="Categories" back={back} /><div className="scr">
-    <div className="cats">{cats.map((c, i) => <button key={c.id} style={{ '--i': i }} className="cat rise" onClick={() => go('category', { c })}><span><CatIcon c={c} /></span>{c.name}<small style={{ color: '#8a817a', fontWeight: 400 }}>{catCount.get(c.id) || 0} item{catCount.get(c.id) === 1 ? '' : 's'}</small></button>)}
+    <div className="cats">{cats.map((c, i) => <button key={c.id} style={{ '--i': i }} className="cat rise" onClick={() => go('category', { c })}><span><CatIcon c={c} /></span>{c.name}<small>{catCount.get(c.id) || 0} item{catCount.get(c.id) === 1 ? '' : 's'}</small></button>)}
       {admin && <button className="cat" style={{ background: '#ffffff99', border: '2px dashed #ead4c8' }} onClick={() => go('manage')}><span>＋</span>Add Category</button>}</div></div></>
 
   if (s === 'category') body = <><Hdr title={cur.c.name} back={() => { setChip('All'); back() }} /><div className="scr">
     <div className="tools"><div className="search"><Icon n="search" /><input type="search" placeholder={`Search ${cur.c.name}...`} aria-label={`Search ${cur.c.name}`} value={q} onChange={e => setQ(e.target.value)} /></div></div>
-    <div className="tools ftools"><FBtn n={fCount(cf)} onClick={() => setCsheet(true)} /><select className="inp sort" aria-label="Sort" value={sort} onChange={e => setSort(e.target.value)}>{Object.entries(SORTS).map(([k, v]) => <option key={k} value={k}>{v[0]}</option>)}</select></div>
+    <div className={wide && catList.length > 0 ? 'lay' : undefined}>{wide && catList.length > 0 && <FilterSide base={catList} shops={shops} f={cf} set={setCf} />}<div className="lay-m">
+    <div className="tools ftools">{!wide && <FBtn n={fCount(cf)} onClick={() => setCsheet(true)} />}{!loading && <p className="rcount"><b>{shown.length}</b> {fCount(cf) > 0 || dq || chip !== 'All' ? `of ${catList.length} ` : ''}product{catList.length === 1 ? '' : 's'}</p>}<select className="inp sort" aria-label="Sort" value={sort} onChange={e => setSort(e.target.value)}>{Object.entries(SORTS).map(([k, v]) => <option key={k} value={k}>{v[0]}</option>)}</select></div>
     {tags.length > 1 && <div className="chips">{tags.map(t => <button key={t} className={chip === t ? 'on' : ''} onClick={() => setChip(t)}>{t}</button>)}</div>}
-    <FChips f={cf} set={setCf} shops={shops} />{(fCount(cf) > 0 || dq) && !loading && <p className="rcount"><b>{shown.length}</b> of {catList.length} products</p>}
+    <FChips f={cf} set={setCf} shops={shops} />
     {!loading && catList.length > 0 && !shown.length ? <div className="emp"><h3>No matches</h3><p>Try removing a filter.</p><button className="btn" onClick={() => { setCf(F0); setChip('All'); setQ('') }}>Clear filters</button></div> : <Grid list={shown} loading={loading} {...gp} />}
-    {csheet && <FilterSheet base={catList} shops={shops} f={cf} onApply={v => { setCf(v); setCsheet(false) }} onClose={closeCsheet} />}</div></>
+    </div></div>
+    {csheet && !wide && <FilterSheet base={catList} shops={shops} f={cf} onApply={v => { setCf(v); setCsheet(false) }} onClose={closeCsheet} />}</div></>
 
   if (s === 'search') body = <SearchScreen key={'srch' + stack.length} q0={cur.q || ''} f0={cur.f || F0} {...{ idx, prods, cats, shops, loading, back, gp, go, recent, addRecent, clearRecent }} seen={rvList} />
 
@@ -2255,7 +2298,7 @@ export default function App() {
 
   // removed or hidden by the shop, also while someone is looking at it
   if (s === 'product' && live && !byId.has(String(cur.p.id))) body = <GoneScreen p={cur.p} back={back} prods={prods} gp={gp} onHome={() => tab('home')} />
-  else if (s === 'product') body = <ProductScreen key={cur.p.id} {...{ p: byId.get(String(cur.p.id)) || cur.p, back, addToCart, count, go, like, open, user, say, login: needLogin }} shop={cur.p.shop_id ? (shops[cur.p.shop_id] || { missing: true }) : null} prods={prods} wish={wishSet} liked={wishSet.has(cur.p.id)} seen={rvList} keepCode={keepCode} byId={byId} />
+  else if (s === 'product') body = <ProductScreen key={cur.p.id} {...{ p: byId.get(String(cur.p.id)) || cur.p, back, addToCart, count, go, like, open, user, say, login: needLogin }} shop={cur.p.shop_id ? (shops[cur.p.shop_id] || { missing: true }) : null} prods={prods} wish={wishSet} liked={wishSet.has(cur.p.id)} seen={rvList} keepCode={keepCode} byId={byId} loc={loc} cat={cats.find(c => String(c.id) === String(cur.p.category_id)) || null} home={() => tab('home')} />
 
   const toCheckout = () => delivery.fee == null ? say(OUT_MSG, 3500) : !authed ? needLogin('checkout') : !delivery.pinned ? (say(PIN_MSG, 3000), go('address')) : go('checkout')
   if (s === 'cart') body = <><Hdr title="My Cart" back={back} right={cartAll.length > 0 ? <button className="ib" aria-label="Clear cart" onClick={() => { setCart([]); dropCoupon() }}><Icon n="trash" /></button> : <span className="ib ghost" />} /><div className={'scr' + (cart.length ? ' cart2' : ' narrow')}>
@@ -2290,7 +2333,7 @@ export default function App() {
     {cart.length > 0 && <div className="buybar c2-bar"><div><small>Total · {count} item{count === 1 ? '' : 's'}</small><b><Money v={total} /></b></div><button className="btn buy" onClick={toCheckout}>Check out ({count})</button></div>}</>
 
   if (s === 'checkout') body = <><Hdr title="Delivery Details" back={back} /><div className="scr narrow"><Steps n={1} />
-    {[['name', 'Full Name', 'name'], ['phone', 'Phone Number (+8801XXXXXXXXX)', 'tel'], ['address', 'House, Road, Area, City / District', 'street-address'], ['note', 'Delivery Instructions (Optional)', 'off']].map(([k, l, ac]) => <input key={k} className="inp" placeholder={l} autoComplete={ac} inputMode={k === 'phone' ? 'tel' : undefined} value={addr[k]} onChange={e => setAddr(a => ({ ...a, [k]: e.target.value }))} />)}
+    <div className="cof">{[['name', 'Full name', 'name', 'Your full name'], ['phone', 'Mobile number', 'tel', '01XXXXXXXXX'], ['address', 'Delivery address', 'street-address', 'House, road, area, city / district'], ['note', 'Delivery instructions (optional)', 'off', 'e.g. Call when you are at the gate']].map(([k, l, ac, ph]) => { const T = k === 'address' ? 'textarea' : 'input'; return <label key={k} className="lbl">{l}<T className="inp" placeholder={ph} autoComplete={ac} {...(k === 'address' ? { rows: 2 } : k === 'phone' ? { type: 'tel', inputMode: 'tel' } : {})} value={addr[k]} onChange={e => { const v = e.target.value; setAddr(a => ({ ...a, [k]: v })) }} /></label> })}</div>
     <DeliveryCard d={delivery} />
     {!delivery.pinned ? <button type="button" className="btn o" onClick={() => go('address')}>📍 Pin your delivery location</button> : <button type="button" className="lk-chg" onClick={() => go('address')}>Change delivery location</button>}
     <div className="note">📦 Packed with care and delivered by Everymarkt.</div>
@@ -2310,9 +2353,9 @@ export default function App() {
     collapse(() => { depth.current = 1; try { history.pushState({ ms: 1 }, '') } catch { /* history blocked */ } setDir('fwd'); setStack([{ s: 'home' }, { s: 'done', order: o }]) })
   }} />
 
-  if (s === 'done') body = <div className="scr ok narrow"><div className="tick">✓</div><h2 style={{ margin: '24px 0 4px' }}>Order Placed Successfully!</h2><div className="pill">Order #{cur.order.order_no}</div>
-    <p style={{ color: '#8a817a', marginBottom: 30 }}>Thank you for choosing Everymarkt.<br />{cur.order.payment_status === 'verifying' ? 'We are verifying your bKash payment. We will confirm your order shortly.' : 'Your order will be delivered soon.'}</p>
-    <button className="btn" onClick={() => go('tracking', { order: cur.order })}>Track Order</button><button className="btn o" style={{ marginTop: 12 }} onClick={() => tab('home')}>Continue Shopping</button></div>
+  if (s === 'done') body = <div className="scr ok narrow"><div className="tick">✓</div><h2>Order Placed Successfully!</h2><div className="pill">Order #{cur.order.order_no}</div>
+    <p>Thank you for choosing Everymarkt.<br />{cur.order.payment_status === 'verifying' ? 'We are verifying your bKash payment. We will confirm your order shortly.' : 'Your order will be delivered soon.'}</p>
+    <button className="btn" onClick={() => go('tracking', { order: cur.order })}>Track Order</button><button className="btn o" onClick={() => tab('home')}>Continue Shopping</button></div>
 
   if (s === 'orders') { const { rows, n: on } = ordView, list = oflt === 'all' ? rows : rows.filter(r => oflt === 'active' ? r[1] < 3 : r[1] === 3)
     body = <div className="scr narrow ol2"><div className="ol-h"><h2>My Orders</h2>{orders.length > 0 && <small>{on.active ? `${on.active} active · ` : ''}{on.all} order{on.all === 1 ? '' : 's'}</small>}</div>
@@ -2436,7 +2479,7 @@ function ShopScreen({ shop, prods, loading, back, gp, follow, keepCode = null })
       {shop.id && follow && <button className={'fol' + (followed ? ' on' : '')} aria-pressed={followed} onClick={async () => { const r = await follow.toggle(shop.id); if (r != null) setFc(c => c == null ? c : Math.max(0, c + (r ? 1 : -1))) }}>{followed ? 'Following ✓' : '+ Follow'}</button>}</div>
     <ShopVouchers shopId={shop.id} keepCode={keepCode} />
     <Fulfil />
-    {list.length > 6 && <div className="tools"><div className="search">🔍<input placeholder={`Search ${name}...`} value={q} onChange={e => setQ(e.target.value)} /></div></div>}
+    {list.length > 6 && <div className="tools"><div className="search"><Icon n="search" /><input type="search" aria-label={`Search ${name}`} placeholder={`Search ${name}...`} value={q} onChange={e => setQ(e.target.value)} /></div></div>}
     <Grid list={shown} loading={loading} {...gp} />
   </div></>
 }
@@ -2454,7 +2497,8 @@ function GoneScreen({ p, back, prods, gp, onHome }) {
     {sugg.length > 0 && <Rail title="You may like these instead" list={sugg} {...gp} />}</div></>
 }
 
-function ProductScreen({ p, back, addToCart, count, go, liked, like, prods = [], open, wish, shop = null, user = null, say = () => {}, login = null, seen = NONE, keepCode = null, byId = null }) {
+function ProductScreen({ p, back, addToCart, count, go, liked, like, prods = [], open, wish, shop = null, user = null, say = () => {}, login = null, seen = NONE, keepCode = null, byId = null, loc = null, cat = null, home = null }) {
+  const wide = useWide()
   // sizes / colours: v is empty until everything is chosen (a size is never picked for the customer)
   const opts = hasOpts(p), axes = useMemo(() => axesOf(p), [p]), [sel0, setSel] = useState(() => firstPick(p)), [ask, setAsk] = useState(false), optEl = useRef(null)
   const sel = useMemo(() => { // the seller may have removed a choice while this page was open
@@ -2485,7 +2529,11 @@ function ProductScreen({ p, back, addToCart, count, go, liked, like, prods = [],
   const moreShop = useMemo(() => { if (!p.shop_id) return NONE; const skip = new Set([p.id, ...also.map(x => x.id)]); return prods.filter(x => x.shop_id === p.shop_id && !skip.has(x.id) && x.is_active !== false).sort((a, b) => (stockOf(a) === 0) - (stockOf(b) === 0) || (+b.rating || 0) - (+a.rating || 0) || (+b.reviews || 0) - (+a.reviews || 0)).slice(0, 10) }, [prods, p.id, p.shop_id, also])
   const seenHere = useMemo(() => seen.filter(x => x.id !== p.id).slice(0, 10), [seen, p.id])
   const shopObj = shop?.id ? shop : p.shop_id ? { id: p.shop_id, name: 'this shop' } : null
-  return <><Hdr title="Details" back={back} right={<button className="ib" aria-label="Open cart" onClick={() => go('cart')}><Icon n="bag" />{count > 0 && <em className="cb" key={count}>{count > 99 ? '99+' : count}</em>}</button>} />
+  const ship = wide ? deliveryFor(loc, { subtotal: price * n, cod: true }) : null
+  const qtyBox = <div className="qty"><button type="button" aria-label="Decrease" onClick={() => setN(x => Math.max(1, x - 1))}>−</button><span className="qn" aria-live="polite">{n}</span><button type="button" aria-label="Increase" onClick={more}>+</button></div>
+  const addLbl = out ? 'Sold out' : added ? 'Added ✓' : miss.length ? 'Choose ' + miss[0] : 'Add to Cart'
+  const crumb = <span className="crumb">{home && <button type="button" onClick={home}>Home</button>}{cat && <><Icon n="chev" /><button type="button" onClick={() => go('category', { c: cat })}>{cat.name}</button></>}<Icon n="chev" /><span>{p.name}</span></span>
+  return <><Hdr title={wide ? crumb : 'Details'} back={back} right={<button className="ib" aria-label="Open cart" onClick={() => go('cart')}><Icon n="bag" />{count > 0 && <em className="cb" key={count}>{count > 99 ? '99+' : count}</em>}</button>} />
     <div className="scr pd"><div className="pdp"><Gallery p={p} show={shot} /><div className="fadeUp pdp-info">
       <small className="pk">{[p.brand, p.tag].filter(Boolean).join(' · ') || 'Everymarkt'}</small>
       <div className="row"><h3>{p.name}</h3><div className="pacts"><button className="ib shr" aria-label="Share this product" onClick={() => shareProduct(p, say)}><Icon n="share" /></button><Heart on={liked} toggle={() => like(p.id)} inl /></div></div>
@@ -2502,15 +2550,25 @@ function ProductScreen({ p, back, addToCart, count, go, liked, like, prods = [],
         : <div className="store"><span className="sl"><Glyph v="🛡️" /></span><div><b><span className="bp">Every</span><span className="bi">markt</span> Store<i className="vf">✓</i></b><small>Official store</small></div><span className="fl">Verified</span></div>}
       {p.shop_id && <ShopVouchers shopId={p.shop_id} keepCode={keepCode} />}
       {p.shop_id && <Fulfil shop={shop?.id ? shop : null} />}
-      <div className="opt"><div className="opt-l">{multi && <><span>Select option</span><div className="var">{p.variants.map(x => <button key={x.label} className={v?.label === x.label ? 'on' : ''} onClick={() => setV(x)}>{x.label}</button>)}</div></>}</div>
-        <div className="opt-r"><span>QTY</span><div className="qty"><button aria-label="Decrease" onClick={() => setN(x => Math.max(1, x - 1))}>−</button><span className="qn">{n}</span><button aria-label="Increase" onClick={more}>+</button></div></div></div>
-      <ProductInfo p={p} points={(p.features || []).filter(f => !/discre/i.test(f))} /></div></div>
+      {((!wide && !out) || multi) && <div className="opt"><div className="opt-l">{multi && <><span>Select option</span><div className="var">{p.variants.map(x => <button key={x.label} className={v?.label === x.label ? 'on' : ''} onClick={() => setV(x)}>{x.label}</button>)}</div></>}</div>
+        {!wide && !out && <div className="opt-r"><span>Quantity</span>{qtyBox}</div>}</div>}
+      <ProductInfo p={p} points={(p.features || []).filter(f => !/discre/i.test(f))} /></div>
+      {/* desktop: price, delivery, quantity and both buttons in one box that stays in view */}
+      {wide && <aside className="bbx" aria-label="Buy this product">
+        <div className="bbx-p"><b>{from && <small>From </small>}<Money v={price * n} /></b>{deal && <s>{taka(p.old_price * mult * n)}</s>}</div>
+        <button type="button" className="bbx-d" onClick={() => go('address')}><Icon n="pin" /><span><b>{ship.fee == null ? 'We deliver inside Bangladesh only' : !ship.pinned ? 'Set your location for the exact charge' : ship.free ? 'Free delivery' : `Delivery ${feeTxt(ship)}`}</b><small>{ship.pinned && ship.fee != null ? `${loc?.area || loc?.city || 'Your address'} · ${ship.eta}` : 'Choose delivery location'}</small></span><Icon n="chev" /></button>
+        <p className={'bbx-s' + (out ? ' no' : st != null && st <= LOW ? ' low' : '')}>{out ? 'Sold out' : st != null && st <= LOW ? `Only ${st} left in stock` : 'In stock'}</p>
+        {!out && <div className="bbx-q"><span>Quantity</span>{qtyBox}</div>}
+        <button type="button" className={'btn' + (out ? '' : ' o') + (added ? ' done' : '')} disabled={out} onClick={add}>{addLbl}</button>
+        {!out && <button type="button" className="btn" onClick={buyNow}>Buy Now</button>}
+        <dl><div><dt>Delivered by</dt><dd>Everymarkt</dd></div><div><dt>Sold by</dt><dd>{shop ? shop.name || 'Marketplace seller' : 'Everymarkt Store'}</dd></div><div><dt>Returns</dt><dd>Within {api.RETURN_DAYS} days</dd></div><div><dt>Payment</dt><dd>Cash on delivery, bKash, Nagad</dd></div></dl>
+      </aside>}</div>
       {also.length > 0 && <Rail title="Customers also bought" list={also} add={addToCart} open={open} wish={wish} like={like} />}
       {p.shop_id && <QA p={p} user={user} say={say} login={login} />}
       {moreShop.length > 0 && <Rail title={'More from ' + (shopObj?.name || 'this shop')} action={shopObj?.id && <a onClick={() => go('shop', { shop: shopObj })}>View shop</a>} list={moreShop} add={addToCart} open={open} wish={wish} like={like} />}
       {sugg.length > 0 && <Rail title="You may also like" list={sugg} add={addToCart} open={open} wish={wish} like={like} />}
       {seenHere.length > 0 && <Rail title="Recently viewed" list={seenHere} add={addToCart} open={open} wish={wish} like={like} />}</div>
-    <div className="buybar"><div><small>{from ? 'Price from' : 'Total price'}</small><b><Money v={price * n} />{deal && <s className="old">{taka(p.old_price * mult * n)}</s>}</b></div><div className="bb-acts"><button className={'btn buy o2' + (added ? ' done' : '')} disabled={out} onClick={add}><Icon n="bag" /><span>{out ? 'Sold out' : added ? 'Added ✓' : miss.length ? 'Choose ' + miss[0] : 'Add to Cart'}</span></button>{!out && <button className="btn buy" onClick={buyNow}>Buy Now</button>}</div></div></>
+    {!wide && <div className="buybar"><div><small>{from ? 'Price from' : 'Total price'}</small><b><Money v={price * n} />{deal && <s className="old">{taka(p.old_price * mult * n)}</s>}</b></div><div className="bb-acts"><button className={'btn buy o2' + (added ? ' done' : '')} disabled={out} onClick={add}><Icon n="bag" /><span>{addLbl}</span></button>{!out && <button className="btn buy" onClick={buyNow}>Buy Now</button>}</div></div>}</>
 }
 /* ===== Motion system: every effect animates transform / opacity only, so the GPU does the work ===== */
 
