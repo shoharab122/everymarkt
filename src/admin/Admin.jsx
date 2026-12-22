@@ -3,10 +3,10 @@ import { createPortal } from 'react-dom'
 import { supabase as sb } from '../api'
 import './admin.css'
 
-// Order changes go through admin_update_order() (supabase-admin-orders.sql): the orders table stays locked for
+// Order changes go through admin_update_order() (supabase-launch-v7.sql): the orders table stays locked for
 // everyone, and the database checks is_admin() itself. Until that SQL is run, it falls back to the old direct update.
 // Errors come back with a short, readable message instead of raw SQL text.
-const orderFixMsg = 'Saving orders is blocked by the database. Run supabase-admin-orders.sql in the Supabase SQL editor, then try again.'
+const orderFixMsg = 'Saving orders is blocked by the database. Run supabase-launch-v7.sql in the Supabase SQL editor, then try again.'
 async function updateOrder(id, patch) {
   let { error } = await sb.rpc('admin_update_order', { p_order: String(id), p_patch: patch })
   if (error && /could not find the function|schema cache|does not exist/i.test(error.message || '') && !/column/i.test(error.message || '')) ({ error } = await sb.from('orders').update(patch).eq('id', id))
@@ -29,6 +29,9 @@ const NEXT = ['Start processing', 'Send out for delivery', 'Mark as delivered']
 const RANGES = [['all', 'All time'], ['today', 'Today'], ['7', 'Last 7 days'], ['30', 'Last 30 days']]
 const taka = n => '৳' + Math.round(+n || 0).toLocaleString()
 const STEPS = ['Placed', 'Processing', 'Out for delivery', 'Delivered']
+// status 4 = cancelled: it is not a step, so it needs its own label and colour
+const stTxt = s => (+s === 4 ? 'Cancelled' : STEPS[s || 0] || STEPS[0])
+const stCls = s => (+s === 4 ? 'bad' : 's' + (s || 0))
 const IDLE = 20 * 60 * 1000
 const fmt = d => new Date(d).toLocaleString([], { dateStyle: 'medium', timeStyle: 'short' })
 const wa = (p, t) => { const n = (p || '').replace(/\D/g, ''); return 'https://wa.me/' + (n.startsWith('0') ? '88' + n : n) + (t ? '?text=' + encodeURIComponent(t) : '') }
@@ -111,11 +114,15 @@ async function upload(file, folder) {
   try { try { bmp = await createImageBitmap(file, { imageOrientation: 'from-image' }) } catch { bmp = await createImageBitmap(file) } } catch { throw new Error('This picture format is not supported on your device. Try a JPG or PNG.') }
   // hero pictures keep more detail (they are shown large); everything else stays small
   const r = Math.min(1, (folder === 'hero' ? 2400 : 1200) / Math.max(bmp.width, bmp.height))
-  const c = document.createElement('canvas'); c.width = Math.round(bmp.width * r); c.height = Math.round(bmp.height * r)
-  c.getContext('2d').drawImage(bmp, 0, 0, c.width, c.height)
-  const blob = await new Promise(res => c.toBlob(res, 'image/webp', 0.85))
-  const path = `${folder}/${crypto.randomUUID()}.webp`
-  const { error } = await sb.storage.from('media').upload(path, blob, { contentType: 'image/webp', cacheControl: '31536000' })
+  const c = document.createElement('canvas'); c.width = Math.max(1, Math.round(bmp.width * r)); c.height = Math.max(1, Math.round(bmp.height * r))
+  const x = c.getContext('2d'), enc = (t, q) => new Promise(res => c.toBlob(res, t, q)); x.drawImage(bmp, 0, 0, c.width, c.height)
+  let blob = await enc('image/webp', 0.85)
+  // iPhone Safari cannot make WebP and silently returns a (huge) PNG: use a JPEG on white there
+  if (!blob?.size || blob.type !== 'image/webp') { x.globalCompositeOperation = 'destination-over'; x.fillStyle = '#fff'; x.fillRect(0, 0, c.width, c.height); blob = await enc('image/jpeg', 0.88) }
+  bmp.close?.()
+  if (!blob?.size) throw new Error('This picture could not be prepared. Try a JPG or PNG.')
+  const path = `${folder}/${crypto.randomUUID()}.${blob.type === 'image/webp' ? 'webp' : 'jpg'}`
+  const { error } = await sb.storage.from('media').upload(path, blob, { contentType: blob.type, cacheControl: '31536000' })
   if (error) throw error
   return sb.storage.from('media').getPublicUrl(path).data.publicUrl
 }
@@ -236,7 +243,7 @@ function Invoice({ o, onClose }) {
     <div className="invp-scroll"><div className="a-art invp-sheet">
       {paid && <span className="stp">PAID</span>}
       <header className="ih"><div><div className="lk" aria-label="Everymarkt"><img className="bmk" src="/logo-mark.webp?v=4" width="44" height="44" alt="" decoding="async" /><span className="wm"><span className="bp">Every</span><span className="bi">markt</span></span></div><small>A marketplace for everyone · Chattogram</small></div><div className="it"><h2>INVOICE</h2><b>#{o.order_no}</b></div></header>
-      <div className="im"><div><span>Date</span><b>{fmt(o.created_at)}</b></div><div><span>Order status</span><b>{STEPS[o.status || 0]}</b></div><div><span>Payment method</span><b>{o.payment || '—'}</b></div><div><span>Payment status</span><b className={'bg ' + (paid ? 'ok' : o.payment_status === 'verifying' ? 'w' : '')}>{payLabel(o)}</b></div>{trx && o.payment === 'bKash' && <div><span>bKash TrxID</span><b>{trx}</b></div>}</div>
+      <div className="im"><div><span>Date</span><b>{fmt(o.created_at)}</b></div><div><span>Order status</span><b>{stTxt(o.status)}</b></div><div><span>Payment method</span><b>{o.payment || '—'}</b></div><div><span>Payment status</span><b className={'bg ' + (paid ? 'ok' : o.payment_status === 'verifying' ? 'w' : '')}>{payLabel(o)}</b></div>{trx && o.payment === 'bKash' && <div><span>bKash TrxID</span><b>{trx}</b></div>}</div>
       <div className="bd"><span className="bl">Bill to</span><div className="a-p"><b>{o.address?.name || 'Customer'}</b></div>{o.address?.phone && <div className="a-p">{o.address.phone}</div>}<div className="a-p">{o.address?.address || '—'}</div>{o.address?.note && <div className="a-p nt2">Note: {o.address.note}</div>}</div>
       <table><thead><tr><th>Item</th><th className="r">Qty</th><th className="r">Amount</th></tr></thead><tbody>{its.map((i, ix) => <tr key={i.key || ix}><td>{i.name}<small>{i.variant ? i.variant + ' · ' : ''}{taka(i.price)} each</small></td><td className="r">{i.qty}</td><td className="r">{taka(i.price * i.qty)}</td></tr>)}</tbody></table>
       <div className="tot"><div><span>Subtotal</span><span>{taka(sub)}</span></div>{disc > 0.5 && <div><span>Discount</span><span>−{taka(disc)}</span></div>}{fee != null && <div><span>Delivery</span><span>{taka(fee)}</span></div>}<div className="g"><span>Total</span><span>{taka(o.total)}</span></div></div>
@@ -270,6 +277,8 @@ function Notifs({ orders, shops, rets = [], ho = [], onShop, onReturn, notes, on
 }
 
 const FW0 = { blocked: {}, ok: {} }
+// a table that is not set up (show the "run this SQL" card) is not the same as a request that got lost on weak internet
+const gone = r => !!r.error && !/fetch|network|abort|timed? ?out|load failed/i.test(r.error.message || '')
 const readNotes = () => { try { const a = JSON.parse(localStorage.getItem('adm-notes') || '[]'); return Array.isArray(a) ? a.slice(0, 40) : [] } catch { return [] } }
 // Unchanged rows keep their old object (memoised cards skip redrawing). The cache is rebuilt each load, so deleted rows do not pile up.
 const stab = (c, k, rows) => {
@@ -290,7 +299,7 @@ function Shell({ user }) {
   const readAll = useCallback(() => setNotes(a => a.some(n => !n.read) ? a.map(n => n.read ? n : { ...n, read: true }) : a), [])
   const openOrder = useCallback(id => { setFocus(id); setNOpen(false); setTab('orders'); history.replaceState(null, '', '#orders') }, [])
   const clearFocus = useCallback(() => setFocus(null), [])
-  const [rfocus, setRfocus] = useState(null), [opre, setOpre] = useState(null), hoSeen = useRef(new Map()), dlSeen = useRef(new Map()), photoSeen = useRef(new Map())
+  const [rfocus, setRfocus] = useState(null), [opre, setOpre] = useState(null), hoSeen = useRef(new Map()), dlSeen = useRef(new Map()), photoSeen = useRef(new Map()), paySeen = useRef(new Map()), retSeen = useRef(new Map()), chSeen = useRef(new Map()), asked = useRef(0), shown = useRef(0)
   const openPickups = useCallback(() => { setOpre('pick'); setTab('orders'); history.replaceState(null, '', '#orders') }, [])
   const clearPre = useCallback(() => setOpre(null), [])
   const openReturn = useCallback(id => { setRfocus(id); setNOpen(false); setTab('returns'); history.replaceState(null, '', '#returns') }, [])
@@ -298,22 +307,30 @@ function Shell({ user }) {
   useEffect(() => { try { localStorage.setItem('adm-notes', JSON.stringify(notes)) } catch { /* storage unavailable */ } }, [notes])
   const go = useCallback(t => { setTab(t); history.replaceState(null, '', '#' + t); document.querySelector('.scr')?.scrollTo?.(0, 0) }, [])
   const load = useCallback(async () => {
+    const turn = ++asked.current
     let [o, p, c, w, sp, rr, hv, so, rd, dv, ro, chq, pq, fwq] = await Promise.all([sb.from('orders').select('*').in('payment_status', ['unpaid', 'verifying', 'paid']).order('created_at', { ascending: false }).limit(500), sb.from('products').select('*').order('created_at', { ascending: false }), sb.from('categories').select('*').order('created_at'), sb.from('wishlists').select('*').order('created_at', { ascending: false }).limit(1000), sb.from('shops').select('*').order('created_at', { ascending: false }), sb.from('return_requests').select('*').order('created_at', { ascending: false }).limit(500), sb.from('seller_handovers').select('*').order('created_at', { ascending: false }).limit(1000), sb.from('site_settings').select('value').eq('key', 'seller_ops').maybeSingle(), sb.from('riders').select('*').order('created_at', { ascending: false }), sb.from('deliveries').select('*').order('created_at', { ascending: false }).limit(1000), sb.from('site_settings').select('value').eq('key', 'rider_ops').maybeSingle(), sb.from('courier_handoffs').select('*').order('booked_at', { ascending: false }).limit(1000), sb.rpc('admin_photo_queue').then(r => r, () => ({ data: null })), sb.from('site_settings').select('value').eq('key', 'fraud_watch').maybeSingle()])
-    const er = o.error || p.error || c.error; if (er) say(er.message)
+    if (turn < shown.current) return // a newer refresh is already on screen: a slow old answer must not undo it
+    shown.current = turn
+    const er = o.error || p.error || c.error; if (er) say(/fetch|network|abort|timed? ?out/i.test(er.message || '') ? 'No connection. Showing the last update.' : er.message)
     // photos waiting for review are always listed, even when the plain product / shop read cannot see them
     const addQ = (r, extra) => { const q = Array.isArray(extra) ? extra : []; if (!q.length) return r; const m = new Map(q.map(x => [String(x.id), x])), base = (r.data || []).map(x => m.has(String(x.id)) ? { ...x, ...m.get(String(x.id)) } : x), seen = new Set(base.map(x => String(x.id))); return { ...r, data: [...base, ...q.filter(x => !seen.has(String(x.id)))] } }
-    p = addQ(p, pq?.data?.products); sp = addQ(sp, pq?.data?.shops)
-    const C = cache.current, L = (k, r) => stab(C, k, r || [])
-    const next = { orders: L('o', o.data), products: L('p', p.data), cats: L('c', c.data), wish: L('w', w.data), wishErr: !!w.error, shops: L('s', sp.data), shopsErr: !!sp.error, returns: L('r', rr.data), retErr: !!rr.error, ho: L('h', hv.data), hoErr: !!hv.error, ops: { ...OPS0, ...(so.data?.value || {}) }, riders: L('rd', rd.data), ridersErr: !!rd.error, dl: L('dl', dv.data), rops: { ...RO0, ...(ro.data?.value || {}) }, ch: L('ch', chq.data), chErr: !!chq.error, fw: { ...FW0, ...(fwq?.data?.value || {}) } }
+    if (!p.error) p = addQ(p, pq?.data?.products); if (!sp.error) sp = addQ(sp, pq?.data?.shops)
+    const C = cache.current, L = (k, r) => r.error ? undefined : stab(C, k, r.data || []), S = (r, d0) => r?.error ? undefined : { ...d0, ...(r?.data?.value || {}) } // undefined = this request failed: keep what is on screen
+    const next = { orders: L('o', o), products: L('p', p), cats: L('c', c), wish: L('w', w), wishErr: gone(w), shops: L('s', sp), shopsErr: gone(sp), returns: L('r', rr), retErr: gone(rr), ho: L('h', hv), hoErr: gone(hv), ops: S(so, OPS0), riders: L('rd', rd), ridersErr: gone(rd), dl: L('dl', dv), rops: S(ro, RO0), ch: L('ch', chq), chErr: gone(chq), fw: S(fwq, FW0) }
     // every live event reloads: keep each unchanged list / setting as the same object, and skip the redraw when nothing changed
-    setD(prev => { let diff = false; const out = {}; for (const k in next) { const a = prev[k], b = next[k]; out[k] = Array.isArray(b) ? keepList(a, b) : b !== null && typeof b === 'object' ? (sameJson(a, b) ? a : b) : b; if (out[k] !== a) diff = true } return diff ? out : prev }); hoSeen.current = new Map((hv.data || []).map(h => [h.id, h.status])); dlSeen.current = new Map((dv.data || []).map(x => [x.id, x.status])); photoSeen.current = new Map((p.data || []).filter(x => x.photo_status === 'pending').map(x => [x.id, x.photo_sent_at])); setLd(false)
+    setD(prev => { let diff = false; const out = {}; for (const k in next) { const a = prev[k], b = next[k] === undefined ? a : next[k]; out[k] = Array.isArray(b) ? keepList(a, b) : b !== null && typeof b === 'object' ? (sameJson(a, b) ? a : b) : b; if (out[k] !== a) diff = true } return diff ? out : prev })
+    // what each row looked like last time. Supabase sends only the id of the old row with an update, so "what changed" is worked out here
+    const mark = (ref, r, v) => { if (!r.error) ref.current = new Map((r.data || []).map(x => [x.id, v(x)])) }
+    mark(hoSeen, hv, h => h.status); mark(dlSeen, dv, x => x.status); mark(paySeen, o, x => x.payment_status); mark(retSeen, rr, x => x.seller_response); mark(chSeen, chq, x => x.status)
+    if (!p.error) photoSeen.current = new Map([...(p.data || []), ...(sp.data || [])].filter(x => x.photo_status === 'pending').map(x => [x.id, x.photo_sent_at]))
+    setLd(false)
   }, [say])
   useEffect(() => {
     const later = () => { clearTimeout(lt.current); lt.current = setTimeout(load, 1200) } // coalesce bursts of realtime events
     load()
     const ch = sb.channel('adm-orders')
-      .on('postgres_changes', { event: 'INSERT', schema: 'public', table: 'orders' }, p => { const r = p.new || {}; say('🛍️ New order #' + r.order_no); push({ k: 'order', title: 'New order #' + r.order_no, sub: (r.address?.name || 'Customer') + ' · ' + taka(r.total), oid: r.id }); later() })
-      .on('postgres_changes', { event: 'UPDATE', schema: 'public', table: 'orders' }, p => { const r = p.new || {}; if (r.payment_status === 'verifying' && p.old?.payment_status !== 'verifying') { say('💗 bKash payment to verify'); push({ k: 'pay', title: 'Verify bKash payment', sub: `#${r.order_no} · ${r.address?.name || 'Customer'} · ${taka(r.total)}`, oid: r.id }) } later() })
+      .on('postgres_changes', { event: 'INSERT', schema: 'public', table: 'orders' }, p => { const r = p.new || {}; paySeen.current.set(r.id, r.payment_status); if (r.payment_status === 'pending') return; say('🛍️ New order #' + r.order_no); push({ k: 'order', title: 'New order #' + r.order_no, sub: (r.address?.name || 'Customer') + ' · ' + taka(r.total), oid: r.id }); later() })
+      .on('postgres_changes', { event: 'UPDATE', schema: 'public', table: 'orders' }, p => { const r = p.new || {}, was = paySeen.current.get(r.id); paySeen.current.set(r.id, r.payment_status); if (was === 'pending' && r.payment_status === 'paid') { say('🛍️ New order #' + r.order_no + ' · paid'); push({ k: 'order', title: 'New paid order #' + r.order_no, sub: (r.address?.name || 'Customer') + ' · ' + taka(r.total), oid: r.id }) } if (r.payment_status === 'verifying' && was !== 'verifying') { say('💗 bKash payment to verify'); push({ k: 'pay', title: 'Verify bKash payment', sub: `#${r.order_no} · ${r.address?.name || 'Customer'} · ${taka(r.total)}`, oid: r.id }) } later() })
       .on('postgres_changes', { event: 'INSERT', schema: 'public', table: 'wishlists' }, p => { say('♡ Item added to a wishlist'); push({ k: 'wish', title: 'Saved to wishlist', sub: p.new?.product_name || 'A product' }); later() })
       .on('postgres_changes', { event: 'INSERT', schema: 'public', table: 'shops' }, p => { const r = p.new || {}; say('🏪 New merchant: ' + (r.name || 'shop')); push({ k: 'shop', title: 'New merchant to verify', sub: (r.name || 'Shop') + (r.city ? ' · ' + r.city : '') }); later() })
       .on('postgres_changes', { event: 'UPDATE', schema: 'public', table: 'shops' }, p => { const r = p.new || {}; if (r.id && r.photo_status === 'pending' && r.photo_sent_at && photoSeen.current.get(r.id) !== r.photo_sent_at) { photoSeen.current.set(r.id, r.photo_sent_at); push({ k: 'shop', title: 'Shop picture to review', sub: r.name || 'Shop' }) } later() })
@@ -321,11 +338,11 @@ function Shell({ user }) {
       .on('postgres_changes', { event: '*', schema: 'public', table: 'products' }, p => { const r = p.new || {}; if (r.id && r.photo_status === 'pending' && r.photo_sent_at && photoSeen.current.get(r.id) !== r.photo_sent_at) { photoSeen.current.set(r.id, r.photo_sent_at); say('🖼️ A seller sent new photos'); push({ k: 'shop', title: 'Photos to review', sub: r.name || 'Product' }) } later() })
       .on('postgres_changes', { event: 'UPDATE', schema: 'public', table: 'seller_handovers' }, p => { const r = p.new || {}, was = hoSeen.current.get(r.id); hoSeen.current.set(r.id, r.status); if (was !== r.status) { if (r.status === 'packed') { say('📦 A seller packed an order'); push({ k: 'shop', title: 'Seller packed an order', sub: r.rider_name ? 'Rider ' + r.rider_name + ' can collect it' : 'Assign a rider to collect it', oid: r.order_id }) } else if (r.status === 'picked') push({ k: 'order', title: 'Parcel handed to rider', sub: 'Seller confirmed with the pickup code', oid: r.order_id }) } later() })
       .on('postgres_changes', { event: 'INSERT', schema: 'public', table: 'return_requests' }, p => { const r = p.new || {}; say('↩ Return requested #' + r.order_no); push({ k: 'ret', title: 'Return requested #' + r.order_no, sub: (r.reason || 'Return') + ' · ' + taka(r.amount), rid: r.id }); later() })
-      .on('postgres_changes', { event: 'UPDATE', schema: 'public', table: 'return_requests' }, p => { const r = p.new || {}; if (r.seller_response && r.seller_response !== p.old?.seller_response) push({ k: 'ret', title: (r.seller_response === 'dispute' ? 'Seller disputed return #' : 'Seller agreed to return #') + r.order_no, sub: r.seller_note || r.reason || '', rid: r.id }); later() })
-      .on('postgres_changes', { event: 'UPDATE', schema: 'public', table: 'courier_handoffs' }, p => { const r = p.new || {}; if (r.status === 'handed' && p.old?.status !== 'handed') { say('📦 Seller handed a parcel to ' + (r.courier || 'Pathao')); push({ k: 'order', title: 'Handed to ' + (r.courier || 'Pathao'), sub: 'Consignment ' + (r.consignment_id || ''), oid: r.order_id }) } later() })
+      .on('postgres_changes', { event: 'UPDATE', schema: 'public', table: 'return_requests' }, p => { const r = p.new || {}, was = retSeen.current.get(r.id); retSeen.current.set(r.id, r.seller_response); if (r.seller_response && r.seller_response !== was) push({ k: 'ret', title: (r.seller_response === 'dispute' ? 'Seller disputed return #' : 'Seller agreed to return #') + r.order_no, sub: r.seller_note || r.reason || '', rid: r.id }); later() })
+      .on('postgres_changes', { event: 'UPDATE', schema: 'public', table: 'courier_handoffs' }, p => { const r = p.new || {}, was = chSeen.current.get(r.id); chSeen.current.set(r.id, r.status); if (r.status === 'handed' && was !== 'handed') { say('📦 Seller handed a parcel to ' + (r.courier || 'Pathao')); push({ k: 'order', title: 'Handed to ' + (r.courier || 'Pathao'), sub: 'Consignment ' + (r.consignment_id || ''), oid: r.order_id }) } later() })
       .on('postgres_changes', { event: 'INSERT', schema: 'public', table: 'riders' }, p => { const r = p.new || {}; say('🛵 New rider: ' + (r.name || 'rider')); push({ k: 'shop', title: 'New rider to verify', sub: (r.name || 'Rider') + (r.area ? ' · ' + r.area : '') }); later() })
       .on('postgres_changes', { event: 'UPDATE', schema: 'public', table: 'riders' }, p => { const r = p.new; const old = r?.user_id && ridersRef.current.find(y => y.user_id === r.user_id); if (!old || old.status !== r.status) return later(); setD(x => ({ ...x, riders: x.riders.map(y => y.user_id === r.user_id ? { ...y, ...r } : y) })) })
-      .on('postgres_changes', { event: '*', schema: 'public', table: 'deliveries' }, p => { const r = p.new || {}, was = dlSeen.current.get(r.id); if (r.id) dlSeen.current.set(r.id, r.status); if (r.status && was && was !== r.status) { if (r.status === 'failed') { say('⚠️ A rider could not deliver'); push({ k: 'order', title: 'Delivery failed', sub: r.fail_reason || 'Rider could not deliver', oid: r.order_id }) } else if (r.status === 'delivered') push({ k: 'order', title: 'Delivered by rider', sub: 'Customer code confirmed', oid: r.order_id }) } if (r.status === 'assigned' && !r.rider_id && r.fail_reason) push({ k: 'order', title: 'Rider declined a job', sub: r.fail_reason, oid: r.order_id }); later() })
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'deliveries' }, p => { const r = p.new || {}, was = dlSeen.current.get(r.id); if (r.id) dlSeen.current.set(r.id, r.status); if (r.status && was && was !== r.status) { if (r.status === 'failed') { say('⚠️ A rider could not deliver'); push({ k: 'order', title: 'Delivery failed', sub: r.fail_reason || 'Rider could not deliver', oid: r.order_id }) } else if (r.status === 'delivered') push({ k: 'order', title: 'Delivered by rider', sub: 'The order is complete', oid: r.order_id }) } if (r.status === 'assigned' && !r.rider_id && r.fail_reason) push({ k: 'order', title: 'Rider declined a job', sub: r.fail_reason, oid: r.order_id }); later() })
       .subscribe()
     return () => { clearTimeout(lt.current); sb.removeChannel(ch) }
   }, [load, say, push])
@@ -347,15 +364,19 @@ function Shell({ user }) {
   // update one row on screen right away (no full reload of all 12 lists after a single change)
   const setRow = useCallback((k, row, idk = 'id') => setD(x => ({ ...x, [k]: (x[k] || []).map(r => r[idk] === row[idk] ? { ...r, ...row } : r) })), [])
   // fake-order check: blocked numbers + orders you confirmed live in site_settings.fraud_watch (no new table needed)
-  const fwRef = useRef(d.fw); fwRef.current = d.fw
   const setFw = useCallback(async fn => {
-    const cur = { ...FW0, ...(fwRef.current || {}) }, next = fn(cur)
+    // always start from the saved list: if it could not be loaded (weak signal), or another admin just changed it,
+    // saving our own copy would wipe every blocked number
+    const got = await sb.from('site_settings').select('value').eq('key', 'fraud_watch').maybeSingle()
+    if (got.error) { say('Not saved: no connection. Try again.'); return false }
+    const cur = { ...FW0, ...(got.data?.value || {}) }, next = fn(cur)
     // confirmed orders older than the loaded list are dropped, so the setting never grows forever
     const ok = Object.entries(next.ok || {}).sort((a, b) => b[1] - a[1]).slice(0, 600)
     const v = { blocked: next.blocked || {}, ok: Object.fromEntries(ok) }
     setD(x => ({ ...x, fw: v }))
     const { error } = await sb.from('site_settings').upsert({ key: 'fraud_watch', value: v, updated_at: new Date().toISOString() }, { onConflict: 'key' })
-    if (error) { say('Not saved: ' + error.message); setD(x => ({ ...x, fw: cur })) }
+    if (error) { say('Not saved: ' + error.message); setD(x => ({ ...x, fw: cur })); return false }
+    return true
   }, [say])
   const risk = useMemo(() => buildRisk(d.orders, d.dl || [], d.returns || [], d.fw), [d.orders, d.dl, d.returns, d.fw])
   const riskN = useMemo(() => { let n = 0; d.orders.forEach(o => { if (isOpen(o) && ['high', 'blocked'].includes(risk.get(o.id)?.level)) n++ }); return n }, [d.orders, risk])
@@ -415,7 +436,7 @@ function Activity({ orders }) {
   const [r, setR] = useState(7), [hi, setHi] = useState(null), box = useRef(null)
   const days = useMemo(() => {
     const m = new Map()
-    orders.forEach(o => { const k = new Date(o.created_at).toDateString(), e = m.get(k) || { v: 0, n: 0 }; e.v += +o.total || 0; e.n++; m.set(k, e) })
+    orders.forEach(o => { if (o.status === 4) return; const k = new Date(o.created_at).toDateString(), e = m.get(k) || { v: 0, n: 0 }; e.v += +o.total || 0; e.n++; m.set(k, e) })
     return [...Array(r)].map((_, i) => { const t = new Date(); t.setDate(t.getDate() - (r - 1) + i); const e = m.get(t.toDateString()) || { v: 0, n: 0 }; return { t, v: e.v, n: e.n } })
   }, [orders, r])
   const top = Math.max(1, ...days.map(x => x.v)) * 1.1, X = i => i / (r - 1) * 100, Y = v => 96 - v / top * 90
@@ -440,7 +461,7 @@ function Activity({ orders }) {
 }
 
 function Dash({ d, go, openPickups, risk }) {
-  const { orders, products } = d, hby = useMemo(() => { const m = new Map(); (d.ho || []).forEach(h => { const k = String(h.order_id); m.set(k, [...(m.get(k) || []), h]) }); return m }, [d.ho])
+  const { orders: allOrders, products } = d, orders = useMemo(() => allOrders.filter(o => o.status !== 4), [allOrders]), hby = useMemo(() => { const m = new Map(); (d.ho || []).forEach(h => { const k = String(h.order_id); m.set(k, [...(m.get(k) || []), h]) }); return m }, [d.ho])
   const pick = useMemo(() => { let ready = 0, packing = 0, n = 0; orders.forEach(o => { const hs = hby.get(String(o.id)); if (!hoOpen(o, hs)) return; n++; hs.forEach(h => { if (h.status === 'packed') ready++; else if (h.status === 'new') packing++ }) }); return { n, ready, packing } }, [orders, hby]), pshops = (d.shops || []).filter(s => s.status === 'pending'), prets = (d.returns || []).filter(r => r.status === 'requested'), photoN = useMemo(() => photoCount(products, d.shops || []), [products, d.shops])
   const S = useMemo(() => {
     const T = new Date().setHours(0, 0, 0, 0), D = 864e5, at = o => +new Date(o.created_at)
@@ -469,7 +490,7 @@ function Dash({ d, go, openPickups, risk }) {
       {S.best.length > 0 && <button className="vm" onClick={() => go('products')}>View products ›</button>}</section>
     <section className="chn"><div><h2>Order pipeline</h2><div className="a-p mut">Where your {orders.length} recent order{orders.length === 1 ? '' : 's'} stand right now.</div></div>
       <div className="cc">{STEPS.map((l, i) => <button key={l} className={'s' + i} onClick={() => go('orders')}><i aria-hidden="true"><Ic n={IC[i]} s={20} /></i><span>{l}</span><b><Count to={S.c4[i]} /></b></button>)}<button className="full" onClick={() => go('orders')}><span>All orders</span><em aria-hidden="true">→</em></button></div></section>
-    <section className="cd"><div className="rh"><h2>Recent orders</h2><button className="bt g sm" onClick={() => go('orders')}>View all</button></div>{orders.slice(0, 5).map(o => <div className="ln" key={o.id}><span>#{o.order_no} · {o.address?.name}</span><span className={'pl s' + (o.status || 0)}>{STEPS[o.status || 0]}</span><b>{taka(o.total)}</b></div>)}{!orders.length && <div className="a-p mut">No orders yet.</div>}</section>
+    <section className="cd"><div className="rh"><h2>Recent orders</h2><button className="bt g sm" onClick={() => go('orders')}>View all</button></div>{allOrders.slice(0, 5).map(o => <div className="ln" key={o.id}><span>#{o.order_no} · {o.address?.name}</span><span className={'pl ' + stCls(o.status)}>{stTxt(o.status)}</span><b>{taka(o.total)}</b></div>)}{!allOrders.length && <div className="a-p mut">No orders yet.</div>}</section>
     <section className="cd"><h2>Low stock</h2>{low.length ? low.slice(0, 6).map(x => <div className="ln" key={x.id}><span>{x.name}</span><b className={x.stock ? 'wn' : 'er'}>{x.stock ? x.stock + ' left' : 'Sold out'}</b></div>) : <div className="a-p mut">Nothing running low. Set a stock count on a product to track it.</div>}</section>
   </div>
 }
@@ -482,17 +503,17 @@ const OrderCard = memo(function OrderCard({ o, hs, dv, rkL, rkS, onOpen, onNext 
     <button className="ob-main" onClick={() => onOpen(o.id)}>
       <span className="av">{ini(o.address?.name)}</span>
       <span className="g1"><b>{o.address?.name || 'Customer'} {st === 0 && <i className="nw">NEW</i>}</b><small>#{o.order_no} · {ago(o.created_at)}</small></span>
-      <span className="rt"><b>{taka(o.total)}</b><span className={'pl s' + st}>{STEPS[st]}</span></span>
+      <span className="rt"><b>{taka(o.total)}</b><span className={'pl ' + stCls(st)}>{stTxt(st)}</span></span>
       <span className="its">{its.map(i => `${i.name}${i.qty > 1 ? ' ×' + i.qty : ''}`).join(', ') || 'No items'}</span>
       <span className="pm">{(rkL === 'high' || rkL === 'blocked' || rkL === 'med') && <span className={'rk ' + rkL} title={'Fake-order risk ' + rkS + '/100'}>⚠ {RISK_LVL[rkL][0]} · {rkS}</span>}<span>{n} item{n === 1 ? '' : 's'}</span><span>{o.payment}</span>{o.payment_status === 'paid' && <span className="pd">✓ Paid</span>}{o.payment_status === 'verifying' && <span className="vf">⏳ Verify</span>}{hr.length > 0 && st < 2 && <span className={hDone ? 'pd' : 'hv'}>{hDone ? '✓ Collected from sellers' : `📦 ${hReady}/${hr.length} seller${hr.length === 1 ? '' : 's'} ready`}</span>}{modeOf(o) === 'courier' && st < 4 && <span className={'crb' + (o.courier_tracking ? ' ok' : '')}>📦 {o.courier_tracking ? (o.courier_name || 'Courier') + ' booked' : 'Courier · book it'}</span>}{dv && dv.status !== 'cancelled' && st < 4 && <span className={'rdc ' + dv.status}>🛵 {dv.rname ? dv.rname + ' · ' : ''}{(DLV[dv.status] || DLV.assigned)[0]}</span>}</span>
     </button>
     <div className="oa"><small><Ic n="pin" s={13} /> {o.address?.address || 'No address'}</small>
       <div className="oq">{ph && <a className="ib3" href={'tel:' + ph} aria-label="Call customer"><Ic n="phone" s={17} /></a>}{ph && <a className="ib3 wa" href={wa(ph, WA[defTpl(o)][2](o))} target="_blank" rel="noopener noreferrer" aria-label="WhatsApp customer"><Ic n="chat" s={17} /></a>}
-        {st < 3 ? <button className="bt sm" onClick={() => onNext(o)}>{NEXT[st]} →</button> : <span className="ok">✓ Completed</span>}</div></div>
+        {st < 3 ? <button className="bt sm" onClick={() => onNext(o)}>{NEXT[st]} →</button> : st === 4 ? <span className="mut">Cancelled</span> : <span className="ok">✓ Completed</span>}</div></div>
   </div>
 })
 
-function Orders({ d: { orders, returns = [], ho = [], shops = [], products = [], riders = [], dl = [], ridersErr, ch = [], chErr }, risk, setFw, reload, say, focus, clearFocus, openReturn, pre, clearPre }) {
+function Orders({ d: { orders, returns = [], ho = [], shops = [], products = [], riders = [], dl = [], ridersErr, ch = [], chErr, rops = RO0 }, risk, setFw, reload, say, focus, clearFocus, openReturn, pre, clearPre }) {
   const [f, setF] = useState('all'), [q, setQ] = useState(''), [rg, setRg] = useState('all'), [sel, setSel] = useState(null), [busy, setBusy] = useState(false), [vo, setVo] = useState(false), [lim, setLim] = useState(PAGE), [inv, setInv] = useState(false), bz = useRef(false)
   const [po, setPo] = useState(false), [nr, setNr] = useState(false), [cb, setCb] = useState(false), [fk, setFk] = useState(false)
   const dby = useMemo(() => { const rn = new Map(riders.map(r => [r.user_id, (r.name || '').split(' ')[0]])); return new Map(dl.map(x => [String(x.order_id), { ...x, rname: rn.get(x.rider_id) || '' }])) }, [dl, riders])
@@ -509,7 +530,7 @@ function Orders({ d: { orders, returns = [], ho = [], shops = [], products = [],
       return okR && (!k || `${o.order_no} ${o.address?.name} ${o.address?.phone} ${o.address?.address}`.toLowerCase().includes(k))
     })
   }, [orders, dq, rg])
-  const cnt = useMemo(() => { const m = [0, 0, 0, 0]; base.forEach(o => { m[o.status || 0]++ }); return m }, [base])
+  const cnt = useMemo(() => { const m = [0, 0, 0, 0, 0]; base.forEach(o => { m[o.status || 0]++ }); return m }, [base])
   const vcnt = useMemo(() => base.filter(o => o.payment_status === 'verifying').length, [base])
   const pcnt = useMemo(() => base.filter(o => hoOpen(o, hby.get(String(o.id)))).length, [base, hby])
   const ncnt = useMemo(() => riders.length ? base.filter(noRider).length : 0, [base, noRider, riders.length])
@@ -519,16 +540,18 @@ function Orders({ d: { orders, returns = [], ho = [], shops = [], products = [],
   const list = useMemo(() => { const r = base.filter(o => (f === 'all' || (o.status || 0) === +f) && (!vo || o.payment_status === 'verifying') && (!po || hoOpen(o, hby.get(String(o.id)))) && (!nr || noRider(o)) && (!cb || toBook(o)) && (!fk || risky(o))); return fk ? r.sort((a, b) => (risk.get(b.id)?.score || 0) - (risk.get(a.id)?.score || 0)) : r }, [base, f, vo, po, hby, nr, noRider, cb, toBook, fk, risky, risk])
   useEffect(() => { setLim(PAGE) }, [f, dq, rg, vo, po, nr, cb, fk])
   useEffect(() => { if (focus) { setF('all'); setVo(false); setSel(focus); clearFocus() } }, [focus, clearFocus])
-  const sum = useMemo(() => list.reduce((a, o) => a + (+o.total || 0), 0), [list])
+  const sum = useMemo(() => list.reduce((a, o) => a + (o.status === 4 ? 0 : +o.total || 0), 0), [list])
   const setStatus = useCallback(async (o, s) => {
     if (bz.current || s === (o.status || 0)) return
+    if (s === 4 && !confirm(`Cancel order #${o.order_no}?\n\nThe items go back in stock, and the seller and the rider are told to stop.${(o.status || 0) === 2 ? ' The parcel is already on the way: the rider must bring it back.' : ''}${o.payment_status === 'paid' ? '\n\nThis order is PAID: refund the customer ' + taka(o.total) + ' yourself.' : ''}`)) return
+    if (o.status === 4 && !confirm(`Restore order #${o.order_no}? It becomes a new order again and its items are taken from stock.`)) return
     if (s >= 2 && s < 4 && ['high', 'blocked'].includes(risk?.get(o.id)?.level) && !confirm(`#${o.order_no} looks like a fake order (risk ${risk.get(o.id).score}/100). Send it out anyway?`)) return
     if (s === 2 && modeOf(o) === 'courier' && !o.courier_tracking && !confirm('No courier tracking ID is saved for this order yet. Mark it Out for delivery anyway?')) return
     if (s >= 2 && s < 4 && hoOpen(o, hby.get(String(o.id))) && !confirm('Some sellers have not handed over their items yet. Mark this order as ' + STEPS[s] + ' anyway? Their pickups will be marked as collected.')) return
     bz.current = true; setBusy(true)
     const { error } = await updateOrder(o.id, { status: s })
     bz.current = false; setBusy(false)
-    if (error) return say(error.message); say(`#${o.order_no} → ${STEPS[s]}`); reload()
+    if (error) return say(error.message); say(`#${o.order_no} → ${stTxt(s)}`); reload()
   }, [reload, say, hby, risk])
   const next = useCallback(o => setStatus(o, (o.status || 0) + 1), [setStatus])
   const openSel = useCallback(id => setSel(id), [])
@@ -545,7 +568,7 @@ function Orders({ d: { orders, returns = [], ho = [], shops = [], products = [],
   const copy = (t, m) => { navigator.clipboard?.writeText(t || '').then(() => say(m + ' copied'), () => say('Could not copy')) }
   const csv = () => {
     const c = v => { v = String(v ?? ''); if (/^[=+\-@]/.test(v)) v = "'" + v; return '"' + v.replace(/"/g, '""') + '"' }
-    const rows = [['Order', 'Date', 'Customer', 'Phone', 'Address', 'Items', 'Payment', 'Status', 'Total'], ...list.map(o => [o.order_no, o.created_at, o.address?.name, o.address?.phone, o.address?.address, (o.items || []).map(i => `${i.name}${i.variant ? ' (' + i.variant + ')' : ''} x${i.qty}`).join('; '), o.payment, STEPS[o.status || 0], o.total])]
+    const rows = [['Order', 'Date', 'Customer', 'Phone', 'Address', 'Items', 'Payment', 'Status', 'Total'], ...list.map(o => [o.order_no, o.created_at, o.address?.name, o.address?.phone, o.address?.address, (o.items || []).map(i => `${i.name}${i.variant ? ' (' + i.variant + ')' : ''} x${i.qty}`).join('; '), o.payment, stTxt(o.status), o.total])]
     const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([rows.map(r => r.map(c).join(',')).join('\n')], { type: 'text/csv' })); a.download = 'orders.csv'; a.click(); URL.revokeObjectURL(a.href)
   }
   const cur = sel && orders.find(o => o.id === sel)
@@ -561,17 +584,19 @@ function Orders({ d: { orders, returns = [], ho = [], shops = [], products = [],
       {(ccnt > 0 || cb) && <button className={'vchip pk' + (cb ? ' on' : '')} aria-pressed={cb} onClick={() => setCb(v => !v)}><Ic n="pkg" s={15} />Book courier<em>{ccnt}</em></button>}
       {(fcnt > 0 || fk) && <button className={'vchip rkc' + (fk ? ' on' : '')} aria-pressed={fk} onClick={() => setFk(v => !v)}><Ic n="shield" s={15} />Fake-order risk<em>{fcnt}</em></button>}
       {(vcnt > 0 || vo) && <button className={'vchip' + (vo ? ' on' : '')} aria-pressed={vo} onClick={() => setVo(v => !v)}><Ic n="alert" s={15} />Verify payment<em>{vcnt}</em></button>}
+      {(cnt[4] > 0 || f === '4') && <button className={'vchip' + (f === '4' ? ' on' : '')} aria-pressed={f === '4'} onClick={() => setF(f === '4' ? 'all' : '4')}><Ic n="ban" s={15} />Cancelled<em>{cnt[4]}</em></button>}
       <button className="bt g sm csvb" onClick={csv}>Export CSV</button></div>
     <div className="a-p sum"><b>{list.length}</b> order{list.length === 1 ? '' : 's'} · <b>{taka(sum)}</b>{(f !== 'all' || po || nr || cb || fk) && <> · <button className="lk" onClick={() => { setF('all'); setPo(false); setNr(false); setCb(false); setFk(false) }}>Clear filter</button></>}</div>
     <div className="ol">{list.slice(0, lim).map(o => <OrderCard key={o.id} o={o} hs={hby.get(String(o.id))} dv={dby.get(String(o.id))} rkL={risk?.get(o.id)?.level} rkS={risk?.get(o.id)?.score} onOpen={openSel} onNext={next} />)}{!list.length && <div className="a-p mut pad cd">No orders match. Orders placed in the store appear here instantly.</div>}</div>
     {list.length > lim && <button className="bt g more" onClick={() => setLim(l => l + PAGE)}>Show {Math.min(PAGE, list.length - lim)} more · {list.length - lim} left</button>}
-    {cur && <Modal title={'Order #' + cur.order_no} onClose={closeSel} footer={<>{st < 3 && <button className="bt" disabled={busy} onClick={() => setStatus(cur, st + 1)}>{NEXT[st]} →</button>}<button className={'bt' + (st < 3 ? ' g' : '')} onClick={() => setInv(true)}><Ic n="receipt" s={17} />Invoice</button><button className="bt g" onClick={() => loadTrace().then(m => m.printShippingLabels([cur]), () => say('Could not load labels. Check your internet.'))}><Ic n="print" s={17} />Label</button></>}>
-      <div className="steps">{STEPS.map((s, i) => <button key={s} disabled={busy} className={st === i ? 'on' : st > i ? 'dn' : ''} onClick={() => setStatus(cur, i)}>{st > i ? '✓ ' : ''}{s}</button>)}</div>
+    {cur && <Modal title={'Order #' + cur.order_no} onClose={closeSel} footer={<>{st < 3 && <button className="bt" disabled={busy} onClick={() => setStatus(cur, st + 1)}>{NEXT[st]} →</button>}{st === 4 && <button className="bt" disabled={busy} onClick={() => setStatus(cur, 0)}>Restore order</button>}<button className={'bt' + (st !== 3 ? ' g' : '')} onClick={() => setInv(true)}><Ic n="receipt" s={17} />Invoice</button><button className="bt g" onClick={() => loadTrace().then(m => m.printShippingLabels([cur]), () => say('Could not load labels. Check your internet.'))}><Ic n="print" s={17} />Label</button></>}>
+      {st === 4 ? <div className="cd sd-note"><small>Order cancelled</small><div className="a-p">Nothing is packed or delivered for this order.</div></div>
+        : <div className="steps">{STEPS.map((s, i) => <button key={s} disabled={busy} className={st === i ? 'on' : st > i ? 'dn' : ''} onClick={() => setStatus(cur, i)}>{st > i ? '✓ ' : ''}{s}</button>)}</div>}
       {curRet && <button className={'mq rq2 rlink ' + curRet.status} onClick={() => { closeSel(); openReturn(curRet.id) }}><span className="mq-i"><Ic n="returns" s={20} /></span><span className="g1"><b>Return {RLBL[curRet.status].toLowerCase()}</b><small>{curRet.kind === 'replace' ? 'Replacement' : 'Refund'} · {curRet.reason} · {taka(curRet.amount)}</small></span><Ic n="chev" s={18} /></button>}
       {(isOpen(cur) || risk?.get(cur.id)?.level === 'blocked') && <Suspense fallback={null}><LRisk o={cur} r={risk?.get(cur.id)} setFw={setFw} reload={reload} say={say} /></Suspense>}
-      <div className="cu"><span className="av lg">{ini(cur.address?.name)}</span><span className="g1"><b>{cur.address?.name}</b><small>{ph}</small></span><span className={'pl s' + st}>{STEPS[st]}</span></div>
+      <div className="cu"><span className="av lg">{ini(cur.address?.name)}</span><span className="g1"><b>{cur.address?.name}</b><small>{ph}</small></span><span className={'pl ' + stCls(st)}>{stTxt(st)}</span></div>
       <ZoneCard o={cur} dv={dby.get(String(cur.id))} riders={riders} reload={reload} say={say} shops={shops} products={products} ch={ch} chErr={chErr} />
-      {modeOf(cur) !== 'courier' && <Delivery o={cur} dv={dby.get(String(cur.id))} riders={riders} dl={dl} err={ridersErr} reload={reload} say={say} />}
+      {modeOf(cur) !== 'courier' && <Delivery o={cur} dv={dby.get(String(cur.id))} riders={riders} dl={dl} err={ridersErr} needCode={rops.require_code === true} reload={reload} say={say} />}
       {(hby.get(String(cur.id)) || []).length > 0 && <Pickups o={cur} hs={hby.get(String(cur.id))} shops={shops} products={products} reload={reload} say={say} />}
       <div className="qa">{ph && <a className="bt g sm" href={'tel:' + ph}><Ic n="phone" s={16} />Call</a>}{ph && <a className="bt sm wa" href={wa(ph, WA[defTpl(cur)][2](cur))} target="_blank" rel="noopener noreferrer"><Ic n="chat" s={16} />WhatsApp</a>}</div>
       {ph && <div className="cd wcd"><h3>Message on WhatsApp</h3><div className="wcs">{WA.map(([l, ic, fn]) => <a key={l} className="wc" href={wa(ph, fn(cur))} target="_blank" rel="noopener noreferrer"><Ic n={ic} s={15} />{l}</a>)}</div></div>}
@@ -589,6 +614,7 @@ function Orders({ d: { orders, returns = [], ho = [], shops = [], products = [],
       {(cur.items || []).map((i, ix) => <div className="ln it" key={i.key || ix}><span className="th">{i.image_url ? <img src={i.image_url} alt="" loading="lazy" decoding="async" /> : i.emoji || '🛍️'}</span><span className="g1"><b>{i.name}</b><small>{i.variant ? i.variant + ' · ' : ''}{taka(i.price)} × {i.qty}</small></span><b>{taka(i.price * i.qty)}</b></div>)}
       <div className="sm2"><div><span>Subtotal</span><span>{taka(sub)}</span></div>{sub + (+cur.delivery_fee || 0) - cur.total > 0.5 && <div><span>Discount{cur.coupon_code ? ' · ' + cur.coupon_code : ''}{cur.shop_discounts && Object.keys(cur.shop_discounts).length ? ' (shop pays)' : ''}</span><span className="ok">−{taka(sub + (+cur.delivery_fee || 0) - cur.total)}</span></div>}{cur.delivery_fee != null && <div><span>Delivery · {ZONE[orderZone(cur)]?.name || 'zone'}{cur.delivery_km != null && ` · ${(+cur.delivery_km).toFixed(1)} km`}</span><span>{cur.free_delivery ? 'Free' : taka(cur.delivery_fee)}</span></div>}<div><span>Payment</span><span>{cur.payment} · {payLabel(cur)}</span></div><div className="tt"><span>Total</span><span>{taka(cur.total)}</span></div></div>
       <div className="a-p mut">Placed {fmt(cur.created_at)} · {ago(cur.created_at)}</div>
+      {st < 3 && <div className="acts"><button className="bt d sm" disabled={busy} onClick={() => setStatus(cur, 4)}><Ic n="ban" s={15} />Cancel order</button></div>}
     </Modal>}
     {cur && inv && <Invoice o={cur} onClose={closeInv} />}</div>
 }
@@ -609,7 +635,7 @@ function ZoneCard({ o, dv, riders, reload, say, shops = [], products = [], ch = 
     setBusy(true)
     if (to === 'courier' && active) { const { error } = await sb.rpc('admin_assign_rider', { p_order: o.id, p_rider: null }); if (error) { setBusy(false); return say(error.message) } }
     const { error } = await updateOrder(o.id, { delivery_mode: to })
-    setBusy(false); if (error) return say(/delivery_mode/i.test(error.message) ? 'Run supabase-delivery-zones.sql first' : error.message)
+    setBusy(false); if (error) return say(/delivery_mode/i.test(error.message) ? 'Run supabase-launch-v7.sql first' : error.message)
     say(to === 'courier' ? 'Order moved to courier delivery' : 'Order moved to Everymarkt riders'); reload()
   }
   const book = async () => {
@@ -619,7 +645,7 @@ function ZoneCard({ o, dv, riders, reload, say, shops = [], products = [], ch = 
     if (f.url.trim() && !url) return say('The tracking link must start with https://')
     setBusy(true)
     const { error } = await updateOrder(o.id, { courier_name: f.name === 'Other' ? (f.other || 'Courier').trim().slice(0, 30) : f.name, courier_tracking: id, courier_url: url || null, courier_booked_at: new Date().toISOString() })
-    setBusy(false); if (error) return say(/courier_/i.test(error.message) ? 'Run supabase-delivery-zones.sql first' : error.message)
+    setBusy(false); if (error) return say(/courier_/i.test(error.message) ? 'Run supabase-launch-v7.sql first' : error.message)
     say('Courier booked · the customer got the tracking ID'); reload()
   }
   const brief = `${ad.name || 'Customer'}\n${ad.phone || ''}\n${ad.address || ''}${ad.note ? '\nNote: ' + ad.note : ''}\nOrder #${o.order_no} · ${(o.items || []).reduce((a, i) => a + (+i.qty || 1), 0)} item(s)\nCollect (COD): ${cod ? taka(cod) : '0 (paid online)'}`
@@ -768,7 +794,7 @@ function Pickups({ o, hs, shops, products, reload, say }) {
     setBusy(h.id)
     const { data, error } = await sb.from('seller_handovers').update({ ...patch, updated_at: new Date().toISOString() }).eq('id', h.id).select()
     setBusy('')
-    if (error) return say(error.message); if (!data?.length) return say('Not saved. Run supabase-seller-ops.sql and check admin access.')
+    if (error) return say(error.message); if (!data?.length) return say('Not saved. Run supabase-launch-v7.sql and check admin access.')
     say(ok); reload()
   }
   const assign = h => {
@@ -972,8 +998,8 @@ function Photos({ d: { products = [], shops = [] }, reload, say }) {
   const items = useMemo(() => {
     const q = photoQueue(products, shops)
     return [
-      ...q.shops.map(s => { const next = [s.pending_logo_url && ['New logo', s.pending_logo_url], s.pending_cover_url && ['New cover', s.pending_cover_url]].filter(Boolean); return { k: 's' + s.id, kind: 'shop', id: s.id, row: s, title: s.name, shop: s.name, logo: okImg(s.logo_url), sub: 'Shop logo / cover', tag: 'Shop picture', cls: 's2', at: s.photo_sent_at, next: next.length ? next : [s.logo_url && ['Logo', s.logo_url], s.cover_url && ['Cover', s.cover_url]].filter(Boolean), now: [s.logo_url && ['Current logo', s.logo_url], s.cover_url && ['Current cover', s.cover_url]].filter(Boolean) } }),
-      ...q.prods.map(p => { const pend = pendImgs(p), sh = sn[p.shop_id], isNew = !p.image_url, nx = (pend.length ? pend : liveImgs(p)).map((u, i) => [i ? 'Photo ' + (i + 1) : 'Cover', u]); return { k: 'p' + p.id, kind: isNew ? 'new' : 'upd', id: p.id, row: p, title: p.name, shop: sh?.name || 'Merchant', logo: okImg(sh?.logo_url), sub: (sh?.name || 'Merchant') + ' · ' + taka(p.price), tag: isNew ? 'New product · hidden until approved' : 'Replacing live photos', cls: isNew ? 's1' : 's2', at: p.photo_sent_at || p.created_at, next: nx, now: pend.length ? liveImgs(p).map((u, i) => [i ? 'Photo ' + (i + 1) : 'Cover', u]) : [] } }),
+      ...q.shops.map(s => { const next = [s.pending_logo_url && ['New logo', s.pending_logo_url], s.pending_cover_url && ['New cover', s.pending_cover_url]].filter(Boolean); return { k: 's' + s.id + '|' + (s.photo_sent_at || ''), kind: 'shop', id: s.id, row: s, title: s.name, shop: s.name, logo: okImg(s.logo_url), sub: 'Shop logo / cover', tag: 'Shop picture', cls: 's2', at: s.photo_sent_at, next: next.length ? next : [s.logo_url && ['Logo', s.logo_url], s.cover_url && ['Cover', s.cover_url]].filter(Boolean), now: [s.logo_url && ['Current logo', s.logo_url], s.cover_url && ['Current cover', s.cover_url]].filter(Boolean) } }),
+      ...q.prods.map(p => { const pend = pendImgs(p), sh = sn[p.shop_id], isNew = !p.image_url, nx = (pend.length ? pend : liveImgs(p)).map((u, i) => [i ? 'Photo ' + (i + 1) : 'Cover', u]); return { k: 'p' + p.id + '|' + (p.photo_sent_at || ''), kind: isNew ? 'new' : 'upd', id: p.id, row: p, title: p.name, shop: sh?.name || 'Merchant', logo: okImg(sh?.logo_url), sub: (sh?.name || 'Merchant') + ' · ' + taka(p.price), tag: isNew ? 'New product · hidden until approved' : 'Replacing live photos', cls: isNew ? 's1' : 's2', at: p.photo_sent_at || p.created_at, next: nx, now: pend.length ? liveImgs(p).map((u, i) => [i ? 'Photo ' + (i + 1) : 'Cover', u]) : [] } }),
     ].filter(x => !done.has(x.k)).sort((a, b) => new Date(a.at || 0) - new Date(b.at || 0))
   }, [products, shops, sn, done])
   const cnt = useMemo(() => ({ all: items.length, new: items.filter(x => x.kind === 'new').length, upd: items.filter(x => x.kind === 'upd').length, shop: items.filter(x => x.kind === 'shop').length }), [items])
@@ -1042,7 +1068,7 @@ function SellerOps({ ops, say, reload, hoErr }) {
   }
   return <section className="cd sop"><button className="sop-h" aria-expanded={open} onClick={() => setOpen(v => !v)}><span className="mq-i"><Ic n="gear" s={20} /></span><span className="g1"><b>Seller rules</b><small>{ops.mode === 'dropoff' ? 'Sellers drop off at the hub' : 'Riders collect from sellers'} · pack within {ops.pack_hours || 24}h · {+ops.commission || 0}% commission</small></span><Ic n="chev" s={18} /></button>
     {open && <div className="sop-b">
-      {hoErr && <div className="a-p wn">Pickups are not set up yet. Run <b>supabase-seller-ops.sql</b> in the Supabase SQL editor.</div>}
+      {hoErr && <div className="a-p wn">Pickups are not set up yet. Run <b>supabase-launch-v7.sql</b> in the Supabase SQL editor.</div>}
       <div className="fg"><F l="How parcels reach Everymarkt"><select className="in" value={f.mode} onChange={set('mode')}><option value="pickup">An Everymarkt rider collects from the seller</option><option value="dropoff">Seller drops off at the Everymarkt hub</option></select></F>
         <F l="Pickup / hub hours"><input className="in" maxLength={80} value={f.hours} onChange={set('hours')} placeholder="Sat–Thu, 10am–6pm" /></F></div>
       <F l={f.mode === 'dropoff' ? 'Hub address (sellers see this) *' : 'Hub address (optional)'}><input className="in" maxLength={200} value={f.hub_address} onChange={set('hub_address')} placeholder="e.g. Everymarkt Hub, House 12, Road 3, Nasirabad, Chattogram" /></F>
@@ -1090,7 +1116,7 @@ function Shops({ d: { shops = [], products, orders, shopsErr, ho = [], hoErr, op
     const ph = (+ops.pack_hours || 24) * 36e5
     ho.forEach(h => { const e = m[h.shop_id]; if (!e) return; if (h.status === 'new' || h.status === 'packed') e.pend++; const t = h.packed_at || h.picked_at; if (t) { e.timed++; if (new Date(t) - new Date(h.created_at) <= ph) e.onTime++ } })
     products.forEach(p => { if (p.shop_id && m[p.shop_id]) { m[p.shop_id].p++; if (p.is_active !== false) m[p.shop_id].live++; pm.set(String(p.id), p.shop_id) } })
-    orders.forEach(o => (o.items || []).forEach(i => { const e = m[pm.get(String(i.id))]; if (e) { e.sold += +i.qty || 0; e.rev += (+i.price || 0) * (+i.qty || 0) } }))
+    orders.forEach(o => o.status !== 4 && (o.items || []).forEach(i => { const e = m[pm.get(String(i.id))]; if (e) { e.sold += +i.qty || 0; e.rev += (+i.price || 0) * (+i.qty || 0) } }))
     return m
   }, [shops, products, orders, ho, ops.pack_hours])
   const cnt = useMemo(() => { const c = { pending: 0, approved: 0, rejected: 0, suspended: 0 }; shops.forEach(s => { if (s.status in c) c[s.status]++ }); return c }, [shops])
@@ -1156,7 +1182,7 @@ function Shops({ d: { shops = [], products, orders, shopsErr, ho = [], hoErr, op
   </div>
 }
 
-// ---------------- Riders: the Everymarkt Rider app (/rider). Run supabase-riders.sql first. ----------------
+// ---------------- Riders: the Everymarkt Rider app (/rider). Run supabase-launch-v7.sql first. ----------------
 const RO0 = { fee: 60, require_code: false, pool: true, max_active: 5, support_phone: '', notice: '' }
 const RIDER_LBL = { pending: 'Pending review', approved: 'Active', rejected: 'Rejected', suspended: 'Paused' }
 const RIDER_PL = { pending: 's1', approved: 's3', rejected: '', suspended: 'bad' }
@@ -1168,13 +1194,13 @@ const ACTIVE = ['assigned', 'accepted', 'out']
 const seenNow = r => !!r?.last_seen && Date.now() - new Date(r.last_seen) < 15 * 6e4
 
 // Delivery card in the order details: pick a rider, see progress, code and cash.
-function Delivery({ o, dv, riders, dl, err, reload, say }) {
+function Delivery({ o, dv, riders, dl, err, needCode, reload, say }) {
   const [pick, setPick] = useState(''), [busy, setBusy] = useState(false)
   const st = o.status || 0
   const load = useMemo(() => { const m = new Map(); dl.forEach(x => { if (ACTIVE.includes(x.status) && x.rider_id) m.set(x.rider_id, (m.get(x.rider_id) || 0) + 1) }); return m }, [dl])
   const list = useMemo(() => riders.filter(r => r.status === 'approved').sort((a, b) => (b.on_duty - a.on_duty) || ((load.get(a.user_id) || 0) - (load.get(b.user_id) || 0)) || a.name.localeCompare(b.name)), [riders, load])
   useEffect(() => { setPick(dv?.rider_id || '') }, [dv?.rider_id, o.id])
-  if (err) return <div className="cd dlv"><h3>Delivery rider</h3><div className="a-p mut">The rider app is not set up yet. Run <b>supabase-riders.sql</b> in the Supabase SQL editor, then press Refresh.</div></div>
+  if (err) return <div className="cd dlv"><h3>Delivery rider</h3><div className="a-p mut">The rider app is not set up yet. Run <b>supabase-launch-v7.sql</b> in the Supabase SQL editor, then press Refresh.</div></div>
   if (st === 4 && !dv) return null
   const r = dv?.rider_id ? riders.find(x => x.user_id === dv.rider_id) : null, [lb, cls] = dv ? DLV[dv.status] || DLV.assigned : ['No rider yet', 's1']
   const done = dv?.status === 'delivered' || st >= 3, locked = (dv?.code_attempts || 0) >= 5
@@ -1188,10 +1214,10 @@ function Delivery({ o, dv, riders, dl, err, reload, say }) {
   return <><h3>Delivery rider</h3><div className={'cd dlv ' + (dv?.status || 'none')}>
     <div className="dlv-h"><span className="sc-av">{r ? ini(r.name) : <Ic n="riders" s={20} />}</span><span className="g1"><b>{r ? r.name : 'No rider assigned'}</b><small>{r ? [r.phone, VEH[r.vehicle], r.on_duty ? '🟢 online' : 'offline'].filter(Boolean).join(' · ') : st < 1 ? 'Confirm the order, then assign a rider' : 'Assign a rider, or let riders take it from Open jobs'}</small></span><span className={'pl ' + cls}>{lb}</span></div>
     {dv?.fail_reason && dv.status !== 'delivered' && <div className="a-p wn">{dv.status === 'failed' ? 'Not delivered: ' : ''}{dv.fail_reason}</div>}
-    {dv && !done && dv.status !== 'cancelled' && <div className="pk-code"><span><small>Customer's delivery code (support only — never tell the rider)</small><b>{dv.delivery_code}</b></span>{locked ? <button className="bt g sm" disabled={busy} onClick={unlock}>Unlock</button> : dv.code_attempts > 0 ? <small className="er">{dv.code_attempts} wrong</small> : null}</div>}
+    {needCode && dv && !done && dv.status !== 'cancelled' && <div className="pk-code"><span><small>Customer's delivery code (support only — never tell the rider)</small><b>{dv.delivery_code}</b></span>{locked ? <button className="bt g sm" disabled={busy} onClick={unlock}>Unlock</button> : dv.code_attempts > 0 ? <small className="er">{dv.code_attempts} wrong</small> : null}</div>}
     {dv?.status === 'delivered' && <div className="a-p ok">✓ Delivered {dv.delivered_at ? ago(dv.delivered_at) : ''}{+dv.cash_collected > 0 ? ` · rider collected ${taka(dv.cash_collected)} ${dv.cash_settled ? '(handed in ✓)' : '(still with rider)'}` : ''}</div>}
     {!done && st !== 4 && <div className="pk-r"><select className="in" aria-label="Choose rider" value={pick} onChange={e => setPick(e.target.value)}><option value="">{list.length ? 'Choose a rider…' : 'No active riders yet'}</option>{list.map(x => <option key={x.user_id} value={x.user_id}>{x.on_duty ? '🟢 ' : '⚪ '}{x.name} · {x.area || 'any area'} · {load.get(x.user_id) || 0} job{load.get(x.user_id) === 1 ? '' : 's'}</option>)}</select>
-      <button className="bt sm" disabled={busy || !pick || pick === dv?.rider_id} onClick={() => assign(pick)}>{dv?.rider_id ? 'Reassign' : 'Assign rider'}</button></div>}
+      <button className="bt sm" disabled={busy || !pick || (pick === dv?.rider_id && dv.status !== 'failed')} onClick={() => assign(pick)}>{dv?.status === 'failed' && pick === dv.rider_id ? 'Send again' : dv?.rider_id ? 'Reassign' : 'Assign rider'}</button></div>}
     <div className="acts">{r?.phone && <a className="bt g sm" href={'tel:' + r.phone}><Ic n="phone" s={15} />Call rider</a>}{dv?.rider_id && !done && st !== 4 && <button className="bt g sm" disabled={busy} onClick={() => confirm('Remove the rider from this order?') && assign(null)}>Remove rider</button>}</div>
   </div></>
 }
@@ -1261,7 +1287,7 @@ function Riders({ d: { riders = [], dl = [], orders = [], ridersErr, rops = RO0 
     const { data, error } = await sb.from('riders').update(patch).eq('user_id', r.user_id).select()
     bz.current = false; setBusy(false)
     if (error) return say(error.message)
-    if (!data?.length) return say('Not saved. Run supabase-riders.sql first and make sure this account is an admin.')
+    if (!data?.length) return say('Not saved. Run supabase-launch-v7.sql first and make sure this account is an admin.')
     say(`${r.name} → ${RIDER_LBL[status]}`); setRej(null); reload()
   }, [reload, say])
   const verify = useCallback(r => setStatus(r, 'approved'), [setStatus])
@@ -1280,7 +1306,7 @@ function Riders({ d: { riders = [], dl = [], orders = [], ridersErr, rops = RO0 
   }
   const doReject = () => { if (!rej.trim()) return say('Tell the rider why, so they can fix it'); setStatus(cur, 'rejected', rej.trim()) }
   const pause = () => { if (confirm(`Pause ${cur.name}? They cannot take or finish jobs until you reactivate them.${n.active ? ` They still have ${n.active} active job${n.active === 1 ? '' : 's'}: reassign them in Orders.` : ''}`)) setStatus(cur, 'suspended') }
-  if (ridersErr) return <div className="pg"><div className="cd"><h2>The rider app is not set up yet</h2><div className="a-p mut">Run <b>supabase-riders.sql</b> in the Supabase SQL editor, then press Refresh. Riders sign up at <b>{location.host}/rider</b>.</div></div></div>
+  if (ridersErr) return <div className="pg"><div className="cd"><h2>The rider app is not set up yet</h2><div className="a-p mut">Run <b>supabase-launch-v7.sql</b> in the Supabase SQL editor, then press Refresh. Riders sign up at <b>{location.host}/rider</b>.</div></div></div>
   const foot = !cur ? null : cur.status === 'pending' ? <><button className="bt" disabled={busy} onClick={() => verify(cur)}>✓ Verify rider</button><button className="bt g" disabled={busy} onClick={() => setRej('')}>Reject</button></>
     : cur.status === 'approved' ? <button className="bt d" disabled={busy} onClick={pause}><Ic n="ban" s={17} />Pause rider</button>
     : <button className="bt" disabled={busy} onClick={() => verify(cur)}>{cur.status === 'rejected' ? '✓ Verify anyway' : 'Reactivate rider'}</button>
@@ -1358,8 +1384,13 @@ function Products({ d, reload, say, openOrder }) {
     if (!e.category_id) x.category_id = 'Choose a category'
     if (!(+e.price > 0)) x.price = 'Enter a price above 0'
     if (Object.keys(x).length) { setEr(x); say('Fix the highlighted fields'); setTimeout(() => document.querySelector('.md .f.bad .in')?.focus(), 60); return }
-    const v = e.variants.filter(y => y.label.trim()).map(y => ({ label: y.label.trim(), mult: +y.mult || 1 }))
-    const row = { name: e.name.trim(), brand: e.brand.trim() || null, tag: e.tag.trim() || null, category_id: e.category_id, price: +e.price, stock: e.stock === '' ? null : Math.max(0, +e.stock), emoji: e.emoji || null, image_url: e.image_url || null, is_active: e.is_active, variants: v.length ? v : blank.variants, features: e.features.split('\n').map(s => s.trim()).filter(Boolean), ...(e.id ? {} : { rating: 4.5, reviews: 0 }) }
+    const toRow = e => { const v = e.variants.filter(y => y.label.trim()).map(y => ({ label: y.label.trim(), mult: +y.mult || 1 })); return { name: e.name.trim(), brand: e.brand.trim() || null, tag: e.tag.trim() || null, category_id: e.category_id, price: +e.price, stock: e.stock === '' ? null : Math.max(0, Math.round(+e.stock) || 0), emoji: e.emoji || null, image_url: e.image_url || null, is_active: e.is_active, variants: v.length ? v : blank.variants, features: e.features.split('\n').map(s => s.trim()).filter(Boolean) } }
+    let row = toRow(e)
+    if (e.id) {
+      // send only what was changed: stock sold, a deal that ended or photos approved while this form was open are not undone
+      const was = toRow(JSON.parse(orig.current)); row = Object.fromEntries(Object.entries(row).filter(([k, v]) => JSON.stringify(v) !== JSON.stringify(was[k])))
+      if (!Object.keys(row).length) { say('Nothing changed'); return setE(null) }
+    } else row = { ...row, rating: null, reviews: 0, ...(e.shop_id ? { shop_id: e.shop_id } : {}) } // no invented rating; a copy stays with its own shop
     setBusy(true); const { data, error } = await (e.id ? sb.from('products').update(row).eq('id', e.id).select() : sb.from('products').insert(row).select()); setBusy(false)
     if (error) return say(error.message); if (!data?.length) return say('Not saved. This account may not have permission to change products.')
     say(e.id ? 'Product saved' : 'Product added. It is live in the store.'); setE(null); reload()
