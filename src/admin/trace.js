@@ -129,7 +129,7 @@ export function buildRisk(orders = [], dl = [], returns = [], fw = {}) {
     if (cod && newbie && tot >= 15000) add(25, `${'৳' + Math.round(tot).toLocaleString()} cash on delivery from a new customer`)
     else if (cod && newbie && tot >= 5000) add(15, `${'৳' + Math.round(tot).toLocaleString()} cash on delivery from a new customer`)
     if (cod && newbie && (o.items || []).some(i => (+i.qty || 0) >= 5)) add(10, 'Large quantity of one item, cash on delivery')
-    const h = new Date(t).getHours(); if (h >= 1 && h < 5) add(5, 'Placed between 1 and 5 am')
+    const h = new Date(t + 6 * 36e5).getUTCHours(); if (h >= 1 && h < 5) add(5, 'Placed between 1 and 5 am') // Bangladesh time, wherever the admin is
     if (o.payment_status === 'paid') add(-45, 'Paid online')
     else if (o.payment_status === 'verifying') add(-15, 'bKash payment submitted')
     if (n.delivered) add(-Math.min(30, n.delivered * 15), `${n.delivered} earlier order${n.delivered === 1 ? '' : 's'} delivered`)
