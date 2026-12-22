@@ -1,6 +1,6 @@
 import { lazy, memo, Suspense, useCallback, useDeferredValue, useEffect, useMemo, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
-import { supabase as sb } from '../api'
+import { supabase as sb, productsChanged } from '../api'
 import './admin.css'
 
 // Order changes go through admin_update_order() (supabase-launch-v7.sql): the orders table stays locked for
@@ -1376,8 +1376,8 @@ function Products({ d, reload, say, openOrder }) {
   const edit = useCallback(p => open(p, false), [open])
   const dup = useCallback(p => open(p, true), [open])
   const close = () => { if (dirty && !window.confirm('Discard your unsaved changes?')) return; setE(null) }
-  const toggle = useCallback(async p => { const { data, error } = await sb.from('products').update({ is_active: p.is_active === false }).eq('id', p.id).select(); if (error) return say(error.message); if (!data?.length) return say('Not saved. This account may not have permission to edit products.'); reload() }, [say, reload])
-  const del = useCallback(async p => { if (!window.confirm(`Delete "${p.name}"? This cannot be undone.`)) return; const { data, error } = await sb.from('products').delete().eq('id', p.id).select(); if (error) return say(error.message); if (!data?.length) return say('Not deleted. This account may not have permission to delete products.'); say('Product deleted'); reload() }, [say, reload])
+  const toggle = useCallback(async p => { const { data, error } = await sb.from('products').update({ is_active: p.is_active === false }).eq('id', p.id).select(); if (error) return say(error.message); if (!data?.length) return say('Not saved. This account may not have permission to edit products.'); productsChanged(p.is_active === false ? [] : [p.id]); reload() }, [say, reload])
+  const del = useCallback(async p => { if (!window.confirm(`Delete "${p.name}"? This cannot be undone.`)) return; const { data, error } = await sb.from('products').delete().eq('id', p.id).select('id'); if (error) return say(/foreign key|referenced/i.test(error.message) ? 'This product has orders, so it cannot be deleted. Switch it to Hidden instead.' : error.message); if (!data?.length) return say('Not deleted. This account may not have permission to delete products.'); productsChanged([p.id]); say('Product deleted'); reload() }, [say, reload])
   const save = async () => {
     const x = {}
     if (!e.name.trim()) x.name = 'Enter a product name'
@@ -1393,7 +1393,7 @@ function Products({ d, reload, say, openOrder }) {
     } else row = { ...row, rating: null, reviews: 0, ...(e.shop_id ? { shop_id: e.shop_id } : {}) } // no invented rating; a copy stays with its own shop
     setBusy(true); const { data, error } = await (e.id ? sb.from('products').update(row).eq('id', e.id).select() : sb.from('products').insert(row).select()); setBusy(false)
     if (error) return say(error.message); if (!data?.length) return say('Not saved. This account may not have permission to change products.')
-    say(e.id ? 'Product saved' : 'Product added. It is live in the store.'); setE(null); reload()
+    productsChanged(row.is_active === false && e.id ? [e.id] : []); say(e.id ? 'Product saved' : 'Product added. It is live in the store.'); setE(null); reload()
   }
   const s = (k, v) => { setE(x => ({ ...x, [k]: v })); if (er[k]) setEr(r => ({ ...r, [k]: undefined })) }
   const sv = (i, k, v) => setE(x => ({ ...x, variants: x.variants.map((y, j) => j === i ? { ...y, [k]: v } : y) }))
@@ -1435,7 +1435,13 @@ function Cats({ d, reload, say }) {
   const cnt = useMemo(() => { const m = {}; d.products.forEach(p => { m[p.category_id] = (m[p.category_id] || 0) + 1 }); return m }, [d.products])
   const run = async (q, ok) => { const { error } = await q; if (error) { say(error.message); return false } say(ok); reload(); return true }
   const add = async () => { if (!n.name.trim()) return say('Enter a category name'); if (await run(sb.from('categories').insert({ name: n.name.trim(), icon: n.icon || '🛍️' }), 'Category added')) setN({ name: '', icon: '🛍️' }) }
-  const del = c => window.confirm(cnt[c.id] ? `Delete "${c.name}" and its ${cnt[c.id]} products? This cannot be undone.` : `Delete "${c.name}"?`) && run(sb.from('categories').delete().eq('id', c.id), 'Category deleted')
+  const del = async c => {
+    if (!window.confirm(cnt[c.id] ? `Delete "${c.name}" and its ${cnt[c.id]} products? This cannot be undone.` : `Delete "${c.name}"?`)) return
+    const { data, error } = await sb.from('categories').delete().eq('id', c.id).select('id')
+    if (error) return say(/foreign key|referenced/i.test(error.message) ? 'This category still has products. Delete or move them first.' : error.message)
+    if (!data?.length) return say('Not deleted. This account may not have permission to delete categories.')
+    productsChanged(); say('Category deleted'); reload()
+  }
   return <div className="pg"><div className="cd"><h2>Add category</h2><div className="tl"><input className="in ic" aria-label="Icon" maxLength={8} value={n.icon} onChange={x => setN({ ...n, icon: x.target.value })} /><input className="in" placeholder="e.g. Lubricants" value={n.name} onChange={x => setN({ ...n, name: x.target.value })} /><button className="bt" onClick={add}>Add category</button></div></div>
     <div className="cd lst">{d.cats.map(c => <div className="rw" key={c.id}>{e?.id === c.id ? <><input className="in ic" aria-label="Icon" value={e.icon} onChange={x => setE({ ...e, icon: x.target.value })} /><input className="in g1" aria-label="Name" value={e.name} onChange={x => setE({ ...e, name: x.target.value })} /><button className="bt sm" onClick={async () => { if (!e.name.trim()) return say('Enter a category name'); if (await run(sb.from('categories').update({ name: e.name.trim(), icon: e.icon || '🛍️' }).eq('id', c.id), 'Category saved')) setE(null) }}>Save</button><button className="bt g sm" onClick={() => setE(null)}>Cancel</button></> : <><span className="th">{c.icon}</span><span className="g1"><b>{c.name}</b><small>{cnt[c.id] || 0} products</small></span><button className="bt g sm" onClick={() => setE({ ...c })}>Edit</button><button className="bt d sm" aria-label={'Delete ' + c.name} onClick={() => del(c)}>Delete</button></>}</div>)}{!d.cats.length && <div className="a-p mut pad">No categories yet.</div>}</div></div>
 }
