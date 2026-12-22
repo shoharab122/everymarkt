@@ -1,4 +1,4 @@
-import { supabase } from '../api.js'
+import { supabase, productsChanged } from '../api.js'
 
 const s = (v, m = 200) => String(v ?? '').trim().slice(0, m)
 const need = () => { if (!supabase) throw new Error('The store is not configured. Please try again later.') }
@@ -75,8 +75,8 @@ export async function preparePhoto(file) {
   return out
 }
 // Tells any open store tab (same browser) to refresh its product list right now.
-let bc
-const announce = () => { try { bc = bc || new BroadcastChannel('pk-products'); bc.postMessage(Date.now()) } catch { /* not supported */ } }
+// gone = the id of a product that was deleted or hidden: it disappears there immediately.
+const announce = gone => productsChanged(gone ? [gone] : [])
 const cleanPhone = p => { let n = String(p || '').replace(/\D/g, ''); if (n.startsWith('880')) n = n.slice(2); return n.slice(0, 11) }
 const cleanShop = f => ({ name: s(f.name, 60), description: s(f.description, 500), phone: cleanPhone(f.phone), address: s(f.address, 300), city: s(f.city, 60) })
 function checkShop(c) {
@@ -291,7 +291,7 @@ export async function saveProduct(shop, form, photos, existing, base = null) {
 export async function deleteProduct(shop, id) {
   need(); const { data, error } = await supabase.from('products').delete().eq('id', id).eq('shop_id', shop.id).select('id'); if (error) throw fail(error, /foreign key|referenced/i.test(error.message) ? 'This product has orders, so it cannot be deleted. Hide it instead.' : 'Could not delete the product.')
   if (!data?.length) throw new Error('The product was not deleted. Refresh the page and try again.') // the database silently skipped it
-  announce()
+  announce(id)
 }
 export async function sellerOrders() {
   need(); const { data, error } = await supabase.rpc('seller_orders'); if (error) throw fail(error, 'Could not load your orders. Pull to refresh.'); return data || []
@@ -343,7 +343,7 @@ export async function setProductActive(shop, id, on) {
   const { data, error } = await supabase.from('products').update({ is_active: !!on }).eq('id', id).eq('shop_id', shop.id).select().maybeSingle()
   if (error) throw fail(error, 'Could not save the product. Please try again.')
   if (!data) throw new Error('This product was not found. Refresh the page.')
-  announce(); return data
+  announce(on ? null : id); return data
 }
 
 // ---------------- Handover to the Everymarkt rider ----------------
