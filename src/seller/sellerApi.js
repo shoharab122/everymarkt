@@ -6,6 +6,8 @@ const rand = () => Array.from(crypto.getRandomValues(new Uint8Array(3)), b => b.
 const ext = f => ((f.name.split('.').pop() || 'jpg').toLowerCase().replace(/[^a-z0-9]/g, '').slice(0, 5)) || 'jpg'
 const slugify = n => (s(n, 40).toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '') || 'shop') + '-' + rand()
 import { validNid, cleanNid } from '../lib/nid.js'
+import { sameOptions, textsOf, updateWithOptions, optionsKept, NEEDS_SQL } from '../lib/catalog.js'
+import { hasOpts } from '../lib/options.js'
 export { validNid }
 const nidOf = f => cleanNid(f?.nid)
 export const validPhone = p => /^(\+?88)?01[3-9]\d{8}$/.test(String(p || '').replace(/[\s-]/g, ''))
@@ -243,17 +245,22 @@ export const photoState = p => (p?.photo_status === 'pending' ? 'pending' : p?.p
 export const inStore = p => p?.is_active !== false && !!p?.image_url
 // photos: array of 4 slots (File or null). Pass null to leave a product's photos untouched (e.g. hide/show toggle).
 // base: a product whose saved photos fill empty slots of a NEW product (used by "Duplicate").
-export async function saveProduct(shop, form, photos, existing, base = null) {
+// extras: description, highlights, details, sizes and colours, already checked by packExtras() (src/lib/catalog.js)
+export async function saveProduct(shop, form, photos, existing, base = null, extras = null) {
   need()
+  const opts = extras?.variants || null, newOpts = !!opts && !(existing && sameOptions(existing, opts))
   // an existing product saved without a stock value (e.g. Hide / Show) keeps the stock it has
-  const keepStock = !!existing && (form.stock === null || form.stock === undefined)
+  // a product with sizes / colours has its stock per option: the total is added up from those
+  const keepStock = !!opts || (!!existing && (form.stock === null || form.stock === undefined))
   const price = Number(form.price), stock = parseInt(form.stock, 10)
   if (s(form.name, 120).length < 2) throw new Error('Product name is required.')
   if (!form.category_id) throw new Error('Choose a category.')
   noContact('Product details', form.name, form.brand, form.tag)
+  if (extras) textsOf(extras).forEach(t => { if (hasContact(t)) throw new Error(`Phone numbers, WhatsApp and links are not allowed. Remove them from: “${t.slice(0, 60)}${t.length > 60 ? '…' : ''}”`) })
   if (!Number.isFinite(price) || price <= 0 || price > 10000000) throw new Error('Enter a valid price.')
   if (!keepStock && (!Number.isInteger(stock) || stock < 0 || stock > 100000)) throw new Error('Enter a valid stock quantity.')
   const row = { name: s(form.name, 120), brand: s(form.brand, 60) || null, tag: s(form.tag, 30) || null, category_id: form.category_id, price, ...(keepStock ? {} : { stock }), is_active: form.is_active !== false }
+  if (extras) { row.description = extras.description; row.features = extras.features; row.attrs = extras.attrs }
   if (photos) {
     const old = existingImages(existing || base)
     const slots = Array.from({ length: PHOTOS }, (_, i) => photos[i] || null)
@@ -279,15 +286,25 @@ export async function saveProduct(shop, form, photos, existing, base = null) {
     }
   }
   if (existing) {
-    const { data, error } = await supabase.from('products').update(row).eq('id', existing.id).eq('shop_id', shop.id).select().single()
-    if (error) throw fail(error, 'Could not save the product. Please try again.'); announce(); return data
+    // sizes and colours were removed: back to one plain product
+    if (extras && !opts && hasOpts(existing)) row.variants = [{ label: 'Standard', mult: 1 }]
+    const { data, error } = newOpts
+      ? await updateWithOptions(supabase, existing, { ...row, variants: opts }, q => q.eq('shop_id', shop.id))
+      : await supabase.from('products').update(row).eq('id', existing.id).eq('shop_id', shop.id).select().single()
+    if (error) throw saveErr(error)
+    announce()
+    if (newOpts && !optionsKept(data, opts)) throw new Error(NOT_READY)
+    return data
   }
   if (!photos) throw new Error(`Add ${PHOTOS} product photos.`)
-  const { data, error } = await supabase.from('products').insert({ ...row, shop_id: shop.id, variants: [{ label: 'Standard', mult: 1 }], features: [] }).select().single()
-  if (error) throw fail(error, 'Could not save the product. Please try again.')
+  const { data, error } = await supabase.from('products').insert({ ...row, shop_id: shop.id, variants: opts || [{ label: 'Standard', mult: 1 }], features: extras?.features || [], ...(opts ? { stock: opts.reduce((t, v) => t + (Number(v.stock) || 0), 0) } : {}) }).select().single()
+  if (error) throw saveErr(error)
   announce()
+  if (opts && !optionsKept(data, opts)) throw new Error('The product was added, but its sizes and colours were not. ' + NOT_READY)
   return data
 }
+const NOT_READY = 'Sizes, colours and descriptions are not switched on yet. Ask Everymarkt to run supabase-product-options-v10.sql.'
+const saveErr = e => NEEDS_SQL.test(String(e?.message)) ? new Error(NOT_READY) : fail(e, 'Could not save the product. Please try again.')
 export async function deleteProduct(shop, id) {
   need(); const { data, error } = await supabase.from('products').delete().eq('id', id).eq('shop_id', shop.id).select('id'); if (error) throw fail(error, /foreign key|referenced/i.test(error.message) ? 'This product has orders, so it cannot be deleted. Hide it instead.' : 'Could not delete the product.')
   if (!data?.length) throw new Error('The product was not deleted. Refresh the page and try again.') // the database silently skipped it

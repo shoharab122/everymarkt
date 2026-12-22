@@ -3,6 +3,9 @@ import './seller.css'
 import { signIn, signUp, signOut, onAuthChange, resetPassword, signInWithGoogle, supabase, dealLive, getFollowerCount, productUrl, onNotification } from '../api.js'
 import { LiveMap, PinPicker, usePoll } from '../lib/LiveMap.jsx'
 import { HUB, RIDER_KM, okLL, kmFromHub, havKm, kmTxt, etaMin, seenAgo, fresh, safeUrl } from '../lib/zone.js'
+import { TypePicker, OptionsEditor, TextEditor, DetailsEditor, usesOptions, totalStock } from '../lib/ProductFields.jsx'
+import { startExtras, packExtras, guessType, axesFor } from '../lib/catalog.js'
+import { tracked, variantsOf, optStock } from '../lib/options.js'
 import { photoState, inStore, getMyShop, createShop, resubmitShop, updateShop, removeCover, getCategoriesList, myProducts, saveProduct, deleteProduct, sellerOrders, validPhone, validNid, PHOTOS, existingImages, sellerQuestions, answerQuestion, preparePhoto, sellerReturns, respondReturn, hasContact, setStock, setProductActive, sellerHandovers, markPacked, confirmPickup, getSellerOps, productStats, OPS0, telHref, setShopLocation, riderLocation, sellerExtras, courierHanded, myCoupons, saveCoupon, setCouponActive, deleteCoupon } from './sellerApi.js'
 
 const taka = n => '৳' + Number(n || 0).toLocaleString('en-BD')
@@ -266,6 +269,12 @@ function Waiting({ shop, onRefresh }) {
   )
 }
 
+// preview links for the chosen photos, released again when they change
+function useFileUrls(files) {
+  const urls = useMemo(() => files.map(f => (f ? URL.createObjectURL(f) : null)), [files])
+  useEffect(() => () => urls.forEach(u => u && URL.revokeObjectURL(u)), [urls])
+  return urls
+}
 function PhotoSlot({ n, file, saved, onPick }) {
   const url = useObjectUrl(file), src = url || saved
   return (
@@ -280,6 +289,11 @@ function PhotoSlot({ n, file, saved, onPick }) {
 function ProductForm({ shop, cats, product, copy, onSaved, onCancel }) {
   const src = product || copy
   const [f, setF] = useState({ name: copy ? copy.name + ' (copy)' : src?.name || '', brand: src?.brand || '', tag: src?.tag || '', category_id: src?.category_id || '', price: (dealLive(src) ? src.old_price : src?.price) ?? '', stock: copy ? '' : src?.stock ?? '', is_active: src?.is_active !== false, dealPrice: product && dealLive(product) ? product.price : '', dealEnds: product && dealLive(product) ? toLocalInput(product.deal_ends_at) : '' })
+  // description, sizes, colours and details: what is asked depends on the product type (guessed from the category)
+  const catName = id => cats.find(c => String(c.id) === String(id))?.name || ''
+  const [x, setX] = useState(() => startExtras(src, src ? guessType(catName(src.category_id), src.name) : 'other', { copy: !!copy }))
+  const opt = usesOptions(x), first = useRef(null), errEl = useRef(null)
+  const setCat = id => { set('category_id')(id); if (!x.picked) { const k = guessType(catName(id), f.name); setX(o => ({ ...o, type: k, axes: axesFor(k, o.axes) })) } }
   const [files, setFiles] = useState(() => Array(PHOTOS).fill(null)), [err, setErr] = useState(''), [busy, setBusy] = useState(false), [prep, setPrep] = useState(0)
   const pick = async (i, file) => {
     if (!file) return setFiles(a => a.map((x, k) => (k === i ? null : x)))
@@ -295,36 +309,55 @@ function ProductForm({ shop, cats, product, copy, onSaved, onCancel }) {
   const saved = useMemo(() => existingImages(src), [src])
   const filled = files.filter((f, i) => f || saved[i]).length
   const set = k => v => setF(p => ({ ...p, [k]: v }))
-  const bad = hasContact(f.name) || hasContact(f.brand) || hasContact(f.tag)
+  const bad = hasContact(f.name) || hasContact(f.brand) || hasContact(f.tag), badText = hasContact(x.desc) || x.pts.some(hasContact)
+  const urls = useFileUrls(files), shots = files.map((_, i) => urls[i] || saved[i] || null)
+  if (first.current === null) first.current = JSON.stringify([f, x])
+  const cancel = () => { if ((JSON.stringify([f, x]) !== first.current || files.some(Boolean)) && !confirm('Leave without saving? What you typed is lost.')) return; onCancel() }
+  // the form is long: bring the message into view
+  useEffect(() => { if (err) errEl.current?.scrollIntoView({ block: 'center', behavior: 'smooth' }) }, [err])
   const go = async e => {
     e.preventDefault(); setErr('')
     if (prep) return setErr('Photos are still being prepared. Wait a second.')
     if (filled < PHOTOS) return setErr(`Add all ${PHOTOS} product photos (${filled}/${PHOTOS} added).`)
-    if (bad) return setErr(CONTACT_WARN)
+    if (bad || badText) return setErr(CONTACT_WARN)
+    let extras
+    try { extras = packExtras(x, f.price, { need: { desc: true, details: true, stock: true } }) } catch (e2) { return setErr(msg(e2)) }
     setBusy(true)
     // stock the seller did not touch is not sent: orders placed while this form was open keep their count
     const stock = product && product.stock != null && String(f.stock) === String(product.stock) ? null : f.stock
-    try { onSaved(await saveProduct(shop, { ...f, stock }, files, product, copy)) } catch (x) { setErr(msg(x)) }
+    try { onSaved(await saveProduct(shop, { ...f, stock }, files, product, copy, extras)) } catch (e2) { setErr(msg(e2)) }
     setBusy(false)
   }
   return (
     <form className="sl-card sl-pform" onSubmit={go}>
-      <div className="sl-head"><div><h2>{product ? 'Edit product' : copy ? 'Duplicate product' : 'Add product'}</h2><p className="sl-mut">{copy ? 'Photos and details are copied. Change what is different and save.' : 'Clear photos and a good name sell more. New photos go live after Everymarkt checks them.'}</p></div><button type="button" className="sl-btn ghost sm" onClick={onCancel}>Cancel</button></div>
-      {err && <div className="sl-err" role="alert">{err}</div>}
+      <div className="sl-head"><div><h2>{product ? 'Edit product' : copy ? 'Duplicate product' : 'Add product'}</h2><p className="sl-mut">{copy ? 'Photos and details are copied. Change what is different and save.' : 'Clear photos and a good name sell more. New photos go live after Everymarkt checks them.'}</p></div><button type="button" className="sl-btn ghost sm" onClick={cancel}>Cancel</button></div>
       {product && photoState(product) === 'rejected' && <p className="sl-prv bad"><Ico n="alert" s={14} /><span><b>Last photos not approved:</b> {product.photo_note || 'Please upload clearer photos.'}</span></p>}
       <div className="sl-f"><span>Product photos: add {PHOTOS} (any photo, resized automatically) · {filled}/{PHOTOS} added</span>
         <div className="sl-photos">{files.map((f, i) => <PhotoSlot key={i} n={i + 1} file={f} saved={saved[i]} onPick={nf => pick(i, nf)} />)}</div></div>
+      <h3 className="sl-sec">1 · Basics</h3>
       <Inp label="Product name" value={f.name} onChange={set('name')} maxLength={120} required />
       {bad && <p className="sl-warn" role="alert"><Ico n="alert" s={15} />{CONTACT_WARN}</p>}
       <div className="sl-row">
-        <Field label="Category"><select value={f.category_id} onChange={e => set('category_id')(e.target.value)} required><option value="">Select…</option>{cats.map(c => <option key={c.id} value={c.id}>{c.icon} {c.name}</option>)}</select></Field>
-        <Inp label="Brand" value={f.brand} onChange={set('brand')} maxLength={60} />
+        <Field label="Category"><select value={f.category_id} onChange={e => setCat(e.target.value)} required><option value="">Select…</option>{cats.map(c => <option key={c.id} value={c.id}>{c.icon} {c.name}</option>)}</select></Field>
+        <Inp label="Brand" value={f.brand} onChange={set('brand')} maxLength={60} placeholder="Brand, or No brand" />
       </div>
-      <div className="sl-row">
-        <Inp label="Price (৳)" type="number" inputMode="decimal" min="1" step="0.01" value={f.price} onChange={set('price')} required />
-        <Inp label="Stock" type="number" inputMode="numeric" min="0" step="1" value={f.stock} onChange={set('stock')} required />
-      </div>
+      <div className="sl-pxf"><TypePicker x={x} set={setX} /></div>
       <Inp label="Tag (optional, e.g. New, Best seller)" value={f.tag} onChange={set('tag')} maxLength={30} />
+      <h3 className="sl-sec">2 · Price and stock</h3>
+      <div className="sl-row">
+        <Inp label={opt ? 'Main price (৳): your lowest price' : 'Price (৳)'} type="number" inputMode="decimal" min="1" step="0.01" value={f.price} onChange={set('price')} required />
+        {opt ? <div className="sl-f"><span>Stock</span><p className="sl-tot"><b>{totalStock(x)}</b> in total, counted from the options below</p></div>
+          : <Inp label="Stock" type="number" inputMode="numeric" min="0" step="1" value={f.stock} onChange={set('stock')} required />}
+      </div>
+      <h3 className="sl-sec">3 · Sizes and colours</h3>
+      <p className="sl-mut sl-hint">Choose everything you have. Customers must pick one before they order. Leave it empty if there is only one kind.</p>
+      <div className="sl-pxf"><OptionsEditor x={x} set={setX} price={f.price} photos={shots} /></div>
+      <h3 className="sl-sec">4 · Description</h3>
+      <div className="sl-pxf"><TextEditor x={x} set={setX} required bad={badText} /></div>
+      {badText && <p className="sl-warn" role="alert"><Ico n="alert" s={15} />{CONTACT_WARN}</p>}
+      <h3 className="sl-sec">5 · Product details</h3>
+      <div className="sl-pxf"><DetailsEditor x={x} set={setX} required /></div>
+      <h3 className="sl-sec">6 · Offer and visibility</h3>
       <div className="sl-deal"><b><Ico n="bolt" s={16} /> Flash deal (optional)</b><p className="sl-mut">Set a lower price for a limited time. The regular price is shown crossed out and comes back automatically when the deal ends. Your followers are notified.</p>
         <div className="sl-row">
           <Inp label="Deal price (৳)" type="number" inputMode="decimal" min="1" step="0.01" value={f.dealPrice} onChange={set('dealPrice')} />
@@ -333,7 +366,8 @@ function ProductForm({ shop, cats, product, copy, onSaved, onCancel }) {
         {+f.dealPrice > 0 && +f.price > +f.dealPrice && <p className="sl-dealtag">Customers save {taka(f.price - f.dealPrice)} ({Math.round((1 - f.dealPrice / f.price) * 100)}% off)</p>}
         {f.dealPrice !== '' && <button type="button" className="sl-btn ghost sm" onClick={() => setF(p => ({ ...p, dealPrice: '', dealEnds: '' }))}>Remove deal</button>}</div>
       <label className="sl-f"><input type="checkbox" checked={f.is_active} onChange={e => set('is_active')(e.target.checked)} /> Visible in the store</label>
-      <div className="sl-acts sl-sticky"><button className="sl-btn" disabled={busy || prep > 0}>{busy ? 'Saving…' : prep ? 'Preparing photos…' : 'Save product'}</button><button type="button" className="sl-btn ghost" onClick={onCancel}>Cancel</button></div>
+      {err && <div className="sl-err" role="alert" ref={errEl}>{err}</div>}
+      <div className="sl-acts sl-sticky"><button className="sl-btn" disabled={busy || prep > 0}>{busy ? 'Saving…' : prep ? 'Preparing photos…' : 'Save product'}</button><button type="button" className="sl-btn ghost" onClick={cancel}>Cancel</button></div>
     </form>
   )
 }
@@ -373,6 +407,11 @@ const share = async (p, say) => {
   try { if (navigator.share) { await navigator.share({ title: p.name, text: `${p.name} · ${taka(p.price)} on Everymarkt`, url }); return } } catch (e) { if (e?.name === 'AbortError') return }
   try { await navigator.clipboard.writeText(url); say('Product link copied. Share it to bring customers to your Everymarkt page.') } catch { say(url) }
 }
+// a product with sizes / colours: which options are out or low. Stock is changed per option in the form.
+function OptStock({ p, onEdit }) {
+  const l = variantsOf(p), out = l.filter(v => optStock(v) === 0), low = l.filter(v => { const s = optStock(v); return s > 0 && s <= 3 })
+  return <button type="button" className={'sl-ost' + (out.length || low.length ? ' low' : '')} onClick={onEdit}><span><b>{p.stock ?? 0} in stock</b><small>{l.length} option{l.length === 1 ? '' : 's'}{out.length ? ` · sold out: ${out.slice(0, 3).map(v => v.label).join(', ')}${out.length > 3 ? ` +${out.length - 3}` : ''}` : low.length ? ` · low: ${low.slice(0, 3).map(v => v.label).join(', ')}` : ''}</small></span><em>Edit stock</em></button>
+}
 const PTile = memo(function PTile({ p, sold, saved, act, restock }) {
   const on = p.is_active !== false, deal = dealLive(p), ph = photoState(p), live = inStore(p), cover = existingImages(p)[0]
   const [bl, bc] = !on ? ['Hidden', 'pending'] : live ? ['Live', 'approved'] : ph === 'rejected' ? ['Not live', 'rejected'] : ['In review', 'pending']
@@ -388,7 +427,7 @@ const PTile = memo(function PTile({ p, sold, saved, act, restock }) {
       {ph === 'pending' && <p className="sl-prv"><Ico n="clock" s={14} /><span>{p.image_url ? 'New photos in review. Customers see the old ones until then.' : 'Photos in review. It goes live once Everymarkt approves them.'}</span></p>}
       {ph === 'rejected' && <p className="sl-prv bad"><Ico n="alert" s={14} /><span><b>Photos not approved:</b> {p.photo_note || 'Please upload clearer photos.'} Tap Edit to upload new ones.</span></p>}
       <div className="sl-pm"><span><Ico n="cart" s={13} />{sold} sold</span>{saved > 0 && <span><Ico n="heart" s={13} />{saved} saved</span>}</div>
-      <StockStep p={p} onSave={restock} />
+      {tracked(p) ? <OptStock p={p} onEdit={() => act.edit(p)} /> : <StockStep p={p} onSave={restock} />}
       <div className="sl-acts">
         <button className="sl-btn ghost sm" onClick={() => act.edit(p)}>Edit</button>
         <button className="sl-btn ghost sm" onClick={() => act.toggle(p)}>{on ? 'Hide' : 'Show'}</button>

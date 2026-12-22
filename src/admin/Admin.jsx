@@ -14,6 +14,9 @@ async function updateOrder(id, patch) {
   return { error }
 }
 import { LiveMap } from '../lib/LiveMap.jsx'
+import { TypePicker, OptionsEditor, TextEditor, DetailsEditor, usesOptions, totalStock } from '../lib/ProductFields.jsx'
+import { startExtras, packExtras, guessType, axesFor, updateWithOptions, optionsKept, NEEDS_SQL } from '../lib/catalog.js'
+import { hasOpts, tracked } from '../lib/options.js'
 import { buildRisk, isOpen, skuOf, RISK_LVL, pickupBlock } from './trace.js'
 // Scan & trace (camera scanner, labels, product trace, fake-order board) downloads only when it is first used
 const loadTrace = () => import('./Trace.jsx')
@@ -1345,7 +1348,7 @@ function Riders({ d: { riders = [], dl = [], orders = [], ridersErr, rops = RO0 
   </div>
 }
 
-const blank = { name: '', brand: '', tag: '', category_id: '', price: '', stock: '', emoji: '', image_url: '', is_active: true, variants: [{ label: 'Standard', mult: 1 }], features: '100% original product\nPacked with care' }
+const blank = { name: '', brand: '', tag: '', category_id: '', price: '', stock: '', emoji: '', image_url: '', is_active: true, variants: [{ label: 'Standard', mult: 1 }], features: '' }
 const PRESET = ['1 pc', '3 pcs', '5 pcs', '10 pcs', '20 pcs']
 const stockTxt = s => s == null || s === '' ? 'Unlimited' : s + ' in stock'
 
@@ -1372,7 +1375,8 @@ function Products({ d, reload, say, openOrder }) {
   useEffect(() => { setLim(PAGE) }, [cf, dq, sf])
   const dirty = !!e && JSON.stringify(e) !== orig.current
   const open = useCallback((p, dup) => {
-    const v = p ? { ...blank, ...p, stock: p.stock ?? '', emoji: p.emoji || '', brand: p.brand || '', tag: p.tag || '', image_url: p.image_url || '', is_active: p.is_active !== false, variants: (p.variants?.length ? p.variants : blank.variants).map(x => ({ ...x })), features: (p.features || []).join('\n') } : { ...blank, variants: blank.variants.map(x => ({ ...x })), category_id: cf || d.cats[0]?.id || '' }
+    const v = p ? { ...blank, ...p, stock: p.stock ?? '', emoji: p.emoji || '', brand: p.brand || '', tag: p.tag || '', image_url: p.image_url || '', is_active: p.is_active !== false, variants: (p.variants?.length ? p.variants : blank.variants).map(x => ({ ...x })), features: '' } : { ...blank, variants: blank.variants.map(x => ({ ...x })), category_id: cf || d.cats[0]?.id || '' }
+    v.x = startExtras(p, guessType(d.cats.find(c => c.id === v.category_id)?.name, v.name), { copy: !!dup, base: p ? p.price : 0 })
     if (dup) { delete v.id; v.name = v.name + ' (copy)' }
     orig.current = JSON.stringify(v); setE(v); setEr({}); setUp(false)
   }, [cf, d.cats])
@@ -1387,18 +1391,22 @@ function Products({ d, reload, say, openOrder }) {
     if (!e.category_id) x.category_id = 'Choose a category'
     if (!(+e.price > 0)) x.price = 'Enter a price above 0'
     if (Object.keys(x).length) { setEr(x); say('Fix the highlighted fields'); setTimeout(() => document.querySelector('.md .f.bad .in')?.focus(), 60); return }
-    const toRow = e => { const v = e.variants.filter(y => y.label.trim()).map(y => ({ label: y.label.trim(), mult: +y.mult || 1 })); return { name: e.name.trim(), brand: e.brand.trim() || null, tag: e.tag.trim() || null, category_id: e.category_id, price: +e.price, stock: e.stock === '' ? null : Math.max(0, Math.round(+e.stock) || 0), emoji: e.emoji || null, image_url: e.image_url || null, is_active: e.is_active, variants: v.length ? v : blank.variants, features: e.features.split('\n').map(s => s.trim()).filter(Boolean) } }
-    let row = toRow(e)
+    // sizes / colours, description and details (only wrong numbers are refused here: an admin may leave fields empty)
+    let ex; try { ex = packExtras(e.x, e.price) } catch (y) { return say(y.message) }
+    const toRow = (e, ex = packExtras(e.x, e.price, { strict: false })) => { const v = ex.variants || (hasOpts(e) ? [] : e.variants.filter(y => y.label.trim()).map(y => ({ label: y.label.trim(), mult: +y.mult || 1 }))); return { description: ex.description, attrs: ex.attrs, name: e.name.trim(), brand: e.brand.trim() || null, tag: e.tag.trim() || null, category_id: e.category_id, price: +e.price, stock: e.stock === '' ? null : Math.max(0, Math.round(+e.stock) || 0), emoji: e.emoji || null, image_url: e.image_url || null, is_active: e.is_active, variants: v.length ? v : blank.variants, features: ex.features } }
+    let row = toRow(e, ex); const opts = ex.variants, tr = !!opts && tracked({ variants: opts })
+    if (tr) row.stock = opts.reduce((t, v) => t + v.stock, 0) // counted from the options
     if (e.id) {
       // send only what was changed: stock sold, a deal that ended or photos approved while this form was open are not undone
-      const was = toRow(JSON.parse(orig.current)); row = Object.fromEntries(Object.entries(row).filter(([k, v]) => JSON.stringify(v) !== JSON.stringify(was[k])))
+      const was = toRow(JSON.parse(orig.current)); if (tr) delete row.stock; row = Object.fromEntries(Object.entries(row).filter(([k, v]) => JSON.stringify(v) !== JSON.stringify(was[k])))
       if (!Object.keys(row).length) { say('Nothing changed'); return setE(null) }
     } else row = { ...row, rating: null, reviews: 0, ...(e.shop_id ? { shop_id: e.shop_id } : {}) } // no invented rating; a copy stays with its own shop
-    setBusy(true); const { data, error } = await (e.id ? sb.from('products').update(row).eq('id', e.id).select() : sb.from('products').insert(row).select()); setBusy(false)
-    if (error) return say(error.message); if (!data?.length) return say('Not saved. This account may not have permission to change products.')
+    setBusy(true); const { data, error } = await (e.id ? opts && row.variants ? updateWithOptions(sb, JSON.parse(orig.current), row).then(r => ({ ...r, data: r.data ? [r.data] : [] })) : sb.from('products').update(row).eq('id', e.id).select() : sb.from('products').insert(row).select()); setBusy(false)
+    if (error) return say(NEEDS_SQL.test(error.message) ? 'Run supabase-product-options-v10.sql in the Supabase SQL editor first.' : error.message); if (data?.length && !optionsKept(data[0], row.variants && opts)) return say('Sizes and colours were not saved. Run supabase-product-options-v10.sql first.'); if (!data?.length) return say('Not saved. This account may not have permission to change products.')
     productsChanged(row.is_active === false && e.id ? [e.id] : []); say(e.id ? 'Product saved' : 'Product added. It is live in the store.'); setE(null); reload()
   }
   const s = (k, v) => { setE(x => ({ ...x, [k]: v })); if (er[k]) setEr(r => ({ ...r, [k]: undefined })) }
+  const setX = fn => setE(o => o && ({ ...o, x: typeof fn === 'function' ? fn(o.x) : fn })), opt = !!e && usesOptions(e.x)
   const sv = (i, k, v) => setE(x => ({ ...x, variants: x.variants.map((y, j) => j === i ? { ...y, [k]: v } : y) }))
   const step = n => s('stock', String(Math.max(0, (+e.stock || 0) + n)))
   const preset = l => setE(x => x.variants.some(v => v.label === l) ? x : { ...x, variants: [...x.variants.filter(v => v.label.trim()), { label: l, mult: parseFloat(l) || 1 }] })
@@ -1416,19 +1424,22 @@ function Products({ d, reload, say, openOrder }) {
       <div className="pp"><span className="th lg">{e.image_url ? <img src={e.image_url} alt="" /> : e.emoji || '🛍️'}</span><span className="g1"><b>{e.name.trim() || 'New product'}</b><small>{cn[e.category_id] || 'No category'}{e.tag ? ' · ' + e.tag : ''} · {shopOf(e)}</small></span><span className="pr"><b>{+e.price > 0 ? taka(e.price) : '৳—'}</b><small>{stockTxt(e.stock)}</small></span></div>
       <section className="fs"><h3>Basics</h3>
         <F l="Name *" err={er.name}><input className="in" autoComplete="off" enterKeyHint="next" value={e.name} onChange={x => s('name', x.target.value)} /></F>
-        <div className="fg"><F l="Category *" err={er.category_id}><select className="in" value={e.category_id} onChange={x => s('category_id', x.target.value)}><option value="" disabled>Choose…</option>{d.cats.map(c => <option key={c.id} value={c.id}>{c.icon} {c.name}</option>)}</select></F>
+        <div className="fg"><F l="Category *" err={er.category_id}><select className="in" value={e.category_id} onChange={x => { const id = x.target.value; s('category_id', id); if (!e.x.picked) setX(o => { const k = guessType(cn[id], e.name); return { ...o, type: k, axes: axesFor(k, o.axes) } }) }}><option value="" disabled>Choose…</option>{d.cats.map(c => <option key={c.id} value={c.id}>{c.icon} {c.name}</option>)}</select></F>
           <F l="Brand"><input className="in" autoComplete="off" value={e.brand} onChange={x => s('brand', x.target.value)} /></F></div>
+        <TypePicker x={e.x} set={setX} />
         <F l="Label (e.g. Thin, Flavoured)"><input className="in" autoComplete="off" value={e.tag} onChange={x => s('tag', x.target.value)} /></F></section>
       <section className="fs"><h3>Price & stock</h3>
         <div className="fg"><F l="Base price (৳) *" err={er.price}><span className="pf"><i>৳</i><input className="in" type="number" min="0" inputMode="decimal" enterKeyHint="next" value={e.price} onChange={x => s('price', x.target.value)} /></span></F>
-          <F l="Stock (blank = unlimited)"><span className="st"><button type="button" className="ib3" aria-label="Decrease stock" onClick={() => step(-1)}><Ic n="minus" s={18} /></button><input className="in" type="number" min="0" inputMode="numeric" placeholder="Unlimited" value={e.stock} onChange={x => s('stock', x.target.value)} /><button type="button" className="ib3" aria-label="Increase stock" onClick={() => step(1)}><Ic n="plus" s={18} /></button></span></F></div></section>
+          {opt && e.x.axes.some(a => a.v.length) && Object.values(e.x.rows).some(r => !r.off && String(r.s).trim() !== '') ? <F l="Stock"><input className="in" disabled value={totalStock(e.x) + ' in total (from the options)'} /></F> : <F l="Stock (blank = unlimited)"><span className="st"><button type="button" className="ib3" aria-label="Decrease stock" onClick={() => step(-1)}><Ic n="minus" s={18} /></button><input className="in" type="number" min="0" inputMode="numeric" placeholder="Unlimited" value={e.stock} onChange={x => s('stock', x.target.value)} /><button type="button" className="ib3" aria-label="Increase stock" onClick={() => step(1)}><Ic n="plus" s={18} /></button></span></F>}</div></section>
       <section className="fs"><h3>Image</h3><Img value={e.image_url} folder="products" say={say} onBusy={setUp} onChange={v => s('image_url', v)} /><F l="Emoji shown when there is no image"><input className="in sm" maxLength={8} value={e.emoji} onChange={x => s('emoji', x.target.value)} /></F></section>
-      <section className="fs"><h3>Variants</h3>
+      <section className="fs"><h3>Sizes and colours</h3><OptionsEditor x={e.x} set={setX} price={e.price} photos={(e.images?.length ? e.images : [e.image_url]).filter(Boolean)} stockOptional /></section>
+      {!opt && !hasOpts(e) && <section className="fs"><h3>Simple options (packs)</h3>
         {e.variants.map((v, i) => <div className="vr" key={i}><input className="in" aria-label="Variant name" placeholder="e.g. 10 pcs" value={v.label} onChange={x => sv(i, 'label', x.target.value)} /><input className="in" aria-label="Price multiplier" type="number" step="0.05" min="0" inputMode="decimal" value={v.mult} onChange={x => sv(i, 'mult', x.target.value)} /><b>{taka(+e.price * (+v.mult || 1))}</b><button type="button" className="ib3 dg" aria-label="Remove variant" onClick={() => setE(x => ({ ...x, variants: x.variants.filter((_, j) => j !== i) }))}><Ic n="close" s={16} /></button></div>)}
         <div className="pre" aria-label="Quick add variant">{PRESET.map(l => <button type="button" key={l} onClick={() => preset(l)}>+ {l}</button>)}</div>
         <button type="button" className="bt g sm" onClick={() => setE(x => ({ ...x, variants: [...x.variants, { label: '', mult: 1 }] }))}><Ic n="plus" s={15} />Custom variant</button>
-        <small>Variant price = base price × multiplier.</small></section>
-      <section className="fs"><h3>Details</h3><F l="Features (one per line)"><textarea className="in" rows="4" value={e.features} onChange={x => s('features', x.target.value)} /></F></section>
+        <small>Variant price = base price × multiplier. For sizes or colours use the section above.</small></section>}
+      <section className="fs"><h3>Description</h3><TextEditor x={e.x} set={setX} /></section>
+      <section className="fs"><h3>Product details</h3><DetailsEditor x={e.x} set={setX} /></section>
       <div className="vis"><span><b>Visible in the store</b><small>{e.is_active ? 'Customers can see and order it' : 'Hidden from customers'}</small></span><button type="button" className={'tg' + (e.is_active ? ' on' : '')} role="switch" aria-checked={e.is_active} aria-label="Visible in store" onClick={() => s('is_active', !e.is_active)}><i /></button></div>
     </Modal>}</div>
 }

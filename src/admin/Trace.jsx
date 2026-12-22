@@ -15,6 +15,7 @@ import { memo, useCallback, useDeferredValue, useEffect, useMemo, useRef, useSta
 import { supabase as sb } from '../api'
 import { Modal, Ic, updateOrder, taka, ago, fmt, wa, STEPS } from './Admin.jsx'
 import { modeOf } from '../lib/zone.js'
+import { tracked } from '../lib/options.js'
 import { code128, qr, esc } from './codes.js'
 import { skuOf, orderCode, productLink, scanIndex, parseScan, readScans, pushScan, RISK_LVL, isOpen, normPhone, pickupBlock } from './trace.js'
 
@@ -387,6 +388,7 @@ export function ScanFlow({ d, risk, setFw, reload, say, openOrder, mode0 = 'look
     if (mode === 'stock') {
       if (r.kind !== 'product') return note(false, 'Scan a product, not a parcel')
       if (it.stock == null) return note(false, `${it.name} has unlimited stock. Set a stock number first.`)
+      if (tracked(it)) return note(false, `${it.name} has sizes or colours: add its stock per option in Products`)
       const id = String(it.id); pend.current[id] = (pend.current[id] || 0) + 1
       setStockN(s => ({ ...s, [id]: (s[id] || 0) + 1 })); setRes(r)
       clearTimeout(timer.current); timer.current = setTimeout(flushStock, 1200)

@@ -10,6 +10,8 @@ import './theme.css'
 import { HUB, RIDER_KM, deliveryFor, kmTxt, okLL, havKm, modeOf, orderZone, ZONE, setDeliveryCfg, safeUrl, etaMin, seenAgo, fresh } from './lib/zone.js'
 import { makeIndex, searchIn as fuzzySearch, norm as fnorm, words as fwords, dist as fdist } from './lib/search.js'
 import { LiveMap, loadLeaflet, usePoll } from './lib/LiveMap.jsx'
+import { axesOf, byLabel, firstPick, hasOpts, isColour, linePic, matches, needsPick, optStock, picIndex, pickValue } from './lib/options.js'
+import { OptionPicker, ProductInfo } from './lib/ProductOptions.jsx'
 
 const taka = n => '৳' + Math.round(n).toLocaleString()
 // image download priority: React 19 knows fetchPriority, older React passes the lowercase HTML attribute through
@@ -215,7 +217,7 @@ const Lightbox = ({ list, start, name, onClose }) => {
 // Product page photos: large image (tap to open full screen + zoom) and a thumbnail strip
 // Product photos: a swipeable strip (native scroll-snap, so swiping is smooth on every phone).
 // Every photo is shown whole (object-fit: contain) whatever its shape; tap opens the full-screen viewer.
-const Gallery = ({ p }) => {
+const Gallery = ({ p, show = -1 }) => {
   const list = useMemo(() => imgsOf(p), [p]), [k, setK] = useState(0), [open, setOpen] = useState(false), trk = useRef(null), raf = useRef(0)
   useEffect(() => { setK(0); setOpen(false); trk.current?.scrollTo({ left: 0 }) }, [p.id])
   useEffect(() => { warm(list) }, [list])
@@ -228,11 +230,13 @@ const Gallery = ({ p }) => {
     const ro = new ResizeObserver(() => { if (el.clientWidth !== w) { w = el.clientWidth; el.scrollTo({ left: kR.current * w }) } })
     ro.observe(el); return () => ro.disconnect()
   }, [list.length])
-  if (!list.length) return <Pic p={p} big />
   const n = list.length
   const goTo = (i, smooth = true) => { const el = trk.current; if (!el) return; i = (i + n) % n; setK(i); el.scrollTo({ left: i * el.clientWidth, behavior: smooth && !NOMOTION ? 'smooth' : 'auto' }) }
+  // a colour was chosen: slide to its photo
+  useEffect(() => { if (show >= 0 && show < n) goTo(show) }, [show]) // eslint-disable-line react-hooks/exhaustive-deps
   // which photo is in view: read once per frame while scrolling
   const onScroll = () => { cancelAnimationFrame(raf.current); raf.current = requestAnimationFrame(() => { const el = trk.current; if (!el || !el.clientWidth) return; const i = Math.round(el.scrollLeft / el.clientWidth); if (i !== k && i >= 0 && i < n) setK(i) }) }
+  if (!n) return <Pic p={p} big />
   const key = e => { if (e.key === 'ArrowRight') { e.preventDefault(); goTo(k + 1) } else if (e.key === 'ArrowLeft') { e.preventDefault(); goTo(k - 1) } else if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); setOpen(true) } }
   return <div className="gal">
     <div className="gbox">
@@ -776,7 +780,7 @@ function QA({ p, user, say, login }) {
 const ProductCard = memo(({ p, i, add, open, liked, like, eager }) => {
   const so = stockOf(p) === 0, deal = api.dealLive(p) // worked out once per card, not three times
   return <div className={'card rise' + (so ? ' so' : '')} style={{ '--i': Math.min(i, 12) }} onPointerDown={() => warm(imgsOf(p))} onClick={() => open(p)}><Heart on={liked} toggle={() => like(p.id)} />{deal ? <span className="dl">-{api.dealPct(p)}%</span> : isNew(p) && <span className="dl nw">New</span>}<div className="pwrap"><Pic p={p} eager={eager} /><StockTag p={p} /></div>
-    <div className="cinfo"><small className="cbr">{p.brand || p.tag || shopLabel(p) || 'Everymarkt'}</small><h4>{p.name}</h4>{+p.rating > 0 && +p.reviews > 0 && <Stars v={p.rating} n={+p.reviews} />}<div className="cfoot"><b>{taka(p.price)}{deal && <s>{taka(p.old_price)}</s>}</b><button className="add" aria-label={so ? 'Sold out' : 'Add to cart'} onClick={e => { e.stopPropagation(); add(p) }}><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" aria-hidden="true"><path d="M12 5v14M5 12h14" /></svg></button></div>{deal && <span className="csave">Limited-time deal</span>}</div></div>
+    <div className="cinfo"><small className="cbr">{p.brand || p.tag || shopLabel(p) || 'Everymarkt'}</small><h4>{p.name}</h4>{+p.rating > 0 && +p.reviews > 0 && <Stars v={p.rating} n={+p.reviews} />}<div className="cfoot"><b>{taka(p.price)}{deal && <s>{taka(p.old_price)}</s>}</b><button className="add" aria-label={so ? 'Sold out' : needsPick(p) ? 'Choose options' : 'Add to cart'} onClick={e => { e.stopPropagation(); add(p) }}><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" aria-hidden="true"><path d="M12 5v14M5 12h14" /></svg></button></div>{deal && <span className="csave">Limited-time deal</span>}</div></div>
 })
 
 const CHUNK = 24
@@ -967,7 +971,7 @@ const OrderCard = memo(({ o, st, open, ret, again }) => {
   return <div className={'oc2 s' + st} role="button" tabIndex={0} aria-label={`Order ${o.order_no}, ${stLabel(st)}`} onClick={() => open(o)} onKeyDown={e => (e.key === 'Enter' || e.key === ' ') && (e.preventDefault(), open(o))}>
     <div className="oc2-h"><div><small>Order ID</small><b>#{o.order_no}</b></div><span className={'sp2 s' + st}><i />{stLabel(st)}</span></div>
     <div className="oc2-i"><div className="oc2-p"><Pic p={f} />{its.length > 1 && <em>+{its.length - 1}</em>}</div>
-      <div className="oc2-t"><small>{d ? d.toLocaleDateString([], { day: 'numeric', month: 'short', year: 'numeric' }) : 'Order'} · {n} item{n === 1 ? '' : 's'}</small><b>{f.name || 'Your order'}</b><span>{its.length > 1 ? `and ${its.length - 1} more item${its.length > 2 ? 's' : ''}` : f.variant && f.variant !== 'Standard' ? 'Size : ' + f.variant : (o.payment || 'Cash on Delivery')}</span></div>
+      <div className="oc2-t"><small>{d ? d.toLocaleDateString([], { day: 'numeric', month: 'short', year: 'numeric' }) : 'Order'} · {n} item{n === 1 ? '' : 's'}</small><b>{f.name || 'Your order'}</b><span>{its.length > 1 ? `and ${its.length - 1} more item${its.length > 2 ? 's' : ''}` : f.variant && f.variant !== 'Standard' ? f.variant : (o.payment || 'Cash on Delivery')}</span></div>
       <b className="oc2-m">{taka(amt(o.total))}</b></div>
     {st < 4 && <div className="oc2-r" aria-hidden="true">{STEPS.map((_, k) => <i key={k} className={k <= st ? 'on' : ''} />)}</div>}
     <div className="oc2-f">{ret ? <span className={'rtag r-' + ret.status}>↩ Return: {api.returnLabel(ret)}</span> : <span>{HINT[st]}</span>}<span className="oc2-b">{(done || st === 4) && again && its.length > 0 && <button type="button" className="oc2-ag" onClick={e => { e.stopPropagation(); again(o) }}><Icon n="ret" />Buy again</button>}<em className={done || st === 4 ? '' : 'dk'}>{done || st === 4 ? 'Details' : 'Track order'}<Icon n="chev" /></em></span></div></div>
@@ -1594,7 +1598,7 @@ export default function App() {
   const { cart, goneL } = useMemo(() => {
     const cart = [], goneL = [], used = new Map() // used: sizes of one product share its stock
     for (const i of cartAll) {
-      const p = byId.get(String(i.id)), st = stockOf(p), had = used.get(String(i.id)) || 0, why = !live ? '' : !p ? 'No longer available' : stockOf(p) === 0 ? 'Sold out' : i.variant && p.variants?.length && !p.variants.some(v => v.label === i.variant) ? 'This option is no longer sold' : st != null && had >= st ? 'No more in stock' : ''
+      const p = byId.get(String(i.id)), st = stockOf(p), had = used.get(String(i.id)) || 0, why = !live ? '' : !p ? 'No longer available' : stockOf(p) === 0 ? 'Sold out' : i.variant && p.variants?.length && !p.variants.some(v => v.label === i.variant) ? 'This option is no longer sold' : st != null && had >= st ? 'No more in stock' : optStock(byLabel(p, i.variant)) === 0 ? 'This option is sold out' : needsPick(p) && !i.variant ? 'Choose a size or colour again' : ''
       if (why) goneL.push([i, why, p]); else { cart.push(i); used.set(String(i.id), had + i.qty) }
     }
     return { cart, goneL }
@@ -1706,7 +1710,7 @@ export default function App() {
       const p = p0 && p0.filter(x => !goneSince(x.id, t0))
       const put = (k, v, set, sg, store) => { if (!v) return; if (sigs.current[k] !== sg) { sigs.current[k] = sg; set(v); if (store) idle(() => writeLS(store, v)) } }
       put('c', c, setCats, c && JSON.stringify(c), 'pk_c')
-      put('p', p, setProds, p && p.map(x => [x.id, x.name, x.price, x.old_price, x.deal_ends_at, x.stock, x.is_active, x.image_url, x.tag, x.brand, x.rating, x.reviews, x.category_id, x.shop_id, JSON.stringify(x.variants), JSON.stringify(x.features), (x.images || []).join(',')].join('|')).join('~'))
+      put('p', p, setProds, p && p.map(x => [x.id, x.name, x.price, x.old_price, x.deal_ends_at, x.stock, x.is_active, x.image_url, x.tag, x.brand, x.rating, x.reviews, x.category_id, x.shop_id, JSON.stringify(x.variants), JSON.stringify(x.features), x.description, JSON.stringify(x.attrs), (x.images || []).join(',')].join('|')).join('~'))
       if (p) { setLive(true); setLoading(false) } // no answer yet: keep the loading cards, never an empty or an old store
       mergeShops(sh)
       if (!c && !p && only !== 'p') say('Could not load products. Check your connection.')
@@ -1913,13 +1917,13 @@ export default function App() {
     const left = new Map(); let price = false, cut = false, diff = false
     const next = cartAll.map(i => {
       const p = byId.get(String(i.id)), v = p && ((p.variants || []).find(x => x.label === i.variant) || (!i.variant || !p.variants?.length ? { mult: 1 } : null)), st = stockOf(p)
-      const room = st == null ? Infinity : left.has(p.id) ? left.get(p.id) : st
+      const vs = optStock(v), room = Math.min(st == null ? Infinity : left.has(p?.id) ? left.get(p.id) : st, vs == null ? Infinity : vs)
       if (!p || !v || room <= 0) return i // shown as unavailable
-      const pr = p.price * (v.mult || 1), q = Math.max(1, Math.min(i.qty, room))
-      if (st != null) left.set(p.id, Math.max(0, room - q))
-      if (Object.is(pr, i.price) && q === i.qty && p.name === i.name && p.image_url === i.image_url) return i
+      const pr = p.price * (v.mult || 1), q = Math.max(1, Math.min(i.qty, room)), pic = linePic(p, i.variant)
+      if (st != null) left.set(p.id, Math.max(0, (left.has(p.id) ? left.get(p.id) : st) - q))
+      if (Object.is(pr, i.price) && q === i.qty && p.name === i.name && pic === i.image_url) return i
       diff = true; if (pr !== i.price) price = true; if (q < i.qty) cut = true
-      return { ...i, price: pr, qty: q, name: p.name, image_url: p.image_url, emoji: p.emoji }
+      return { ...i, price: pr, qty: q, name: p.name, image_url: pic, emoji: p.emoji }
     })
     if (!diff) return
     setCart(next)
@@ -2016,22 +2020,24 @@ export default function App() {
   const rvAct = useMemo(() => <button type="button" className="rv-x" onClick={() => setRv([])}>Clear</button>, [])
   const openBell = useCallback(() => (user?.id && user.id !== 'local' ? go('notifications') : needLogin('notifications')), [user?.id, go, needLogin])
   // never put more in the cart than is in stock (the server checks again when the order is placed)
-  const room = id => { const live = byIdR.current.get(String(id)), st = stockOf(live); return st == null ? Infinity : st - cartR.current.reduce((a, i) => a + (i.id === id ? i.qty : 0), 0) }
+  // (a product with sizes / colours also has a stock per option)
+  const room = (id, label) => { const live = byIdR.current.get(String(id)), st = stockOf(live), vs = optStock(byLabel(live, label)), had = f => cartR.current.reduce((a, i) => a + (i.id === id && f(i) ? i.qty : 0), 0); return Math.min(st == null ? Infinity : st - had(() => true), vs == null ? Infinity : vs - had(i => i.variant === label)) }
   // → true when something was added
   const addToCart = useCallback((p0, v, n = 1) => {
     const p = byIdR.current.get(String(p0.id)) || p0 // always today's price, never the one on an old screen
     if (liveR.current && !byIdR.current.has(String(p.id))) { say('This product is no longer available', 2600); return false }
-    const left = room(p.id)
-    if (left <= 0) { say(stockOf(p) === 0 ? 'Sorry, this item is sold out' : 'You already have all the stock in your cart', 2400); return false }
+    if (needsPick(p) && !(v && byLabel(p, v.label)) && stockOf(p) !== 0) { open(p); say('Choose your ' + axesOf(p).map(a => a.n.toLowerCase()).join(' and ') + ' first', 2400); return false }
+    const vl = v?.label ?? (p.variants || [])[0]?.label, left = room(p.id, vl)
+    if (left <= 0) { say(stockOf(p) === 0 || optStock(byLabel(p, vl)) === 0 ? 'Sorry, this item is sold out' : 'You already have all the stock in your cart', 2400); return false }
     const k = Math.min(n, left), variant = (v && (p.variants || []).find(x => x.label === v.label)) || (v && !p.variants?.length ? v : p.variants?.[0]), price = p.price * (variant?.mult || 1), key = p.id + (variant?.label || '')
-    setCart(c => c.some(i => i.key === key) ? c.map(i => i.key === key ? { ...i, qty: i.qty + k } : i) : [...c, { key, id: p.id, name: p.name, emoji: p.emoji, image_url: p.image_url, variant: variant?.label, price, qty: k }])
-    flyToCart(p.image_url); try { navigator.vibrate?.(12) } catch { /* no haptics */ }
+    setCart(c => c.some(i => i.key === key) ? c.map(i => i.key === key ? { ...i, qty: i.qty + k } : i) : [...c, { key, id: p.id, name: p.name, emoji: p.emoji, image_url: linePic(p, variant?.label), variant: variant?.label, price, qty: k }])
+    flyToCart(linePic(p, variant?.label)); try { navigator.vibrate?.(12) } catch { /* no haptics */ }
     say(k < n ? `Only ${k} more in stock. Added ${k}.` : 'Added to cart', k < n ? 2600 : 1800)
     return true
-  }, [say])
+  }, [say, open])
   const gp = useMemo(() => ({ add: addToCart, open, wish: wishSet, like }), [addToCart, open, wishSet, like])
   const qty = useCallback((key, d) => {
-    if (d > 0) { const it = cartR.current.find(i => i.key === key); if (it && room(it.id) < d) return say('No more in stock', 2000) }
+    if (d > 0) { const it = cartR.current.find(i => i.key === key); if (it && room(it.id, it.variant) < d) return say('No more in stock', 2000) }
     setCart(c => c.map(i => i.key === key ? { ...i, qty: i.qty + d } : i).filter(i => i.qty > 0))
   }, [say])
   // "Order again": each line is rebuilt from the live catalogue (today's price, name and picture), capped by stock;
@@ -2040,13 +2046,14 @@ export default function App() {
     const m = [...cartR.current]; let added = 0, skipped = 0
     for (const i of Array.isArray(o.items) ? o.items : []) {
       const p = byIdR.current.get(String(i.id)); if (!p) { skipped++; continue }
-      const variant = (p.variants || []).find(x => x.label === i.variant) || p.variants?.[0], key = p.id + (variant?.label || '')
-      const st = stockOf(p), inCart = m.reduce((a, x) => a + (x.id === p.id ? x.qty : 0), 0)
-      const k = Math.min(Math.max(1, Math.floor(+i.qty) || 1), st == null ? Infinity : st - inCart)
+      const same = byLabel(p, i.variant), variant = same || p.variants?.[0], key = p.id + (variant?.label || '')
+      if (!same && hasOpts(p)) { skipped++; continue } // that size or colour is not sold any more: never swap it for another one
+      const st = stockOf(p), vs = optStock(variant), inCart = m.reduce((a, x) => a + (x.id === p.id ? x.qty : 0), 0), inOpt = m.reduce((a, x) => a + (x.key === key ? x.qty : 0), 0)
+      const k = Math.min(Math.max(1, Math.floor(+i.qty) || 1), st == null ? Infinity : st - inCart, vs == null ? Infinity : vs - inOpt)
       if (!(k > 0)) { skipped++; continue }
       const j = m.findIndex(x => x.key === key)
       if (j >= 0) m[j] = { ...m[j], qty: m[j].qty + k }
-      else m.push({ key, id: p.id, name: p.name, emoji: p.emoji, image_url: p.image_url, variant: variant?.label, price: p.price * (variant?.mult || 1), qty: k })
+      else m.push({ key, id: p.id, name: p.name, emoji: p.emoji, image_url: linePic(p, variant?.label), variant: variant?.label, price: p.price * (variant?.mult || 1), qty: k })
       added++
     }
     if (!added) return say(skipped ? 'These items are no longer available' : 'Nothing to add from this order', 2600)
@@ -2128,7 +2135,7 @@ export default function App() {
     if (!lines.length) { tab('cart'); return say('Your cart has nothing that can be ordered right now.', 3500) }
     if (m) {
       const need = new Map(); lines.forEach(i => need.set(String(i.id), (need.get(String(i.id)) || 0) + i.qty))
-      const bad = lines.some(i => { const p = m.get(String(i.id)), v = p && ((p.variants || []).find(x => x.label === i.variant) || (!i.variant || !p.variants?.length ? { mult: 1 } : null)), st = stockOf(p); return !p || !v || (st != null && st < need.get(String(i.id))) || Math.abs(p.price * (v.mult || 1) - i.price) > 0.005 })
+      const bad = lines.some(i => { const p = m.get(String(i.id)), v = p && ((p.variants || []).find(x => x.label === i.variant) || (!i.variant || !p.variants?.length ? { mult: 1 } : null)), st = stockOf(p); return !p || !v || (st != null && st < need.get(String(i.id))) || (optStock(v) != null && optStock(v) < i.qty) || (needsPick(p) && !i.variant) || Math.abs(p.price * (v.mult || 1) - i.price) > 0.005 })
       if (bad) { tab('cart'); return say('Something in your cart changed. Please check it, then order again.', 4500) }
     } else if (pay === 1) return say('Could not check your items. Connect to the internet before you send money.', 4000)
     if (pay === 1) { // manual bKash: no order yet. It is created only when the customer submits the TrxID, so leaving keeps the cart
@@ -2332,7 +2339,7 @@ export default function App() {
       <div className="os-main">
       <div className={'os-hero s' + st}><OrderArt st={st} /><div className="os-ht"><small>Order #{o.order_no}</small><h2>{off ? 'Order cancelled' : stLabel(st)}</h2><p>{sub2}</p>{!off && <span className="os-eta"><Icon n="clock" />{fin ? 'Delivered' : 'Arrives: ' + eta}</span>}</div></div>
       {!off && <ol className="os-st" aria-label={'Status: ' + stLabel(st)}>{STEPS.map((l, i) => <li key={l} className={i < st || fin ? 'dn' : i === st ? 'cur' : ''} aria-current={i === st ? 'step' : undefined}><i />{l}</li>)}</ol>}
-      {its.length > 0 && <section className="os-card os-items"><h5>{its.length} item{its.length === 1 ? '' : 's'} in this order</h5>{its.map((i, k) => <div className="os-it" key={i.key || k}><div className="os-pic"><Pic p={i} /></div><div className="os-tx"><small>{sub3(i)}</small><b>{i.name}</b><span>{i.variant && i.variant !== 'Standard' ? 'Size : ' + i.variant + ' · ' : ''}Qty : {+i.qty || 1}</span></div><b className="os-pr">{taka(amt(i.price) * (+i.qty || 1))}</b></div>)}</section>}
+      {its.length > 0 && <section className="os-card os-items"><h5>{its.length} item{its.length === 1 ? '' : 's'} in this order</h5>{its.map((i, k) => <div className="os-it" key={i.key || k}><div className="os-pic"><Pic p={i} /></div><div className="os-tx"><small>{sub3(i)}</small><b>{i.name}</b><span>{i.variant && i.variant !== 'Standard' ? i.variant + ' · ' : ''}Qty : {+i.qty || 1}</span></div><b className="os-pr">{taka(amt(i.price) * (+i.qty || 1))}</b></div>)}</section>}
       <div id="os-live"><LiveTrack o={o} st={st} /></div>
       {!cour && dcfg.require_code && <DeliveryCode o={o} st={st} />}
       <ReturnCard o={o} st={st} ret={retBy.get(String(o.id))} onStart={() => (authed ? go('return', { order: { ...o, status: st } }) : needLogin('login'))} />
@@ -2448,15 +2455,27 @@ function GoneScreen({ p, back, prods, gp, onHome }) {
 }
 
 function ProductScreen({ p, back, addToCart, count, go, liked, like, prods = [], open, wish, shop = null, user = null, say = () => {}, login = null, seen = NONE, keepCode = null, byId = null }) {
-  const [v0, setV] = useState(p.variants?.[0]), v = (p.variants || []).find(x => x.label === v0?.label) || p.variants?.[0], [added, setAdded] = useState(false), [n, setN] = useState(1)
+  // sizes / colours: v is empty until everything is chosen (a size is never picked for the customer)
+  const opts = hasOpts(p), axes = useMemo(() => axesOf(p), [p]), [sel0, setSel] = useState(() => firstPick(p)), [ask, setAsk] = useState(false), optEl = useRef(null)
+  const sel = useMemo(() => { // the seller may have removed a choice while this page was open
+    const s = Object.fromEntries(axes.filter(a => a.v.includes(sel0[a.n])).map(a => [a.n, sel0[a.n]]))
+    return !axes.length || matches(p, s).length ? s : firstPick(p)
+  }, [p, axes, sel0])
+  const miss = opts ? axes.filter(a => !sel[a.n]).map(a => a.n.toLowerCase()) : NONE, fit = opts ? matches(p, sel) : NONE
+  const [v0, setV] = useState(p.variants?.[0]), v = opts ? (miss.length ? null : fit[0]) : (p.variants || []).find(x => x.label === v0?.label) || p.variants?.[0], [added, setAdded] = useState(false), [n, setN] = useState(1)
   const t = useRef(0)
   useEffect(() => () => clearTimeout(t.current), [])
-  const price = p.price * (v?.mult || 1), st = stockOf(p), out = st === 0, maxQ = st == null ? 20 : Math.max(1, Math.min(20, st))
+  const mults = fit.map(x => +x.mult || 1), mult = v ? +v.mult || 1 : mults.length ? Math.min(...mults) : 1, from = !v && mults.length > 1 && Math.max(...mults) - mult > 1e-9
+  const price = p.price * mult, vs = optStock(v), st = vs == null ? stockOf(p) : vs, out = st === 0 || stockOf(p) === 0, maxQ = st == null ? 20 : Math.max(1, Math.min(20, st))
   useEffect(() => { setN(x => Math.min(x, maxQ)) }, [maxQ])
-  const add = () => { if (out || !addToCart(p, v, n)) return; setAdded(true); clearTimeout(t.current); t.current = setTimeout(() => setAdded(false), 1200) }
-  const buyNow = () => { if (out) return; addToCart(p, v, n); go('cart') } // already all in the cart: the cart opens anyway
+  // not everything chosen yet: show where, instead of adding the wrong thing
+  const choose = () => { if (!miss.length) return false; setAsk(true); say('Please choose ' + miss.join(' and ')); try { navigator.vibrate?.(30) } catch { /* no haptics */ } optEl.current?.scrollIntoView({ block: 'center', behavior: NOMOTION ? 'auto' : 'smooth' }); return true }
+  const pickOpt = (a, x) => { setSel(pickValue(p, sel, a, x)); setAsk(false) }
+  const shot = opts ? picIndex(p, axes.map(a => isColour(a.n) && sel[a.n]).find(Boolean)) : -1
+  const add = () => { if (out || choose() || !addToCart(p, v, n)) return; setAdded(true); clearTimeout(t.current); t.current = setTimeout(() => setAdded(false), 1200) }
+  const buyNow = () => { if (out || choose()) return; addToCart(p, v, n); go('cart') } // already all in the cart: the cart opens anyway
   const more = () => { if (n >= maxQ) { if (st != null) say(`Only ${st} in stock`); return } setN(n + 1) }
-  const multi = (p.variants || []).length > 1
+  const multi = !opts && (p.variants || []).length > 1
   const sugg = useMemo(() => suggest(prods, [p], new Set([p.id]), 8), [prods, p])
   const deal = api.dealLive(p), [alsoIds, setAlsoIds] = useState([])
   useEffect(() => { let on = true; api.getAlsoBought(p.id, 8).then(r => on && setAlsoIds(r)); return () => { on = false } }, [p.id])
@@ -2467,7 +2486,7 @@ function ProductScreen({ p, back, addToCart, count, go, liked, like, prods = [],
   const seenHere = useMemo(() => seen.filter(x => x.id !== p.id).slice(0, 10), [seen, p.id])
   const shopObj = shop?.id ? shop : p.shop_id ? { id: p.shop_id, name: 'this shop' } : null
   return <><Hdr title="Details" back={back} right={<button className="ib" aria-label="Open cart" onClick={() => go('cart')}><Icon n="bag" />{count > 0 && <em className="cb" key={count}>{count > 99 ? '99+' : count}</em>}</button>} />
-    <div className="scr pd"><div className="pdp"><Gallery p={p} /><div className="fadeUp pdp-info">
+    <div className="scr pd"><div className="pdp"><Gallery p={p} show={shot} /><div className="fadeUp pdp-info">
       <small className="pk">{[p.brand, p.tag].filter(Boolean).join(' · ') || 'Everymarkt'}</small>
       <div className="row"><h3>{p.name}</h3><div className="pacts"><button className="ib shr" aria-label="Share this product" onClick={() => shareProduct(p, say)}><Icon n="share" /></button><Heart on={liked} toggle={() => like(p.id)} inl /></div></div>
       {deal && <div className="dealbar"><b className="rt"><i className="rt-i bolt sm"><BoltIc /></i>Flash deal -{api.dealPct(p)}%</b><span>Ends in <Countdown end={p.deal_ends_at} /></span></div>}
@@ -2475,22 +2494,23 @@ function ProductScreen({ p, back, addToCart, count, go, liked, like, prods = [],
       {(p.reviews || 0) > 0 && p.rating != null
         ? <div className="pd-rt"><b>{Number(p.rating).toFixed(1)}</b><Stars v={p.rating} /><small>{p.reviews > 999 ? (p.reviews / 1000).toFixed(1) + 'k' : p.reviews} review{p.reviews === 1 ? '' : 's'}</small></div>
         : <small className="pd-rt nw">New on Everymarkt · no reviews yet</small>}
-      <div className="pd-price"><b>{taka(price)}</b>{deal && <><s>{taka(p.old_price * (v?.mult || 1))}</s><em>Save {taka((p.old_price - p.price) * (v?.mult || 1))}</em></>}</div>
+      <div className="pd-price"><b>{from && <small className="pd-from">From </small>}{taka(price)}</b>{deal && <><s>{taka(p.old_price * mult)}</s><em>Save {taka((p.old_price - p.price) * mult)}</em></>}</div>
       <ul className="pd-perks"><li><Icon n="truck" />Delivered by Everymarkt</li><li><Icon n="card" />Cash on delivery</li><li><Icon n="ret" />{api.RETURN_DAYS}-day returns</li></ul>
-      {out ? <div className="stl so" role="status"><i />Sold out · check back soon</div> : st != null && st <= LOW ? <div className="stl" role="status"><i />Only {st} left in stock · order soon</div> : null}
+      {stockOf(p) === 0 ? <div className="stl so" role="status"><i />Sold out · check back soon</div> : vs == null && st != null && st <= LOW ? <div className="stl" role="status"><i />Only {st} left in stock · order soon</div> : null}
+      {opts && <div ref={optEl}><OptionPicker p={p} sel={sel} onPick={pickOpt} ask={ask} lowAt={LOW} /></div>}
       {shop ? (() => { const sh = shop.id ? shop : { id: p.shop_id, name: 'Marketplace seller' }; const openShop = () => go('shop', { shop: sh }); return <div className="store link" role="button" tabIndex={0} aria-label={'View shop ' + (sh.name || '')} onClick={openShop} onKeyDown={e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); openShop() } }}><span className="sl shop">{sh.logo_url ? <img src={sh.logo_url} alt="" decoding="async" draggable="false" /> : <em>{(sh.name || 'S').trim().charAt(0).toUpperCase()}</em>}</span><div><b>{sh.name || 'Marketplace seller'}<i className="vf">✓</i></b><small>{sh.city ? 'Seller · ' + sh.city : 'Verified seller on Everymarkt'}</small></div><span className="fl">View shop</span></div> })()
         : <div className="store"><span className="sl"><Glyph v="🛡️" /></span><div><b><span className="bp">Every</span><span className="bi">markt</span> Store<i className="vf">✓</i></b><small>Official store</small></div><span className="fl">Verified</span></div>}
       {p.shop_id && <ShopVouchers shopId={p.shop_id} keepCode={keepCode} />}
       {p.shop_id && <Fulfil shop={shop?.id ? shop : null} />}
       <div className="opt"><div className="opt-l">{multi && <><span>Select option</span><div className="var">{p.variants.map(x => <button key={x.label} className={v?.label === x.label ? 'on' : ''} onClick={() => setV(x)}>{x.label}</button>)}</div></>}</div>
         <div className="opt-r"><span>QTY</span><div className="qty"><button aria-label="Decrease" onClick={() => setN(x => Math.max(1, x - 1))}>−</button><span className="qn">{n}</span><button aria-label="Increase" onClick={more}>+</button></div></div></div>
-      <div className="dsc"><h5>Description</h5><ul className="ck">{(p.features || []).filter(f => !/discre/i.test(f)).map(f => <li key={f}>{f}</li>)}</ul></div></div></div>
+      <ProductInfo p={p} points={(p.features || []).filter(f => !/discre/i.test(f))} /></div></div>
       {also.length > 0 && <Rail title="Customers also bought" list={also} add={addToCart} open={open} wish={wish} like={like} />}
       {p.shop_id && <QA p={p} user={user} say={say} login={login} />}
       {moreShop.length > 0 && <Rail title={'More from ' + (shopObj?.name || 'this shop')} action={shopObj?.id && <a onClick={() => go('shop', { shop: shopObj })}>View shop</a>} list={moreShop} add={addToCart} open={open} wish={wish} like={like} />}
       {sugg.length > 0 && <Rail title="You may also like" list={sugg} add={addToCart} open={open} wish={wish} like={like} />}
       {seenHere.length > 0 && <Rail title="Recently viewed" list={seenHere} add={addToCart} open={open} wish={wish} like={like} />}</div>
-    <div className="buybar"><div><small>Total price</small><b><Money v={price * n} />{deal && <s className="old">{taka(p.old_price * (v?.mult || 1) * n)}</s>}</b></div><div className="bb-acts"><button className={'btn buy o2' + (added ? ' done' : '')} disabled={out} onClick={add}><Icon n="bag" /><span>{out ? 'Sold out' : added ? 'Added ✓' : 'Add to Cart'}</span></button>{!out && <button className="btn buy" onClick={buyNow}>Buy Now</button>}</div></div></>
+    <div className="buybar"><div><small>{from ? 'Price from' : 'Total price'}</small><b><Money v={price * n} />{deal && <s className="old">{taka(p.old_price * mult * n)}</s>}</b></div><div className="bb-acts"><button className={'btn buy o2' + (added ? ' done' : '')} disabled={out} onClick={add}><Icon n="bag" /><span>{out ? 'Sold out' : added ? 'Added ✓' : miss.length ? 'Choose ' + miss[0] : 'Add to Cart'}</span></button>{!out && <button className="btn buy" onClick={buyNow}>Buy Now</button>}</div></div></>
 }
 /* ===== Motion system: every effect animates transform / opacity only, so the GPU does the work ===== */
 

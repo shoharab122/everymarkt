@@ -1,0 +1,23 @@
+/* Store: option picker + product information (ProductOptions.jsx). Uses the store's own colour variables. */
+.pox{display:grid;gap:16px;margin:14px 0 4px}
+.pox-a{min-width:0}.pox-a.need .pox-l{border-radius:14px;box-shadow:0 0 0 2px var(--em-red,#d62d3a);padding:8px;margin:0 -8px}
+.pox-a.need em{color:var(--em-red,#d62d3a)}
+.pox-h{display:flex;justify-content:space-between;align-items:center;gap:10px;margin-bottom:9px;font-size:13.5px;color:var(--em-mute,#6f6761)}
+.pox-h b{color:var(--em-ink,#16120f);font-weight:700}.pox-h em{font-style:normal;font-weight:600;color:var(--em-mute2,#9b938d)}
+.pox-h button,.pox-m{all:unset;cursor:pointer;color:var(--em-600,#d9480f);font-weight:700;font-size:13px;padding:6px 2px}
+.pox-l{display:flex;flex-wrap:wrap;gap:9px}
+.pox-l button{all:unset;box-sizing:border-box;position:relative;cursor:pointer;display:inline-flex;align-items:center;justify-content:center;gap:8px;min-width:50px;min-height:46px;padding:0 14px;border-radius:12px;border:1.5px solid var(--em-line,#ebe5e1);background:#fff;font-size:14px;font-weight:600;color:var(--em-ink,#16120f);touch-action:manipulation;-webkit-tap-highlight-color:transparent}
+.pox-l button.on{border-color:var(--em,#f05722);background:var(--em-50,#fff5f0);color:var(--em-600,#d9480f);box-shadow:inset 0 0 0 1px var(--em,#f05722)}
+.pox-l button:focus-visible,.pox-h button:focus-visible,.pox-m:focus-visible{outline:3px solid #f0572266;outline-offset:2px}
+.pox-l i{flex:none;width:20px;height:20px;border-radius:50%;box-shadow:inset 0 0 0 1px #0000002b}
+.pox-l .pic{flex-direction:column;gap:3px;padding:4px 4px 6px;width:72px;font-size:11.5px;line-height:1.15;text-align:center}.pox-l .pic img{width:100%;height:58px;object-fit:contain;border-radius:8px;background:#fff}.pox-l .pic span{overflow-wrap:anywhere}
+.pox-l .out,.pox-l .no{color:var(--em-mute2,#9b938d);background:#faf8f6}.pox-l .no{border-style:dashed}.pox-l .out span{text-decoration:line-through}.pox-l .out img,.pox-l .no img,.pox-l .out i,.pox-l .no i{opacity:.45}
+.pox-s{margin:-4px 0 0;font-size:13px;font-weight:700;color:var(--em-600,#d9480f)}.pox-s.out{color:var(--em-red,#d62d3a)}
+.pox-g{margin-top:10px}
+.pox-sc{overflow-x:auto;border:1px solid var(--em-line,#ebe5e1);border-radius:12px}.pox-sc table{border-collapse:collapse;width:100%;font-size:13px;background:#fff}.pox-sc caption{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0)}
+.pox-sc th,.pox-sc td{padding:9px 12px;text-align:center;white-space:nowrap;border-top:1px solid var(--em-line2,#f3efec)}.pox-sc thead th{border-top:0;background:#faf8f6;font-size:12px;color:var(--em-mute,#6f6761)}.pox-sc .on>*{background:var(--em-50,#fff5f0);color:var(--em-600,#d9480f)}
+.app .dsc.pox-i,.dsc.pox-i{display:grid;gap:18px;padding:16px}.pox-i section{min-width:0}.pox-i .ck{margin:4px 0 0;padding:0;line-height:1.7}
+.pox-t{margin:4px 0 0;font-size:14px;line-height:1.65;color:var(--em-ink2,#3a3430);white-space:pre-line;overflow-wrap:anywhere}.pox-t.cut{max-height:9.9em;overflow:hidden;-webkit-mask-image:linear-gradient(#000 70%,#0000);mask-image:linear-gradient(#000 70%,#0000)}
+.pox-i dl{margin:6px 0 0}.pox-i dl>div{display:grid;grid-template-columns:minmax(110px,38%) minmax(0,1fr);gap:12px;padding:9px 0;border-top:1px solid var(--em-line2,#f3efec);font-size:13.5px}.pox-i dl>div:first-child{border-top:0}
+.pox-i dt{color:var(--em-mute,#6f6761)}.pox-i dd{margin:0;color:var(--em-ink,#16120f);font-weight:600;white-space:pre-line;overflow-wrap:anywhere}
+.pd-price .pd-from{font-size:14px;font-weight:600;letter-spacing:0;color:var(--em-mute,#6f6761)}
