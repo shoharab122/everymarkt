@@ -196,7 +196,14 @@ export async function placeOrder(o) {
   const address = cleanAddr(o?.address)
   if (supabase && o?.user_id && o.user_id !== 'local') {
     if (!items.length) throw new Error('Your cart is empty.')
+    const t0 = Date.now()
     const { data, error } = await supabase.rpc('place_order', { p_items: items, p_promo: promo, p_address: address, p_payment: 'Cash on Delivery' })
+    if (error && LOST.test(String(error.message))) {
+      // the reply got lost, but the order may have arrived. Look before the customer orders the same things twice.
+      const done = await justPlaced(String(o.user_id), items, t0)
+      if (done) return done
+      throw new Error('Your connection dropped. Check My orders first: if the order is there, do not place it again.')
+    }
     if (error) throw new Error(friendlyOrder(error)) // never pretend an order succeeded
     return data
   }
@@ -204,6 +211,18 @@ export async function placeOrder(o) {
   // local demo mode (development only)
   const order = { id: 'o' + Date.now(), order_no: 'MSD' + (10000 + Math.floor(Math.random() * 89999)), status: 0, created_at: new Date().toISOString(), ...o }
   sv('ms_orders', [order, ...ls('ms_orders', [])]); return order
+}
+const LOST = /failed to fetch|fetch failed|load failed|network|abort|timed? ?out/i
+const cartSig = l => (Array.isArray(l) ? l : []).map(i => `${i.id}|${i.variant || ''}|${Number(i.qty) || 1}`).sort().join(';')
+async function justPlaced(uid, items, since) {
+  for (let a = 0; a < 2; a++) {
+    await new Promise(r => setTimeout(r, 1500))
+    try {
+      const { data } = await supabase.from('orders').select('*').eq('user_id', uid).order('created_at', { ascending: false }).limit(3)
+      if (data) { const o = data.find(x => new Date(x.created_at).getTime() > since - 20000 && (x.status || 0) === 0 && cartSig(x.items) === cartSig(items)); if (o) return o; if (a) return null }
+    } catch { /* still offline */ }
+  }
+  return null
 }
 const friendlyOrder = e => {
   const m = String(e?.message || '')
@@ -213,7 +232,7 @@ const friendlyOrder = e => {
 }
 export async function getOrders(uid) {
   // .eq('user_id') is defense in depth on top of the RLS policy
-  if (supabase && uid && uid !== 'local') try { const { data, error } = await supabase.from('orders').select('*').eq('user_id', uid).order('created_at', { ascending: false }); if (!error) return data } catch {}
+  if (supabase && uid && uid !== 'local') try { const { data, error } = await supabase.from('orders').select('*').eq('user_id', uid).order('created_at', { ascending: false }); if (!error) return data; return null } catch { return null } // null = could not load: the screen keeps the orders it already shows
   return DEV ? ls('ms_orders', []) : []
 }
 
