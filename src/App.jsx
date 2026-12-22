@@ -493,7 +493,8 @@ const copyText = async (t, say, msg) => {
   catch { try { const a = document.createElement('textarea'); a.value = t; a.style.position = 'fixed'; a.style.opacity = '0'; document.body.appendChild(a); a.select(); document.execCommand('copy'); a.remove() } catch { return say('Could not copy. Please copy it by hand.') } }
   say(msg)
 }
-const BkashPay = ({ total, cart, promo, addr, back, say, onDone }) => {
+const BkashPay = ({ total: total0, cart: cart0, promo, addr, back, say, onDone }) => {
+  const [{ total, cart }] = useState({ total: total0, cart: cart0 }) // fixed once this page opens: the customer may be sending this amount right now
   const [trx, setTrx] = useState(''), [from, setFrom] = useState(addr.phone || ''), [busy, setBusy] = useState(false)
   const amt = Number(total), amtTxt = Number.isInteger(amt) ? String(amt) : amt.toFixed(2), app = api.bkashAppLink()
   const submit = async () => {
@@ -502,7 +503,7 @@ const BkashPay = ({ total, cart, promo, addr, back, say, onDone }) => {
     if (!/^(?:\+?88)?01[3-9]\d{8}$/.test(from.replace(/[\s-]/g, ''))) return say('Enter the bKash number you paid from (01XXXXXXXXX)', 3200)
     setBusy(true)
     try { onDone(await api.placeBkashOrder({ items: cart, promo, address: addr, amount: amt, trx: t, sender: from })) }
-    catch (e) { say(e?.message || 'Could not submit. Please try again.', 3500); setBusy(false) }
+    catch (e) { const m = e?.message || 'Could not submit. Please try again.'; say(/available|stock/i.test(m) ? m + ' If you already sent the money, keep your TrxID and contact us for a refund.' : m, /available|stock/i.test(m) ? 9000 : 3500); setBusy(false) }
   }
   return <><Hdr title="Pay with bKash" back={back} /><div className="scr narrow bk">
     <div className="bk-hero"><small>Amount to send</small><b>৳{amtTxt}</b><span>Your order is placed after you submit the TrxID</span>
@@ -944,6 +945,14 @@ const CartItem = memo(({ i, qty, later, open }) => <div className="ci2 rise">
       <div className="ci2-q"><button type="button" aria-label={i.qty === 1 ? 'Remove ' + i.name : 'One less ' + i.name} onClick={() => qty(i.key, -1)}>{i.qty === 1 ? <Icon n="trash" /> : '−'}</button><span aria-live="polite">{i.qty}</span><button type="button" aria-label={'One more ' + i.name} onClick={() => qty(i.key, 1)}>+</button></div>
       <div className="ci2-a"><button type="button" onClick={() => qty(i.key, -i.qty)}>Remove</button>{later && <button type="button" onClick={() => later(i)}>Save for later</button>}</div>
     </div>
+  </div></div>)
+
+// an item that was in the cart when the shop removed it (or sold the last one): shown, but never counted or ordered
+const GoneItem = memo(({ i, why, drop, open }) => <div className="ci2 gone">
+  <div className="ci2-p" style={{ filter: 'grayscale(1)', opacity: .55 }}><Pic p={i} /></div>
+  <div className="ci2-b"><div className="ci2-t"><b style={{ color: '#8a817a' }}>{i.name}</b></div>
+    <div className="ci2-s"><small style={{ color: '#c62d4a', fontWeight: 700 }}>{why}</small></div>
+    <div className="ci2-f"><div className="ci2-a"><button type="button" onClick={() => drop(i.key)}>Remove</button>{open && <button type="button" onClick={() => open(i)}>View product</button>}</div></div>
   </div></div>)
 
 const HINT = ['Waiting for confirmation', 'Being packed for you', 'On its way to you', 'Delivered. Enjoy!', 'This order was cancelled']
@@ -1553,9 +1562,11 @@ export default function App() {
   const [stack, setStack] = useState([{ s: 'splash' }])
   const [user, setUser] = useState(() => { try { return api.getUser() } catch { return null } })
   // the saved catalogue can be large: parse it from storage once, not once per state
-  const boot = useRef(null); if (!boot.current) boot.current = { p: readLS('pk_p', []), l: readLS('ms_loc', null) }
+  // and it is only shown while it is recent: an old copy would show products that shops have removed since
+  const boot = useRef(null); if (!boot.current) { const age = Date.now() - (+readLS('pk_pt', 0) || 0), p = age >= 0 && age < 30 * 60000 ? readLS('pk_p', []) : []; boot.current = { p: Array.isArray(p) ? p : [], l: readLS('ms_loc', null) } }
   const [cats, setCats] = useState(() => readLS('pk_c', [])), [prods, setProds] = useState(() => boot.current.p), [shops, setShops] = useState(() => readLS('pk_s', {})), [loading, setLoading] = useState(() => !boot.current.p.length)
-  const [cart, setCart] = useState(() => readLS('ms_cart', []))
+  const [cartAll, setCart] = useState(() => { const c = readLS('ms_cart', []); return Array.isArray(c) ? c : [] })
+  const [live, setLive] = useState(false), liveR = useRef(false); liveR.current = live // true once the real catalogue has arrived (not the saved copy)
   const [orders, setOrders] = useState([]), [liveSt, setLiveSt] = useState({})
   const [mode, setMode] = useState(() => api.RECOVERY_LINK ? 'reset' : api.LINK_EXPIRED ? 'forgot' : 'login')
   const [form, setForm] = useState({ name: '', phone: '', id: '', pw: '', pw2: '' }), [showPw, setShowPw] = useState(false), [shake, setShake] = useState(false), [busy, setBusy] = useState(false)
@@ -1575,7 +1586,20 @@ export default function App() {
   const [gate, setGate] = useState(null) // why the "please log in" sheet is open (null = closed)
   const [rv, setRv] = useState(() => readLS('pk_rv', [])), [recent, setRecent] = useState(() => readLS('pk_rs', [])), [sgOn, setSgOn] = useState(false)
   const [cf, setCf] = useState(F0), [csheet, setCsheet] = useState(false), [rets, setRets] = useState([]), [retTick, setRetTick] = useState(0)
-  const cartR = useRef(cart); cartR.current = cart
+  // one lookup table instead of scanning the whole catalogue (cart stock checks, product screen, notifications)
+  const byId = useMemo(() => new Map(prods.map(x => [String(x.id), x])), [prods]), byIdR = useRef(byId); byIdR.current = byId
+  // The cart keeps every line, but only what a shop still sells is counted, priced and ordered ("cart").
+  // Removed, hidden and sold-out items ("goneL") stay visible with the reason, like on any big marketplace.
+  const { cart, goneL } = useMemo(() => {
+    const cart = [], goneL = [], used = new Map() // used: sizes of one product share its stock
+    for (const i of cartAll) {
+      const p = byId.get(String(i.id)), st = stockOf(p), had = used.get(String(i.id)) || 0, why = !live ? '' : !p ? 'No longer available' : stockOf(p) === 0 ? 'Sold out' : i.variant && p.variants?.length && !p.variants.some(v => v.label === i.variant) ? 'This option is no longer sold' : st != null && had >= st ? 'No more in stock' : ''
+      if (why) goneL.push([i, why, p]); else { cart.push(i); used.set(String(i.id), had + i.qty) }
+    }
+    return { cart, goneL }
+  }, [cartAll, byId, live])
+  const cartR = useRef(cartAll); cartR.current = cartAll // every line
+  const buyR = useRef(cart); buyR.current = cart // only what can be ordered
   const cur = stack[stack.length - 1]
   const s = cur.s
   const admin = useMemo(() => !!user && !!safeAdmin(user), [user])
@@ -1646,7 +1670,7 @@ export default function App() {
   const googleGate = () => { try { sessionStorage.setItem('pk_after', gate === 'checkout' ? 'checkout' : '') } catch { /* storage unavailable */ } setGate(null); api.signInWithGoogle().catch(e => say(e?.message || 'Google login failed')) }
   const closeAuth = () => { pending.current = null; setMode('login'); if (depth.current > 0) back(); else tab('home') }
 
-  const busyL = useRef(false), againL = useRef(null), sigs = useRef({ c: '', p: '', s: '' }), shopTry = useRef(0)
+  const busyL = useRef(false), againL = useRef(null), sigs = useRef({ c: null, p: null, s: null }), shopTry = useRef(0)
   // Seller names: a complete list (public_shops) replaces what we have; a partial one is only added.
   // Nothing ever wipes a name the screen already shows, so a product never falls back to "Marketplace seller"
   // because of a slow network, a timeout or row-level security on an older setup.
@@ -1668,9 +1692,10 @@ export default function App() {
     try {
       if (only !== 'p') shopTry.current = Date.now()
       const [c, p, sh] = await Promise.all([only === 'p' ? null : safe(() => api.getCategories()), safe(() => api.getProducts()), only === 'p' ? null : safe(() => api.getShops())])
-      const put = (k, v, set, sg, store) => { if (!v) return; if (sigs.current[k] !== sg) { sigs.current[k] = sg; set(v); idle(() => writeLS(store, v)) } }
+      const put = (k, v, set, sg, store) => { if (!v) return; if (sigs.current[k] !== sg) { sigs.current[k] = sg; set(v); if (store) idle(() => writeLS(store, v)) } }
       put('c', c, setCats, c && JSON.stringify(c), 'pk_c')
-      put('p', p, setProds, p && p.map(x => [x.id, x.name, x.price, x.old_price, x.deal_ends_at, x.stock, x.is_active, x.image_url, x.tag, x.brand, x.rating, x.reviews, x.category_id, x.shop_id, JSON.stringify(x.variants), JSON.stringify(x.features), (x.images || []).join(',')].join('|')).join('~'), 'pk_p')
+      put('p', p, setProds, p && p.map(x => [x.id, x.name, x.price, x.old_price, x.deal_ends_at, x.stock, x.is_active, x.image_url, x.tag, x.brand, x.rating, x.reviews, x.category_id, x.shop_id, JSON.stringify(x.variants), JSON.stringify(x.features), (x.images || []).join(',')].join('|')).join('~'))
+      if (p) { writeLS('pk_pt', Date.now()); setLive(true) }
       mergeShops(sh)
       if (!c && !p && only !== 'p') say('Could not load products. Check your connection.')
     } finally { busyL.current = false; setLoading(false) }
@@ -1679,6 +1704,27 @@ export default function App() {
   }, [say, mergeShops])
 
   useEffect(() => { load() }, [load])
+  useEffect(() => { // weak connection on the first visit: keep trying, never leave an empty store
+    if (live) return
+    const t = [4000, 10000, 20000, 40000].map(ms => setTimeout(() => { if (!liveR.current) load() }, ms))
+    return () => t.forEach(clearTimeout)
+  }, [live, load])
+  // Newest version of a few products, straight from the database: removed ones leave the store at once, the rest is updated.
+  // → the Map from api.getProductsByIds, or undefined when there is no connection
+  const refreshSome = useCallback(async ids => {
+    const m = await safe(() => api.getProductsByIds(ids), undefined)
+    if (!m) return undefined
+    const ask = new Set(ids.map(String)); let diff = false
+    const have = new Set(prodsR.current.map(p => String(p.id)))
+    for (const p of prodsR.current) { const id = String(p.id); if (ask.has(id) && (!m.has(id) || JSON.stringify(m.get(id)) !== JSON.stringify(p))) { diff = true; break } }
+    if (!diff) for (const id of m.keys()) if (!have.has(id)) { diff = true; break }
+    if (diff) {
+      if (busyL.current && !againL.current) againL.current = 'p' // a full load that started earlier may bring the old version back
+      sigs.current.p = null // the next full load must compare with this, not with the older list
+      setProds(a => { const out = [], got = new Set(); for (const p of a) { const id = String(p.id); if (!ask.has(id)) out.push(p); else if (m.has(id)) { out.push(m.get(id)); got.add(id) } } for (const [id, p] of m) if (!got.has(id)) out.unshift(p); return out })
+    }
+    return m
+  }, [])
   // A product whose shop we do not know yet (new seller approved, a products-only refresh, or the shop list
   // failed on a weak signal): fetch the shop list again, at most once every 20 seconds.
   useEffect(() => {
@@ -1733,7 +1779,7 @@ export default function App() {
   const openNote = useCallback(n => {
     if (!n.is_read) { setNotifs(a => a.map(x => x.id === n.id ? { ...x, is_read: true } : x)); safe(() => api.markNotificationsRead(user?.id, [n.id])) }
     const [kind, id] = String(n.link || '').split(':')
-    if (kind === 'product') { const p = byIdR.current.get(id); p ? open(p) : say('This product is no longer available') }
+    if (kind === 'product') openIdR.current(id)
     else if (kind === 'shop') { const sh = shops[id]; sh && go('shop', { shop: sh }) }
     else if (kind === 'order') safe(() => api.getOrders(user?.id), null).then(list => { if (!list) return; setOrders(list); const o = list.find(x => String(x.order_no) === id); o ? go('tracking', { order: o }) : tab('orders') })
   }, [user?.id, open, go, tab, say, shops])
@@ -1750,20 +1796,30 @@ export default function App() {
   useEffect(() => {
     const sb = api.supabase; if (!sb) return
     // bursts of changes are merged into one refresh, at most one every 4 seconds
-    let t, last = 0, full = false
-    const soon = all => { if (all) full = true; clearTimeout(t); t = setTimeout(() => { last = Date.now(); const f = full; full = false; load(f ? undefined : 'p') }, Math.max(500, 4000 - (Date.now() - last))) }
+    let t = 0, last = 0, full = false, up = false, was = false, ti = 0, lastI = 0
+    const ids = new Set()
+    const soon = (all, spread = 0) => { if (all) full = true; if (t) return; t = setTimeout(() => { t = 0; last = Date.now(); const f = full; full = false; load(f ? undefined : 'p') }, Math.max(500, 4000 - (Date.now() - last)) + Math.random() * spread) }
+    // One product changed (every sale changes its stock): fetch that product only, not the whole catalogue on every open phone
+    const one = id => {
+      if (id == null) return soon(false)
+      if (document.hidden) return // the page refreshes when the customer comes back to it
+      ids.add(String(id))
+      if (!ti) ti = setTimeout(async () => { ti = 0; lastI = Date.now(); const l = [...ids]; ids.clear(); if (l.length > 100 || !(await refreshSome(l))) soon(false, 1500) }, Math.max(300, 2000 - (Date.now() - lastI)))
+    }
     const vis = () => { if (!document.hidden) soon(true) }
     const back = () => soon(true)
-    const ch = sb.channel('store-live').on('postgres_changes', { event: '*', schema: 'public', table: 'products' }, () => soon(false)).on('postgres_changes', { event: '*', schema: 'public', table: 'categories' }, () => soon(true)).subscribe()
-    let bc; try { bc = new BroadcastChannel('pk-products'); bc.onmessage = () => { clearTimeout(t); load('p') } } catch { /* not supported */ }
-    document.addEventListener('visibilitychange', vis); window.addEventListener('focus', back); window.addEventListener('online', back); const poll = setInterval(() => { if (!document.hidden && navigator.onLine !== false) soon(false) }, 120000) // safety net only: live updates arrive through the channel above
-    return () => { clearTimeout(t); clearInterval(poll); try { bc && bc.close() } catch { /* closed */ } document.removeEventListener('visibilitychange', vis); window.removeEventListener('focus', back); window.removeEventListener('online', back); sb.removeChannel(ch) }
-  }, [load])
-  useEffect(() => { const t = setTimeout(() => writeLS('ms_cart', cart), 250); return () => clearTimeout(t) }, [cart])
+    const ch = sb.channel('store-live').on('postgres_changes', { event: '*', schema: 'public', table: 'products' }, e => one(e.new?.id ?? e.old?.id)).on('postgres_changes', { event: '*', schema: 'public', table: 'categories' }, () => soon(true))
+      // a hidden product or a paused shop: the database may not send that row to customers any more, so it rings this bell instead (supabase-store-v8.sql)
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'site_settings', filter: 'key=eq.catalog' }, e => { const id = e.new?.value?.id; id ? one(id) : soon(true, 1500) })
+      .subscribe(st => { up = st === 'SUBSCRIBED'; if (up) { if (was) soon(false, 3000); was = true } }) // connected again after a drop: catch up on what was missed
+    let bc; try { bc = new BroadcastChannel('pk-products'); bc.onmessage = () => load('p') } catch { /* not supported */ }
+    document.addEventListener('visibilitychange', vis); window.addEventListener('focus', back); window.addEventListener('online', back); const poll = setInterval(() => { if (!document.hidden && navigator.onLine !== false && (!up || Date.now() - last > 600000)) soon(false) }, 120000) // safety net: every 2 minutes without a live connection, every 10 with one
+    return () => { clearTimeout(t); clearTimeout(ti); clearInterval(poll); try { bc && bc.close() } catch { /* closed */ } document.removeEventListener('visibilitychange', vis); window.removeEventListener('focus', back); window.removeEventListener('online', back); sb.removeChannel(ch) }
+  }, [load, refreshSome])
+  useEffect(() => { if (!live) return; const t = setTimeout(() => idle(() => writeLS('pk_p', prods.slice(0, 300))), 1200); return () => clearTimeout(t) }, [live, prods]) // the newest products, for a fast first screen next time
+  useEffect(() => { const t = setTimeout(() => writeLS('ms_cart', cartAll), 250); return () => clearTimeout(t) }, [cartAll])
   useEffect(() => { const t = setTimeout(() => writeLS('ms_wish', wish), 250); return () => clearTimeout(t) }, [wish])
   prodsR.current = prods
-  // one lookup table instead of scanning the whole catalogue (cart stock checks, product screen, notifications)
-  const byId = useMemo(() => new Map(prods.map(x => [String(x.id), x])), [prods]), byIdR = useRef(byId); byIdR.current = byId
   // mirror the wishlist to Supabase so the admin panel can see it (silent no-op when offline / table missing)
   useEffect(() => {
     const sb = api.supabase
@@ -1811,12 +1867,41 @@ export default function App() {
   const addRecent = useCallback(t => { t = String(t || '').trim().slice(0, 60); if (t.length < 2) return; setRecent(r => { const n = [t, ...r.filter(x => x.toLowerCase() !== t.toLowerCase())].slice(0, 8); writeLS('pk_rs', n); return n }) }, [])
   const clearRecent = useCallback(() => { setRecent([]); writeLS('pk_rs', []) }, [])
   // a shared product link opens that product as soon as the catalogue is known
+  // (always asked from the database: the saved copy misses new products and still has removed ones)
+  const openId = async id => {
+    const m = await refreshSome([id]), p = m ? m.get(String(id)) : byIdR.current.get(String(id))
+    p ? open(p) : say(m ? 'This product is no longer available' : 'Could not open the product. Check your connection.', 2800)
+  }
+  const openIdR = useRef(openId); openIdR.current = openId
   const deep = useRef(DEEP)
   useEffect(() => {
-    if (!deep.current || s === 'splash' || !prods.length) return
-    const p = byId.get(String(deep.current)); deep.current = null
-    p ? open(p) : say('This product is no longer available')
-  }, [s, prods, byId, open, say])
+    if (!deep.current || s === 'splash') return
+    const id = deep.current; deep.current = null
+    openIdR.current(id)
+  }, [s])
+  // opening a product, the cart or the payment page checks those products again, so price and stock are today's
+  useEffect(() => {
+    const ids = s === 'product' ? [cur.p?.id] : s === 'cart' || s === 'payment' ? cartR.current.map(i => i.id) : NONE
+    if (ids.length && ids[0] != null) refreshSome(ids)
+  }, [s, pid, refreshSome]) // eslint-disable-line react-hooks/exhaustive-deps
+  // the cart follows the shop: new price, name and picture, and never more than is in stock
+  useEffect(() => {
+    if (!live || !cartAll.length) return
+    const left = new Map(); let price = false, cut = false, diff = false
+    const next = cartAll.map(i => {
+      const p = byId.get(String(i.id)), v = p && ((p.variants || []).find(x => x.label === i.variant) || (!i.variant || !p.variants?.length ? { mult: 1 } : null)), st = stockOf(p)
+      const room = st == null ? Infinity : left.has(p.id) ? left.get(p.id) : st
+      if (!p || !v || room <= 0) return i // shown as unavailable
+      const pr = p.price * (v.mult || 1), q = Math.max(1, Math.min(i.qty, room))
+      if (st != null) left.set(p.id, Math.max(0, room - q))
+      if (Object.is(pr, i.price) && q === i.qty && p.name === i.name && p.image_url === i.image_url) return i
+      diff = true; if (pr !== i.price) price = true; if (q < i.qty) cut = true
+      return { ...i, price: pr, qty: q, name: p.name, image_url: p.image_url, emoji: p.emoji }
+    })
+    if (!diff) return
+    setCart(next)
+    if (price || cut) say(price && cut ? 'Prices and stock changed. Your cart is updated.' : price ? 'A price changed. Your cart is updated.' : 'Less is in stock now. Your cart is updated.', 3200)
+  }, [live, byId, cartAll, say])
   // live status for the tracking screen (works for guests too, via the track_order() database function)
   useEffect(() => {
     const o0 = s === 'tracking' ? cur.order : null
@@ -1877,13 +1962,14 @@ export default function App() {
     const u = { ...user, name, ...(phone ? { mobile: phone, phone } : {}) }
     setUser(u); writeLS('ms_user', u)
   }, [user])
+  const wishN = useMemo(() => (live ? wish.filter(id => byId.has(String(id))).length : wish.length), [live, wish, byId]) // removed products are not counted
   const quick = useMemo(() => [
     ['flash', 'Flash deals', 'flash', () => go('search', { q: '', f: { ...F0, deal: true } }), 0],
     ['cats', 'Categories', 'grid', () => tab('categories'), 0],
-    ['wish', 'Wishlist', 'heart', () => go('wishlist'), wish.length],
+    ['wish', 'Wishlist', 'heart', () => go('wishlist'), wishN],
     ['ord', 'My orders', 'box', () => tab('orders'), actN],
     ['shops', 'Shops', 'store', toShops, 0],
-  ], [go, tab, wish.length, actN, toShops])
+  ], [go, tab, wishN, actN, toShops])
   const catList = useMemo(() => s === 'category' ? prods.filter(p => String(p.category_id) === String(cur.c.id)) : null, [s, prods, cur])
   const tags = useMemo(() => catList ? ['All', ...new Set(catList.map(p => p.tag).filter(Boolean))] : [], [catList])
   const shown = useMemo(() => {
@@ -1908,13 +1994,17 @@ export default function App() {
   const openBell = useCallback(() => (user?.id && user.id !== 'local' ? go('notifications') : needLogin('notifications')), [user?.id, go, needLogin])
   // never put more in the cart than is in stock (the server checks again when the order is placed)
   const room = id => { const live = byIdR.current.get(String(id)), st = stockOf(live); return st == null ? Infinity : st - cartR.current.reduce((a, i) => a + (i.id === id ? i.qty : 0), 0) }
-  const addToCart = useCallback((p, v, n = 1) => {
+  // → true when something was added
+  const addToCart = useCallback((p0, v, n = 1) => {
+    const p = byIdR.current.get(String(p0.id)) || p0 // always today's price, never the one on an old screen
+    if (liveR.current && !byIdR.current.has(String(p.id))) { say('This product is no longer available', 2600); return false }
     const left = room(p.id)
-    if (left <= 0) return say(stockOf(byIdR.current.get(String(p.id))) === 0 ? 'Sorry, this item is sold out' : 'You already have all the stock in your cart', 2400)
-    const k = Math.min(n, left), variant = v || p.variants?.[0], price = p.price * (variant?.mult || 1), key = p.id + (variant?.label || '')
+    if (left <= 0) { say(stockOf(p) === 0 ? 'Sorry, this item is sold out' : 'You already have all the stock in your cart', 2400); return false }
+    const k = Math.min(n, left), variant = (v && (p.variants || []).find(x => x.label === v.label)) || (v && !p.variants?.length ? v : p.variants?.[0]), price = p.price * (variant?.mult || 1), key = p.id + (variant?.label || '')
     setCart(c => c.some(i => i.key === key) ? c.map(i => i.key === key ? { ...i, qty: i.qty + k } : i) : [...c, { key, id: p.id, name: p.name, emoji: p.emoji, image_url: p.image_url, variant: variant?.label, price, qty: k }])
     flyToCart(p.image_url); try { navigator.vibrate?.(12) } catch { /* no haptics */ }
     say(k < n ? `Only ${k} more in stock. Added ${k}.` : 'Added to cart', k < n ? 2600 : 1800)
+    return true
   }, [say])
   const gp = useMemo(() => ({ add: addToCart, open, wish: wishSet, like }), [addToCart, open, wishSet, like])
   const qty = useCallback((key, d) => {
@@ -1943,6 +2033,8 @@ export default function App() {
   const buyAgain = useCallback(o => reorderR.current(o), [])
   // "Save for later": the item moves to the wishlist and leaves the cart
   const saveLater = useCallback(i => { setWish(w => (w.includes(i.id) ? w : [...w, i.id])); setCart(c => c.filter(x => x.key !== i.key)); say('Saved to your wishlist') }, [say])
+  const dropLine = useCallback(key => setCart(c => c.filter(x => x.key !== key)), [])
+  const dropGone = () => { const k = new Set(goneL.map(g => g[0].key)); setCart(c => c.filter(x => !k.has(x.key))) }
   const openLine = useCallback(i => { const p = byIdR.current.get(String(i.id)); if (p) open(p) }, [open])
   const cartSugg = useMemo(() => { if (s !== 'cart' || !cart.length) return NONE; const inCart = new Set(cart.map(i => i.id)); return suggest(prods, prods.filter(p => inCart.has(p.id)), inCart, 8) }, [s, cart, prods])
 
@@ -1979,7 +2071,7 @@ export default function App() {
     if (!c) return say('Enter a coupon code')
     if (!authed || !realUid(user)) { setPromo(c); writeLS('pk_promo', c); return quiet ? null : needLogin('checkout') }
     setCbusy(true)
-    try { const r = await api.applyCoupon(c, cartR.current); setCoupon(r); setPromo(r.code); writeLS('pk_promo', r.code); if (!quiet) say(r.free_delivery ? `${r.code} applied · free delivery` : `${r.code} applied · −৳${Math.round(r.discount)}`, 2400) }
+    try { const r = await api.applyCoupon(c, buyR.current); setCoupon(r); setPromo(r.code); writeLS('pk_promo', r.code); if (!quiet) say(r.free_delivery ? `${r.code} applied · free delivery` : `${r.code} applied · −৳${Math.round(r.discount)}`, 2400) }
     catch (e) { setCoupon(null); if (!quiet) say(e?.message || 'Could not apply the coupon', 3200) }
     finally { setCbusy(false) }
   }, [authed, user, say, needLogin])
@@ -1990,7 +2082,7 @@ export default function App() {
   const cartSig = useMemo(() => cart.map(i => i.id + 'x' + i.qty + (i.variant || '')).join(','), [cart])
   useEffect(() => {
     if (!coupon || !cart.length) { if (coupon && !cart.length) dropCoupon(); return }
-    const t = setTimeout(async () => { try { setCoupon(await api.applyCoupon(coupon.code, cartR.current)) } catch (e) { setCoupon(null); say(e?.message || 'Your coupon no longer applies', 3200) } }, 700)
+    const t = setTimeout(async () => { try { setCoupon(await api.applyCoupon(coupon.code, buyR.current)) } catch (e) { setCoupon(null); say(e?.message || 'Your coupon no longer applies', 3200) } }, 700)
     return () => clearTimeout(t)
   }, [cartSig]) // eslint-disable-line react-hooks/exhaustive-deps
   // entering the cart: try a saved code once, and show the coupons this cart can use
@@ -2006,6 +2098,16 @@ export default function App() {
     if (!authed) return needLogin('checkout')
     if (delivery.fee == null) return say(OUT_MSG, 3500)
     if (!delivery.pinned) { say(PIN_MSG, 3500); return go('address') }
+    // Last look before money or an order: still sold, same price, enough stock? If not, the customer sees the change first.
+    setBusy(true)
+    const lines = buyR.current, m = lines.length ? await refreshSome(lines.map(i => i.id)) : null
+    setBusy(false)
+    if (!lines.length) { tab('cart'); return say('Your cart has nothing that can be ordered right now.', 3500) }
+    if (m) {
+      const need = new Map(); lines.forEach(i => need.set(String(i.id), (need.get(String(i.id)) || 0) + i.qty))
+      const bad = lines.some(i => { const p = m.get(String(i.id)), v = p && ((p.variants || []).find(x => x.label === i.variant) || (!i.variant || !p.variants?.length ? { mult: 1 } : null)), st = stockOf(p); return !p || !v || (st != null && st < need.get(String(i.id))) || Math.abs(p.price * (v.mult || 1) - i.price) > 0.005 })
+      if (bad) { tab('cart'); return say('Something in your cart changed. Please check it, then order again.', 4500) }
+    } else if (pay === 1) return say('Could not check your items. Connect to the internet before you send money.', 4000)
     if (pay === 1) { // manual bKash: no order yet. It is created only when the customer submits the TrxID, so leaving keeps the cart
       if (!realUid(user) || !api.supabase) return say('Please sign in with your email to pay with bKash')
       return go('bkash')
@@ -2121,15 +2223,19 @@ export default function App() {
   if (s === 'notifications') body = <Notifications list={notifs} back={back} onOpen={openNote} onReadAll={readAll} />
   if (s === 'shop') body = <ShopScreen shop={shops[cur.shop?.id] || cur.shop} prods={prods} loading={loading} back={back} gp={gp} follow={{ on: following, toggle: toggleFollow }} keepCode={keepCode} />
 
-  if (s === 'product') body = <ProductScreen key={cur.p.id} {...{ p: byId.get(String(cur.p.id)) || cur.p, back, addToCart, count, go, like, open, user, say, login: needLogin }} shop={cur.p.shop_id ? (shops[cur.p.shop_id] || { missing: true }) : null} prods={prods} wish={wishSet} liked={wishSet.has(cur.p.id)} seen={rvList} keepCode={keepCode} byId={byId} />
+  // removed or hidden by the shop, also while someone is looking at it
+  if (s === 'product' && live && !byId.has(String(cur.p.id))) body = <GoneScreen p={cur.p} back={back} prods={prods} gp={gp} onHome={() => tab('home')} />
+  else if (s === 'product') body = <ProductScreen key={cur.p.id} {...{ p: byId.get(String(cur.p.id)) || cur.p, back, addToCart, count, go, like, open, user, say, login: needLogin }} shop={cur.p.shop_id ? (shops[cur.p.shop_id] || { missing: true }) : null} prods={prods} wish={wishSet} liked={wishSet.has(cur.p.id)} seen={rvList} keepCode={keepCode} byId={byId} />
 
   const toCheckout = () => delivery.fee == null ? say(OUT_MSG, 3500) : !authed ? needLogin('checkout') : !delivery.pinned ? (say(PIN_MSG, 3000), go('address')) : go('checkout')
-  if (s === 'cart') body = <><Hdr title="My Cart" back={back} right={cart.length > 0 ? <button className="ib" aria-label="Clear cart" onClick={() => { setCart([]); dropCoupon() }}><Icon n="trash" /></button> : <span className="ib ghost" />} /><div className={'scr' + (cart.length ? ' cart2' : ' narrow')}>
-    {!cart.length ? <div className="emp"><div className="emp-i"><CartArt /></div><h3>Your cart is empty</h3><p>Browse our categories and add something you like.</p><button className="btn" onClick={() => tab('categories')}>Start shopping</button></div> : <>
+  if (s === 'cart') body = <><Hdr title="My Cart" back={back} right={cartAll.length > 0 ? <button className="ib" aria-label="Clear cart" onClick={() => { setCart([]); dropCoupon() }}><Icon n="trash" /></button> : <span className="ib ghost" />} /><div className={'scr' + (cart.length ? ' cart2' : ' narrow')}>
+    {!cart.length && goneL.length > 0 && <GoneList list={goneL} drop={dropLine} dropAll={dropGone} open={openLine} />}
+    {!cart.length ? <div className="emp"><div className="emp-i"><CartArt /></div><h3>{goneL.length ? 'Nothing left to order' : 'Your cart is empty'}</h3><p>{goneL.length ? 'These items are not sold any more. Have a look at what is new.' : 'Browse our categories and add something you like.'}</p><button className="btn" onClick={() => tab('categories')}>Start shopping</button></div> : <>
       <div className="c2-main">
         <div className="c2-hd"><h2>Shopping cart</h2><span>{count} item{count === 1 ? '' : 's'} · <b><Money v={subtotal} /></b></span></div>
         {delivery.pinned && +dcfg.free_over > 0 && (dcfg.free_zones || []).includes(delivery.zone) && <div className={'fdb' + (delivery.free ? ' on' : '')} role="status"><div><b>{delivery.free ? '🎉 Free delivery unlocked' : `Add ৳${delivery.freeLeft} more for free delivery`}</b><small>Cash on Delivery orders over ৳{+dcfg.free_over}</small></div><i><em style={{ width: Math.min(100, (subtotal - disc) / dcfg.free_over * 100) + '%' }} /></i></div>}
         <div className="c2-list">{cart.map(i => <CartItem key={i.key} i={i} qty={qty} later={saveLater} open={openLine} />)}</div>
+        {goneL.length > 0 && <GoneList list={goneL} drop={dropLine} dropAll={dropGone} open={openLine} />}
         <button type="button" className="c2-back" onClick={() => tab('home')}><Icon n="back" />Continue shopping</button>
       </div>
       <aside className="c2-pay" aria-label="Order summary">
@@ -2223,7 +2329,7 @@ export default function App() {
 
   if (s === 'return') body = <ReturnScreen o={cur.order} user={user} back={back} say={say} onDone={r => { if (r) setRets(a => [r, ...a]); say('Request sent. We will update you here and in your notifications.', 3200); back() }} />
 
-  if (s === 'profile') body = <Profile {...{ user, admin, tab, go, pay, setPay, say }} wishCount={wish.length} place={loc.area || loc.city} onLogout={logout} authed={authed} onLogin={goLogin} unread={unread} onBell={openBell} active={actN} fee={+dcfg.inner_fee || 40} orderN={orders.length} followN={following.size} recentN={recent.length} onClearRecent={clearRecent} onShops={toShops} onSaveMe={saveMe} />
+  if (s === 'profile') body = <Profile {...{ user, admin, tab, go, pay, setPay, say }} wishCount={wishN} place={loc.area || loc.city} onLogout={logout} authed={authed} onLogin={goLogin} unread={unread} onBell={openBell} active={actN} fee={+dcfg.inner_fee || 40} orderN={orders.length} followN={following.size} recentN={recent.length} onClearRecent={clearRecent} onShops={toShops} onSaveMe={saveMe} />
 
   if (s === 'address') body = <AddressScreen key="addr" loc={loc} back={back} onSave={saveLoc} />
 
@@ -2305,13 +2411,27 @@ function ShopScreen({ shop, prods, loading, back, gp, follow, keepCode = null })
   </div></>
 }
 
+// "Not available" part of the cart
+function GoneList({ list, drop, dropAll, open }) {
+  return <section aria-label="Unavailable items" style={{ margin: '14px 0' }}>
+    <div className="c2-hd" style={{ marginBottom: 10 }}><h2 style={{ fontSize: '1rem' }}>Not available ({list.length})</h2><button type="button" className="rv-x" onClick={dropAll}>Remove all</button></div>
+    <div className="c2-list">{list.map(([i, why, p]) => <GoneItem key={i.key} i={i} why={why} drop={drop} open={p ? open : null} />)}</div></section>
+}
+function GoneScreen({ p, back, prods, gp, onHome }) {
+  const sugg = useMemo(() => suggest(prods, [p], new Set([p.id]), 8), [prods, p])
+  return <><Hdr title="Details" back={back} /><div className="scr">
+    <div className="emp" role="status"><div className="emp-i"><Icon n="box" /></div><h3>This product is no longer available</h3><p>“{p.name}” was removed by the shop.</p><button className="btn" onClick={onHome}>Continue shopping</button></div>
+    {sugg.length > 0 && <Rail title="You may like these instead" list={sugg} {...gp} />}</div></>
+}
+
 function ProductScreen({ p, back, addToCart, count, go, liked, like, prods = [], open, wish, shop = null, user = null, say = () => {}, login = null, seen = NONE, keepCode = null, byId = null }) {
-  const [v, setV] = useState(p.variants?.[0]), [added, setAdded] = useState(false), [n, setN] = useState(1)
+  const [v0, setV] = useState(p.variants?.[0]), v = (p.variants || []).find(x => x.label === v0?.label) || p.variants?.[0], [added, setAdded] = useState(false), [n, setN] = useState(1)
   const t = useRef(0)
   useEffect(() => () => clearTimeout(t.current), [])
   const price = p.price * (v?.mult || 1), st = stockOf(p), out = st === 0, maxQ = st == null ? 20 : Math.max(1, Math.min(20, st))
-  const add = () => { if (out) return; addToCart(p, v, n); setAdded(true); clearTimeout(t.current); t.current = setTimeout(() => setAdded(false), 1200) }
-  const buyNow = () => { if (out) return; addToCart(p, v, n); go('cart') }
+  useEffect(() => { setN(x => Math.min(x, maxQ)) }, [maxQ])
+  const add = () => { if (out || !addToCart(p, v, n)) return; setAdded(true); clearTimeout(t.current); t.current = setTimeout(() => setAdded(false), 1200) }
+  const buyNow = () => { if (out) return; addToCart(p, v, n); go('cart') } // already all in the cart: the cart opens anyway
   const more = () => { if (n >= maxQ) { if (st != null) say(`Only ${st} in stock`); return } setN(n + 1) }
   const multi = (p.variants || []).length > 1
   const sugg = useMemo(() => suggest(prods, [p], new Set([p.id]), 8), [prods, p])
