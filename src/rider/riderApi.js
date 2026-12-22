@@ -1,9 +1,9 @@
 import { supabase } from '../api.js'
 import { validNid, cleanNid } from '../lib/nid.js'
 
-// Everymarkt Rider: every action goes through database functions (see supabase-riders.sql).
+// Everymarkt Rider: every action goes through database functions (see supabase-launch-v7.sql).
 // Riders never read orders, customers or shops directly, so a tampered app can only do what the server allows.
-// The checks below just give a quick, friendly message; supabase-rider-hardening.sql adds the server guards.
+// The checks below just give a quick, friendly message; the database checks everything again.
 const s = (v, m = 200) => String(v ?? '').trim().slice(0, m)
 const need = () => { if (!supabase) throw new Error('The app is not configured. Please try again later.') }
 const rand = () => Array.from(crypto.getRandomValues(new Uint8Array(3)), b => b.toString(16).padStart(2, '0')).join('')
@@ -11,7 +11,7 @@ const SETUP = /does not exist|schema cache|could not find the function/i
 const TECH = /violates|row-level|relation|column|syntax|permission denied|pgrst|null value|duplicate key|constraint|uuid|invalid input/i
 const fail = (e, fb = 'Something went wrong. Please try again.') => {
   const m = String(e?.message || e || '')
-  if (SETUP.test(m)) return new Error('The rider system is not set up yet. Ask Everymarkt to run supabase-riders.sql.')
+  if (SETUP.test(m)) return new Error('The rider system is not set up yet. Ask Everymarkt to run supabase-launch-v7.sql.')
   if (e?.name === 'AbortError' || /abort|timed? ?out/i.test(m)) return new Error('The connection is slow. Check your data and try again.')
   if (/failed to fetch|network|load failed/i.test(m)) return new Error('No internet connection. Check your data and try again.')
   if (/jwt|not authenticated|sign in again|refresh token/i.test(m)) return new Error('Please sign in again.')
@@ -115,7 +115,9 @@ export async function applyRider(uid, f, doc) {
 // ---------------- jobs ----------------
 // Several screens refresh on timers: calls made while one is still on its way share it, so a slow
 // connection never has a pile of identical requests in flight.
-const shared = fn => { let p = null; return () => p || (p = fn().finally(() => { p = null })) }
+// run(true) = "I just changed something": it waits for a request that is already on its way (its answer may be older than
+// the change) and then asks again, so a button never seems to have done nothing.
+const shared = fn => { let p = null; const run = fresh => p ? (fresh === true ? p.then(() => {}, () => {}).then(() => run()) : p) : (p = fn().finally(() => { p = null })); return run }
 export const getJobs = shared(() => rpc('rider_jobs', undefined, 'Could not load your jobs. Pull down or tap Refresh.').then(d => d || {})) // never null: the app would spin forever
 // Open jobs inside the 4 km Everymarkt zone only (courier orders never show). Falls back to the old list until the SQL update runs.
 export const getPool = shared(async function getPoolNow() {
