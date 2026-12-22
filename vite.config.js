@@ -24,7 +24,7 @@ const SECURITY_HEADERS = {
   'X-Content-Type-Options': 'nosniff',
   'X-Frame-Options': 'DENY',
   'Referrer-Policy': 'strict-origin-when-cross-origin',
-  'Permissions-Policy': 'geolocation=(self), camera=(), microphone=(), payment=()',
+  'Permissions-Policy': 'geolocation=(self), camera=(self), microphone=(), payment=()',
 }
 
 // Domains the live site answers on. A leading dot means "this domain and all its subdomains"
