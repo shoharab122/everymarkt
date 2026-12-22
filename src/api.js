@@ -66,12 +66,51 @@ export async function deleteCategory(id) {
   if (!DEV) throw new Error(NEEDS_SETUP)
   sv('ms_cats', ls('ms_cats', []).filter(c => c.id !== id))
 }
+// One rule for "customers may see and buy this": not hidden, and a seller's first photos are approved.
+export const onSale = p => !!p && p.is_active !== false && !(p.shop_id && !p.image_url && (p.photo_status === 'pending' || p.photo_status === 'rejected'))
+// Shops that are open right now (supabase-store-v8.sql). The database already hides a paused shop from customers; an admin may
+// read everything, so this keeps the store the same for an admin as for everybody else. null = not known, then nothing is hidden here.
+let noShopFn = false
+async function liveShops() {
+  if (noShopFn) return null
+  try { const { data, error } = await supabase.rpc('pk_live_shops'); if (error?.code === 'PGRST202') noShopFn = true; return !error && Array.isArray(data) ? new Set(data.map(String)) : null } catch { return null }
+}
+const inShop = (p, shops) => !p.shop_id || !shops || shops.has(String(p.shop_id))
+const PAGE = 1000 // Supabase never returns more than 1,000 rows at once: a bigger catalogue is read page by page
 export async function getProducts() {
   if (supabase) {
-    try { const { data, error } = await supabase.from('products').select('*').or('is_active.is.null,is_active.eq.true').order('created_at', { ascending: false }); if (!error && data) return data.filter(p => p.is_active !== false) } catch {}
-    return null
+    try {
+      const all = new Map(), shops = liveShops()
+      for (let at = 0; at < 50 * PAGE; at += PAGE) {
+        const { data, error } = await supabase.from('products').select('*').or('is_active.is.null,is_active.eq.true').order('created_at', { ascending: false }).order('id').range(at, at + PAGE - 1)
+        if (error || !data) return null // half a catalogue must never replace a full one
+        for (const p of data) if (onSale(p)) all.set(String(p.id), p)
+        if (data.length < PAGE) break
+      }
+      const open = await shops
+      return [...all.values()].filter(p => inShop(p, open))
+    } catch { return null }
   }
   return DEV ? ls('ms_prods', []) : null
+}
+// The newest version of a few products, straight from the database.
+// → Map(id → product). An id that is missing was removed, hidden or is not approved. undefined = could not check (no connection).
+export async function getProductsByIds(ids) {
+  const want = [...new Set((ids || []).map(String))]
+  if (!supabase) { const m = new Map((DEV ? ls('ms_prods', []) : []).map(p => [String(p.id), p])); return new Map(want.filter(id => onSale(m.get(id))).map(id => [id, m.get(id)])) }
+  const ok = want.filter(id => isUuid(id) || /^\d{1,18}$/.test(id)), m = new Map()
+  if (!ok.length) return m
+  try {
+    const shops = liveShops()
+    for (let i = 0; i < ok.length; i += 100) {
+      const { data, error } = await supabase.from('products').select('*').in('id', ok.slice(i, i + 100))
+      if (error || !data) return undefined
+      for (const p of data) if (onSale(p)) m.set(String(p.id), p)
+    }
+    const open = await shops
+    for (const [id, p] of m) if (!inShop(p, open)) m.delete(id)
+    return m
+  } catch { return undefined }
 }
 export async function addProduct(p) {
   const row = { variants: [{ label: 'Standard', mult: 1 }], features: ['100% original product', 'Packed with care'], rating: null, reviews: 0, is_active: true, ...p }
