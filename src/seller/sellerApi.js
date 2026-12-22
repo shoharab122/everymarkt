@@ -289,7 +289,8 @@ export async function saveProduct(shop, form, photos, existing, base = null) {
   return data
 }
 export async function deleteProduct(shop, id) {
-  need(); const { error } = await supabase.from('products').delete().eq('id', id).eq('shop_id', shop.id); if (error) throw fail(error, /foreign key|referenced/i.test(error.message) ? 'This product has orders, so it cannot be deleted. Hide it instead.' : 'Could not delete the product.')
+  need(); const { data, error } = await supabase.from('products').delete().eq('id', id).eq('shop_id', shop.id).select('id'); if (error) throw fail(error, /foreign key|referenced/i.test(error.message) ? 'This product has orders, so it cannot be deleted. Hide it instead.' : 'Could not delete the product.')
+  if (!data?.length) throw new Error('The product was not deleted. Refresh the page and try again.') // the database silently skipped it
   announce()
 }
 export async function sellerOrders() {
@@ -314,12 +315,34 @@ export async function respondReturn(id, response, note) {
   if (error) throw new Error(/disagree|agree or dispute|not found|closed/i.test(error.message) ? error.message : 'Could not save your response. Please try again.')
 }
 // ---------------- Stock (quick restock from the product list) ----------------
-export async function setStock(shop, id, stock) {
+// `from` is the number the seller saw. The save only goes through while the database still has that number; when customers
+// bought some in the meantime, the seller's +/- is added to the real number instead of overwriting it (no overselling).
+export async function setStock(shop, id, stock, from) {
   need()
   const n = parseInt(stock, 10)
   if (!Number.isInteger(n) || n < 0 || n > 100000) throw new Error('Enter a valid stock quantity.')
-  const { data, error } = await supabase.from('products').update({ stock: n }).eq('id', id).eq('shop_id', shop.id).select().single()
-  if (error) throw fail(error, 'Could not save the stock. Try again.')
+  let cur = from === undefined ? undefined : from
+  const step = n - (Number(from) || 0)
+  for (let a = 0; a < 5; a++) {
+    const to = cur === undefined || cur === null ? n : Math.min(100000, Math.max(0, cur + step))
+    let q = supabase.from('products').update({ stock: to }).eq('id', id).eq('shop_id', shop.id)
+    if (cur === null) q = q.is('stock', null); else if (cur !== undefined) q = q.eq('stock', cur)
+    const { data, error } = await q.select().maybeSingle()
+    if (error) throw fail(error, 'Could not save the stock. Try again.')
+    if (data) { announce(); return data }
+    const r = await supabase.from('products').select('stock').eq('id', id).eq('shop_id', shop.id).maybeSingle()
+    if (r.error) throw fail(r.error, 'Could not save the stock. Try again.')
+    if (!r.data) throw new Error('This product was not found. Refresh the page.')
+    cur = r.data.stock
+  }
+  throw new Error('This product is selling right now. Try again in a moment.')
+}
+// Hide / show changes only that one switch: the old way re-sent the whole product, which could bring back an old price
+export async function setProductActive(shop, id, on) {
+  need()
+  const { data, error } = await supabase.from('products').update({ is_active: !!on }).eq('id', id).eq('shop_id', shop.id).select().maybeSingle()
+  if (error) throw fail(error, 'Could not save the product. Please try again.')
+  if (!data) throw new Error('This product was not found. Refresh the page.')
   announce(); return data
 }
 
@@ -367,7 +390,7 @@ export async function setShopLocation(shop, lat, lng) {
   const a = Math.round(+lat * 1e6) / 1e6, b = Math.round(+lng * 1e6) / 1e6
   if (!Number.isFinite(a) || !Number.isFinite(b) || a < 20 || a > 27 || b < 88 || b > 93) throw new Error('Move the pin to your shop in Bangladesh.')
   const { data, error } = await supabase.from('shops').update({ lat: a, lng: b }).eq('id', shop.id).select().single()
-  if (error) throw new Error(/lat|lng|column/i.test(error.message) ? 'Shop pins are not set up yet. Ask Everymarkt to run supabase-delivery-zones.sql.' : fail(error, 'Could not save your location. Try again.').message)
+  if (error) throw new Error(/lat|lng|column/i.test(error.message) ? 'Shop pins are not set up yet. Ask Everymarkt to run supabase-launch-v7.sql.' : fail(error, 'Could not save your location. Try again.').message)
   return data
 }
 // Where the Everymarkt rider is while they come to collect this order (null when not on the way)
