@@ -66,6 +66,33 @@ export function parseScan(raw, ix) {
   return { kind: 'none', code }
 }
 
+// ---------------- pickup codes: rider's code = seller's code ----------------
+// A seller's parcel counts as collected only when the seller typed the rider's 4-digit pickup code (handover 'picked'),
+// or gave it to the courier Everymarkt booked for that shop. Until then the order cannot go out or be delivered.
+// Returns '' when order o may move to status `to`, otherwise the reason. The database checks the same rule again
+// (supabase-pickup-code-v9.sql).
+export function pickupBlock(o, to, { ho = [], ch = [], shops = [], products = [], hoErr } = {}) {
+  const st = o?.status === 4 ? 0 : o?.status || 0
+  if (!o || hoErr || (to !== 2 && to !== 3) || st >= 2) return ''
+  const id = String(o.id), hs = ho.filter(h => String(h.order_id) === id), booked = new Map(ch.filter(c => String(c.order_id) === id && c.status !== 'cancelled').map(c => [String(c.shop_id), c]))
+  const name = sid => shops.find(s => String(s.id) === String(sid))?.name || 'The seller'
+  // a cancelled pickup counts too (order cancelled, then restored), unless that shop has a newer one
+  const wait = hs.filter(h => h.status !== 'picked' && !(h.status === 'cancelled' && hs.some(x => x.status !== 'cancelled' && String(x.shop_id) === String(h.shop_id))) && booked.get(String(h.shop_id))?.status !== 'handed')
+  if (wait.length) {
+    const h = wait[0], c = booked.get(String(h.shop_id)), more = wait.length > 1 ? ` (+${wait.length - 1} more)` : ''
+    return c ? `#${o.order_no} held: ${name(h.shop_id)}${more} has not handed the parcel to ${c.courier || 'the courier'} yet`
+      : h.status === 'cancelled' ? `#${o.order_no} held: the pickup from ${name(h.shop_id)}${more} was cancelled. Reopen it first`
+      : `#${o.order_no} held: ${name(h.shop_id)}${more} must enter the rider's pickup code first`
+  }
+  // skipping "Processing" must not skip the code: a shop without a pickup has no code to match yet
+  if (st === 0) {
+    const has = new Set(hs.map(h => String(h.shop_id)))
+    const miss = (o.items || []).some(i => { const s = i.shop_id || products.find(p => String(p.id) === String(i.id))?.shop_id; return s && !has.has(String(s)) && booked.get(String(s))?.status !== 'handed' })
+    if (miss) return `#${o.order_no}: tap Processing first, so the seller and the rider get a pickup code`
+  }
+  return ''
+}
+
 // ---------------- scan history (this device) ----------------
 const SK = 'adm-scans'
 export const readScans = () => { try { const a = JSON.parse(localStorage.getItem(SK) || '[]'); return Array.isArray(a) ? a : [] } catch { return [] } }
@@ -129,7 +156,7 @@ export function buildRisk(orders = [], dl = [], returns = [], fw = {}) {
     if (cod && newbie && tot >= 15000) add(25, `${'৳' + Math.round(tot).toLocaleString()} cash on delivery from a new customer`)
     else if (cod && newbie && tot >= 5000) add(15, `${'৳' + Math.round(tot).toLocaleString()} cash on delivery from a new customer`)
     if (cod && newbie && (o.items || []).some(i => (+i.qty || 0) >= 5)) add(10, 'Large quantity of one item, cash on delivery')
-    const h = new Date(t).getHours(); if (h >= 1 && h < 5) add(5, 'Placed between 1 and 5 am')
+    const h = new Date(t + 6 * 36e5).getUTCHours(); if (h >= 1 && h < 5) add(5, 'Placed between 1 and 5 am') // Bangladesh time, wherever the admin is
     if (o.payment_status === 'paid') add(-45, 'Paid online')
     else if (o.payment_status === 'verifying') add(-15, 'bKash payment submitted')
     if (n.delivered) add(-Math.min(30, n.delivered * 15), `${n.delivered} earlier order${n.delivered === 1 ? '' : 's'} delivered`)

@@ -16,7 +16,7 @@ import { supabase as sb } from '../api'
 import { Modal, Ic, updateOrder, taka, ago, fmt, wa, STEPS } from './Admin.jsx'
 import { modeOf } from '../lib/zone.js'
 import { code128, qr, esc } from './codes.js'
-import { skuOf, orderCode, productLink, scanIndex, parseScan, readScans, pushScan, RISK_LVL, isOpen, normPhone } from './trace.js'
+import { skuOf, orderCode, productLink, scanIndex, parseScan, readScans, pushScan, RISK_LVL, isOpen, normPhone, pickupBlock } from './trace.js'
 
 const Svg = memo(function Svg({ html, className }) { return <span className={className} aria-hidden="true" dangerouslySetInnerHTML={{ __html: html }} /> })
 const NEXT2 = ['Start processing', 'Send out for delivery', 'Mark as delivered']
@@ -37,11 +37,13 @@ const beep = ok => {
 
 // ---------------- scan log: this device always, the database too when scan_events exists ----------------
 let dbLog = true
+// only a missing table switches the shared history off. One lost request on weak internet does not.
+const noTable = e => !!e && /does not exist|schema cache|could not find|permission denied|row-level/i.test(e.message || '')
 const logScan = e => {
   pushScan(e)
   if (!dbLog || !sb) return
   sb.from('scan_events').insert({ kind: e.kind, ref: e.ref != null ? String(e.ref) : null, code: String(e.code || '').slice(0, 160), action: e.action, ok: e.ok !== false, note: e.note ? String(e.note).slice(0, 200) : null })
-    .then(({ error }) => { if (error) dbLog = false }, () => { dbLog = false })
+    .then(({ error }) => { if (noTable(error)) dbLog = false }, () => { /* offline: this device still has it */ })
 }
 
 // ---------------- camera ----------------
@@ -57,10 +59,58 @@ const loadJsQR = () => jsqrP || (jsqrP = new Promise((res, rej) => {
   s.onerror = () => { jsqrP = null; s.remove(); rej(new Error('jsqr')) }
   document.head.appendChild(s)
 }))
-const CAM_MSG = { denied: 'Camera access is blocked. Allow the camera for this site in the browser settings, or type the code below.', nocam: 'No camera found here (the camera also needs the site on https). Type the code or use a handheld scanner below.', nodecoder: 'This browser cannot read codes from the camera. Type the code or use a handheld scanner below.' }
+const IOS = /iPhone|iPad|iPod/i.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1)
+const INAPP = /FBAN|FBAV|FB_IAB|Instagram|Messenger|WhatsApp|Line\/|Snapchat|TikTok|MicroMessenger/i.test(navigator.userAgent)
+const CAM_MSG = {
+  policy: 'The site itself blocks the camera: the server sends a "Permissions-Policy: camera=()" header. Change it to camera=(self) and redeploy. Until then, use "Take a photo" below.',
+  denied: IOS
+    ? 'Camera access is blocked for this site. On iPhone: tap "aA" in the address bar → Website Settings → Camera → Allow (or Settings → Safari → Camera → Allow), then tap Try again.'
+    : 'Camera access is blocked for this site. Tap the lock or ⓘ icon next to the address → Permissions (Site settings) → Camera → Allow, then tap Try again.',
+  inapp: 'This page is open inside another app (WhatsApp, Facebook…), which does not give websites the camera. Open the admin in Chrome or Safari, or use "Take a photo" below.',
+  insecure: 'The camera only works on https:// (or localhost). Open the admin over https.',
+  busy: 'Another app or tab is using the camera. Close it, then tap Try again.',
+  nocam: 'No camera found on this device. Type the code or use a handheld scanner below.',
+  nodecoder: 'This browser cannot read codes from the camera. Use "Take a photo", type the code, or use a handheld scanner.',
+}
+// why getUserMedia was refused: the browser says only "NotAllowedError" for several different causes
+async function blockedWhy(err) {
+  if (!window.isSecureContext) return 'insecure'
+  if (err?.name === 'NotReadableError' || err?.name === 'AbortError') return 'busy'
+  if (err?.name === 'NotFoundError' || err?.name === 'OverconstrainedError') return 'nocam'
+  try { const pp = document.permissionsPolicy || document.featurePolicy; if (pp?.allowsFeature && !pp.allowsFeature('camera')) return 'policy' } catch { /* not supported */ }
+  if (INAPP) return 'inapp'
+  return 'denied'
+}
+
+// read a code from a still photo (file input with capture): needs no camera permission at all
+export async function decodeImage(file) {
+  const bmp = await createImageBitmap(file)
+  try {
+    if ('BarcodeDetector' in window) {
+      try {
+        const ok = await window.BarcodeDetector.getSupportedFormats(), f = FMTS.filter(x => ok.includes(x))
+        if (f.length) { const r = await new window.BarcodeDetector({ formats: f }).detect(bmp); if (r[0]?.rawValue) return r[0].rawValue }
+      } catch { /* fall through to jsQR */ }
+    }
+    const jsqr = await loadJsQR(), k = Math.min(1, 1600 / Math.max(bmp.width, bmp.height)), c = document.createElement('canvas')
+    c.width = Math.round(bmp.width * k); c.height = Math.round(bmp.height * k)
+    const x = c.getContext('2d', { willReadFrequently: true }); x.drawImage(bmp, 0, 0, c.width, c.height)
+    return jsqr(x.getImageData(0, 0, c.width, c.height).data, c.width, c.height, { inversionAttempts: 'attemptBoth' })?.data || ''
+  } finally { bmp.close?.() }
+}
+function PhotoScan({ onCode, onFail }) {
+  const [busy, setBusy] = useState(false)
+  const pick = async e => {
+    const f = e.target.files?.[0]; e.target.value = ''; if (!f) return
+    setBusy(true)
+    try { const t = await decodeImage(f); t ? onCode(t) : onFail('No code found in the photo. Hold the phone closer and keep the code sharp.') } catch { onFail('Could not read that photo') }
+    setBusy(false)
+  }
+  return <label className={'bt g sm tx-photo' + (busy ? ' busy' : '')}><Ic n="scan" s={15} />{busy ? 'Reading…' : 'Take a photo'}<input type="file" accept="image/*" capture="environment" hidden onChange={pick} disabled={busy} /></label>
+}
 
 function Camera({ on, paused, onCode }) {
-  const v = useRef(null), track = useRef(null), cb = useRef(onCode), pz = useRef(paused), [st, setSt] = useState('idle'), [torch, setTorch] = useState(null)
+  const v = useRef(null), track = useRef(null), cb = useRef(onCode), pz = useRef(paused), [st, setSt] = useState('idle'), [torch, setTorch] = useState(null), [tries, setTries] = useState(0), [qrOnly, setQrOnly] = useState(false)
   cb.current = onCode; pz.current = paused
   useEffect(() => {
     if (!on) { setSt('idle'); return }
@@ -69,8 +119,12 @@ function Camera({ on, paused, onCode }) {
     const vid = v.current
     ;(async () => {
       setSt('starting')
-      if (!navigator.mediaDevices?.getUserMedia) return setSt('nocam')
-      try { stream = await navigator.mediaDevices.getUserMedia({ audio: false, video: { facingMode: { ideal: 'environment' }, width: { ideal: 1280 }, height: { ideal: 720 } } }) } catch (e) { if (!dead) setSt(e?.name === 'NotAllowedError' || e?.name === 'SecurityError' ? 'denied' : 'nocam'); return }
+      if (!navigator.mediaDevices?.getUserMedia) return setSt(window.isSecureContext ? (INAPP ? 'inapp' : 'nocam') : 'insecure')
+      try { stream = await navigator.mediaDevices.getUserMedia({ audio: false, video: { facingMode: { ideal: 'environment' }, width: { ideal: 1280 }, height: { ideal: 720 } } }) } catch (e) {
+        // some phones reject the size hints: try once more with any camera
+        if (e?.name === 'OverconstrainedError' || e?.name === 'NotReadableError') { try { stream = await navigator.mediaDevices.getUserMedia({ audio: false, video: true }) } catch (e2) { e = e2 } }
+        if (!stream) { const why = await blockedWhy(e); if (!dead) setSt(why); return }
+      }
       if (dead) { stream.getTracks().forEach(t => t.stop()); return }
       const el = vid; if (!el) return
       el.srcObject = stream; el.muted = true; el.setAttribute('playsinline', '')
@@ -81,7 +135,7 @@ function Camera({ on, paused, onCode }) {
       if (!det) { try { jsqr = await loadJsQR(); cvs = document.createElement('canvas') } catch { jsqr = null } }
       if (dead) return
       if (!det && !jsqr) return setSt('nodecoder')
-      setSt('live')
+      setQrOnly(!det); setSt('live')
       const tick = async () => {
         if (dead) return
         if (!busy && !pz.current && !document.hidden && el.readyState >= 2) {
@@ -106,14 +160,14 @@ function Camera({ on, paused, onCode }) {
       tick()
     })()
     return () => { dead = true; clearTimeout(timer); stream?.getTracks().forEach(t => t.stop()); track.current = null; setTorch(null); if (vid) vid.srcObject = null }
-  }, [on])
+  }, [on, tries])
   const flip = async () => { try { const n = !torch; await track.current.applyConstraints({ advanced: [{ torch: n }] }); setTorch(n) } catch { setTorch(null) } }
   if (!on) return null
   return <div className={'tx-cam ' + st}>
     <video ref={v} playsInline muted aria-label="Camera preview" />
-    {st === 'live' && <><i className="tx-aim" aria-hidden="true"><b /></i><span className="tx-hint">Point at a QR code or barcode</span></>}
+    {st === 'live' && <><i className="tx-aim" aria-hidden="true"><b /></i><span className="tx-hint">{qrOnly ? 'Point at the QR code (this browser cannot read barcodes)' : 'Point at a QR code or barcode'}</span></>}
     {st === 'starting' && <span className="tx-msg"><i className="spin" />Starting camera…</span>}
-    {CAM_MSG[st] && <span className="tx-msg er">{CAM_MSG[st]}</span>}
+    {CAM_MSG[st] && <span className="tx-msg er"><span>{CAM_MSG[st]}</span>{['denied', 'busy', 'nocam'].includes(st) && <button type="button" className="bt sm" onClick={() => setTries(n => n + 1)}>Try again</button>}</span>}
     {torch !== null && <button type="button" className="tx-torch" aria-pressed={torch} aria-label={torch ? 'Turn light off' : 'Turn light on'} onClick={flip}><Ic n="bolt" s={20} /></button>}
   </div>
 }
@@ -152,12 +206,12 @@ const SHIP_CSS = `@page{size:100mm 150mm;margin:0}.s{width:100mm;height:150mm;pa
 .it{margin:0;padding:0;list-style:none;font-size:8pt;line-height:1.35;flex:1;overflow:hidden}.it li{display:flex;justify-content:space-between;gap:2mm;border-bottom:.1mm solid #bbb;padding:.5mm 0}.it li span{overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
 .f{display:flex;justify-content:space-between;gap:2mm;font-size:7pt;border-top:.3mm solid #000;padding-top:1.4mm}`
 const shipLabel = o => {
-  const ad = o.address || {}, its = o.items || [], cod = o.payment_status === 'paid' ? 0 : +o.total || 0, n = its.reduce((a, i) => a + (+i.qty || 1), 0)
+  const ad = o.address || {}, its = o.items || [], chk = o.payment_status === 'verifying', cod = o.payment_status === 'paid' ? 0 : +o.total || 0, n = its.reduce((a, i) => a + (+i.qty || 1), 0)
   const via = modeOf(o) === 'courier' ? `${o.courier_name || 'Courier'}${o.courier_tracking ? ' · ' + o.courier_tracking : ' · not booked yet'}` : 'Everymarkt rider'
   return `<div class="s"><div class="h"><b>Everymarkt</b><span>Order <b style="font-size:11pt">#${esc(o.order_no)}</b><br>${esc(fmt(o.created_at))}</span></div>
   <div class="bc">${code128(orderCode(o), { h: 46 }).svg}</div>
   <div class="r"><div class="to"><small>DELIVER TO</small><b>${esc(ad.name || 'Customer')}</b><div class="ph">${esc(ad.phone || '')}</div><p>${esc(ad.address || '')}</p>${ad.note ? `<p><i>Note: ${esc(ad.note)}</i></p>` : ''}</div><div class="q">${qr(orderCode(o)).svg}</div></div>
-  <div class="cod${cod ? '' : ' pd'}"><small>${cod ? 'COLLECT CASH ON DELIVERY' : 'PAID ONLINE'}</small>${cod ? esc(taka(cod)) : 'Collect nothing'}</div>
+  <div class="cod${cod && !chk ? '' : ' pd'}"><small>${chk ? 'ONLINE PAYMENT NOT CHECKED YET' : cod ? 'COLLECT CASH ON DELIVERY' : 'PAID ONLINE'}</small>${chk ? 'Do not send · print again' : cod ? esc(taka(cod)) : 'Collect nothing'}</div>
   <ul class="it">${its.slice(0, 7).map(i => `<li><span>${esc(i.name)}${i.variant && i.variant !== 'Standard' ? ' (' + esc(i.variant) + ')' : ''}</span><b>×${esc(i.qty)}</b></li>`).join('')}${its.length > 7 ? `<li><span>+ ${its.length - 7} more items</span></li>` : ''}</ul>
   <div class="f"><span>${esc(plural(n, 'item'))} · ${esc(via)}</span><span>From: Everymarkt hub, Bahaddarhat</span></div></div>`
 }
@@ -174,17 +228,17 @@ export function printPickList(orders, products = []) {
 // ---------------- fake-order card (orders modal + fake-order board) ----------------
 const confirmMsg = o => `Hi ${(o.address?.name || '').trim().split(/\s+/)[0] || 'there'}, thank you for your Everymarkt order #${o.order_no} (${taka(o.total)}, ${o.payment_status === 'paid' ? 'paid' : 'cash on delivery'}). Please reply YES to confirm, or NO if you did not place it. We send it out as soon as you confirm. 💗`
 export function useFraudActions({ setFw, reload, say }) {
-  const genuine = useCallback(async o => { await setFw(f => ({ ...f, ok: { ...(f.ok || {}), [o.id]: Date.now() } })); say(`#${o.order_no} marked as genuine`) }, [setFw, say])
-  const unconfirm = useCallback(async o => { await setFw(f => { const ok = { ...(f.ok || {}) }; delete ok[o.id]; return { ...f, ok } }); say('Check undone') }, [setFw, say])
-  const block = useCallback(async (phone, why) => { const p = normPhone(phone); if (!/^01\d{9}$/.test(p) && p.length < 8) return say('Enter a valid phone number'); await setFw(f => ({ ...f, blocked: { ...(f.blocked || {}), [p]: { t: Date.now(), why: (why || '').slice(0, 80) } } })); say(p + ' blocked') }, [setFw, say])
-  const unblock = useCallback(async phone => { const p = normPhone(phone); await setFw(f => { const b = { ...(f.blocked || {}) }; delete b[p]; return { ...f, blocked: b } }); say(p + ' unblocked') }, [setFw, say])
+  const genuine = useCallback(async o => { if (await setFw(f => ({ ...f, ok: { ...(f.ok || {}), [o.id]: Date.now() } }))) say(`#${o.order_no} marked as genuine`) }, [setFw, say])
+  const unconfirm = useCallback(async o => { if (await setFw(f => { const ok = { ...(f.ok || {}) }; delete ok[o.id]; return { ...f, ok } })) say('Check undone') }, [setFw, say])
+  const block = useCallback(async (phone, why) => { const p = normPhone(phone); if (!/^01\d{9}$/.test(p) && p.length < 8) return say('Enter a valid phone number'); const done = await setFw(f => ({ ...f, blocked: { ...(f.blocked || {}), [p]: { t: Date.now(), why: (why || '').slice(0, 80) } } })); if (done) say(p + ' blocked'); return done }, [setFw, say])
+  const unblock = useCallback(async phone => { const p = normPhone(phone); if (await setFw(f => { const b = { ...(f.blocked || {}) }; delete b[p]; return { ...f, blocked: b } })) say(p + ' unblocked') }, [setFw, say])
   const cancelFake = useCallback(async (o, alsoBlock) => {
     if (!confirm(`Cancel order #${o.order_no} as a fake order?${alsoBlock ? '\n\nThe number ' + (o.address?.phone || '') + ' will also be blocked.' : ''}`)) return false
     const { error } = await updateOrder(o.id, { status: 4 })
     if (error) { say(error.message); return false }
     logScan({ kind: 'order', ref: o.id, code: o.order_no, action: 'cancel-fake' })
-    if (alsoBlock && o.address?.phone) await block(o.address.phone, 'Fake order #' + o.order_no)
-    say(`#${o.order_no} cancelled as fake`); reload(); return true
+    const blocked = alsoBlock && o.address?.phone ? await block(o.address.phone, 'Fake order #' + o.order_no) : true
+    say(`#${o.order_no} cancelled as fake${blocked ? '' : ', but the number was NOT blocked. Try again in Fake orders.'}`); reload(); return true
   }, [block, reload, say])
   return { genuine, unconfirm, block, unblock, cancelFake }
 }
@@ -218,7 +272,7 @@ function useEvents(kind, ref) {
     setEv(local)
     if (!dbLog || !sb || ref == null) return
     sb.from('scan_events').select('created_at,action,ok,note').eq('kind', kind).eq('ref', String(ref)).order('created_at', { ascending: false }).limit(40)
-      .then(({ data, error }) => { if (!live) return; if (error) { dbLog = false; return } setEv((data || []).map(e => ({ t: +new Date(e.created_at), action: e.action, ok: e.ok, note: e.note }))) }, () => {})
+      .then(({ data, error }) => { if (!live) return; if (error) { if (noTable(error)) dbLog = false; return } setEv((data || []).map(e => ({ t: +new Date(e.created_at), action: e.action, ok: e.ok, note: e.note }))) }, () => {})
     return () => { live = false }
   }, [kind, ref])
   return ev
@@ -252,7 +306,7 @@ export function ProductTrace({ p, d, say, openOrder, shopName }) {
     {T.open.length > 0 && <><h3>Waiting to be sent</h3><div className="cd lst">{T.open.map(x => <button className="rw" key={x.o.id} onClick={() => openOrder?.(x.o.id)}><span className="g1"><b>#{x.o.order_no} · {x.o.address?.name || 'Customer'}</b><small>×{x.q}{x.v && x.v !== 'Standard' ? ' · ' + x.v : ''} · {ago(x.o.created_at)}</small></span><span className={'pl s' + (x.o.status || 0)}>{STEPS[x.o.status || 0]}</span><Ic n="chev" s={16} /></button>)}</div></>}
     <h3>Trace</h3>
     <ol className="tx-tl">{tl.map(([t, txt, ic, o], i) => <li key={i}><i><Ic n={ic === 'scan' ? 'scan' : ic} s={14} /></i><span>{o && openOrder ? <button className="lk" onClick={() => openOrder(o.id)}>{txt}</button> : txt}<small>{fmt(t)}</small></span></li>)}</ol>
-    {ev && !dbLog && <div className="a-p mut">Scans are kept on this device only. Run <b>supabase-trace.sql</b> to share the scan history between all admins.</div>}
+    {ev && !dbLog && <div className="a-p mut">Scans are kept on this device only. Run <b>supabase-launch-v7.sql</b> to share the scan history between all admins.</div>}
   </div>
 }
 export function ProductTraceModal({ p, d, say, openOrder, onClose }) {
@@ -267,25 +321,40 @@ const MODE_TIP = { look: 'Scan any product or parcel label to see everything abo
 export function ScanFlow({ d, risk, setFw, reload, say, openOrder, mode0 = 'look', code0, onClose }) {
   const [mode, setMode] = useState(mode0), [cam, setCam] = useState(() => !code0 && !matchMedia('(pointer:fine)').matches), [res, setRes] = useState(null), [pack, setPack] = useState(null), [tick, setTick] = useState({}), [to, setTo] = useState(2), [log, setLog] = useState([]), [txt, setTxt] = useState(''), [stockN, setStockN] = useState({}), [flash, setFlash] = useState('')
   const ix = useMemo(() => scanIndex(d.products, d.orders), [d.products, d.orders])
-  const pend = useRef({}), known = useRef({}), moved = useRef({}), seq = useRef(0), timer = useRef(0), rl = useRef(0), dRef = useRef(d), inp = useRef(null)
+  const pend = useRef({}), known = useRef({}), moved = useRef({}), saving = useRef(false), busyShip = useRef(new Set()), seq = useRef(0), timer = useRef(0), rl = useRef(0), dRef = useRef(d), inp = useRef(null)
   dRef.current = d
   const later = useCallback(() => { clearTimeout(rl.current); rl.current = setTimeout(reload, 1500) }, [reload])
   const note = (ok, text, kind) => { beep(ok); setFlash(ok ? 'ok' : 'bad'); setTimeout(() => setFlash(''), 450); setLog(l => [{ id: ++seq.current, t: Date.now(), ok, text, kind }, ...l].slice(0, 60)) }
   const flushStock = useCallback(async () => {
-    const q = pend.current; pend.current = {}
-    for (const [id, n] of Object.entries(q)) {
+    if (saving.current) return // the running save picks up new scans itself
+    saving.current = true
+    let id
+    while ((id = Object.keys(pend.current)[0])) {
+      const n = pend.current[id]; delete pend.current[id]
       const p = dRef.current.products.find(x => String(x.id) === id); if (!p) continue
-      // the last value written here wins over a list that has not reloaded yet, so quick scans never lose a count
-      const next = (known.current[id] ?? (+p.stock || 0)) + n
-      const { data, error } = await sb.from('products').update({ stock: next }).eq('id', p.id).select('id,stock')
-      if (error || !data?.length) { say(error?.message || 'Stock not saved: no permission'); continue }
+      // Read the stock now and save only if it is still that number. A customer can buy between the two steps:
+      // then it is read again, so a sale is never overwritten and a scan is never lost.
+      let next = null, err = ''
+      for (let a = 0; a < 6 && next == null; a++) {
+        const r = await sb.from('products').select('stock').eq('id', p.id).maybeSingle()
+        if (r.error || !r.data) { err = r.error?.message || 'the product was not found'; break }
+        if (r.data.stock == null) { err = 'it has unlimited stock now'; break }
+        const w = await sb.from('products').update({ stock: r.data.stock + n }).eq('id', p.id).eq('stock', r.data.stock).select('stock')
+        if (w.error) { err = w.error.message; break }
+        if (w.data?.length) next = w.data[0].stock; else err = 'this account may not change stock'
+      }
+      if (next == null) {
+        say(`${p.name}: +${n} NOT saved (${/fetch|network|abort/i.test(err) ? 'no connection' : err})`)
+        setStockN(s => { const c = { ...s, [id]: (s[id] || 0) - n }; if (c[id] <= 0) delete c[id]; return c }) // the screen shows only what is really saved
+        continue
+      }
       known.current[id] = next
       logScan({ kind: 'product', ref: p.id, code: skuOf(p), action: 'stock', note: `+${n} → ${next}` })
     }
+    saving.current = false
     reload()
   }, [reload, say])
   useEffect(() => () => { clearTimeout(timer.current); clearTimeout(rl.current); if (Object.keys(pend.current).length) flushStock() }, [flushStock])
-  const hoOpen = o => (o.status || 0) < 2 && o.status !== 4 && (d.ho || []).some(h => String(h.order_id) === String(o.id) && (h.status === 'new' || h.status === 'packed'))
 
   const handle = useCallback(async raw => {
     const c = String(raw || '').trim(); if (!c) return
@@ -325,14 +394,19 @@ export function ScanFlow({ d, risk, setFw, reload, say, openOrder, mode0 = 'look
     }
     if (mode === 'ship') {
       if (r.kind !== 'order') return note(false, 'Scan a parcel label, not a product')
+      if (busyShip.current.has(it.id)) return // the same parcel is being saved right now
       // a parcel scanned twice before the list reloads is not updated twice
       const st = Math.max(it.status || 0, moved.current[it.id] ?? 0), rk = risk?.get(it.id)
       if (it.status === 4) return note(false, `#${it.order_no} is cancelled: keep the parcel`)
       if (st >= to) return note(false, `#${it.order_no} is already ${STEPS[st]}`)
       if (to >= 2 && rk && (rk.level === 'high' || rk.level === 'blocked')) return note(false, `#${it.order_no} held: possible fake order. Confirm it first.`)
       if (to === 2 && modeOf(it) === 'courier' && !it.courier_tracking) return note(false, `#${it.order_no} held: book the courier first`)
-      if (to >= 2 && hoOpen(it)) return note(false, `#${it.order_no} held: a seller has not handed over yet`)
+      // dRef: always the newest pickups, so a code the seller entered a moment ago counts straight away
+      const held = pickupBlock(it, to, dRef.current)
+      if (held) return note(false, held)
+      busyShip.current.add(it.id)
       const { error } = await updateOrder(it.id, { status: to })
+      busyShip.current.delete(it.id)
       if (error) return note(false, `#${it.order_no}: ${error.message}`)
       moved.current[it.id] = to
       logScan({ kind: 'order', ref: it.id, code: c, action: 'status', note: STEPS[to] })
@@ -354,7 +428,7 @@ export function ScanFlow({ d, risk, setFw, reload, say, openOrder, mode0 = 'look
     <div className="a-p mut tx-tip">{MODE_TIP[mode]}</div>
     {mode === 'ship' && <div className="seg tx-to" role="radiogroup" aria-label="New status">{[1, 2, 3].map(s => <button key={s} role="radio" aria-checked={to === s} className={to === s ? 'on' : ''} onClick={() => { setTo(s) }}>{STEPS[s]}</button>)}</div>}
     {cam ? <Camera on={cam} paused={false} onCode={handle} /> : <button type="button" className="tx-camoff" onClick={() => setCam(true)}><Ic n="scan" s={30} /><b>Turn on camera</b><small>Or type the code / use a handheld scanner below</small></button>}
-    <form className="tx-in" onSubmit={submit}><label className="sr"><Ic n="barcode" s={18} /><input ref={inp} className="in" autoFocus={!cam} autoComplete="off" autoCapitalize="characters" spellCheck="false" enterKeyHint="go" placeholder="Type or scan a code (EM-…, EMO-…, order no.)" aria-label="Code" value={txt} onChange={e => setTxt(e.target.value)} /></label><button className="bt sm" disabled={!txt.trim()}>Go</button>{cam && <button type="button" className="bt g sm" onClick={() => setCam(false)}>Camera off</button>}</form>
+    <form className="tx-in" onSubmit={submit}><label className="sr"><Ic n="barcode" s={18} /><input ref={inp} className="in" autoFocus={!cam} autoComplete="off" autoCapitalize="characters" spellCheck="false" enterKeyHint="go" placeholder="Type or scan a code (EM-…, EMO-…, order no.)" aria-label="Code" value={txt} onChange={e => setTxt(e.target.value)} /></label><button className="bt sm" disabled={!txt.trim()}>Go</button><PhotoScan onCode={handle} onFail={t => note(false, t)} />{cam &&<button type="button" className="bt g sm" onClick={() => setCam(false)}>Camera off</button>}</form>
 
     {mode === 'pack' && (packO ? <div className="cd tx-pack">
       <div className="tx-rh"><span className="g1"><b>Packing #{packO.order_no}</b><small>{packO.address?.name} · {packed}/{need} items checked</small></span><span className={'pl s' + (packO.status || 0)}>{STEPS[packO.status || 0] || 'Cancelled'}</span></div>
@@ -376,6 +450,8 @@ function OrderQuick({ o, r, d, setFw, reload, say, onOpen }) {
   const st = o.status || 0, [busy, setBusy] = useState(false), its = o.items || []
   const next = async () => {
     if (st >= 3 || o.status === 4) return
+    const held = pickupBlock(o, st + 1, d)
+    if (held) return say(held)
     if (st + 1 >= 2 && r && (r.level === 'high' || r.level === 'blocked') && !confirm('This looks like a fake order. Send it out anyway?')) return
     setBusy(true); const { error } = await updateOrder(o.id, { status: st + 1 }); setBusy(false)
     if (error) return say(error.message)
@@ -439,10 +515,10 @@ function FraudBoard({ d, risk, setFw, reload, say, openOrder }) {
     <div className="cd tx-how"><Ic n="shield" s={20} /><div className="a-p">Each open order gets a risk score from its history: earlier cancellations, refused deliveries, repeat orders, vague addresses, made-up names and big cash-on-delivery totals. <b>Nothing is cancelled automatically.</b> Ask the customer to confirm on WhatsApp, then mark it genuine or cancel it. Parcels of high-risk orders are held by the scanner until you confirm them.</div></div>
     <div className="seg tx-ff" role="tablist" aria-label="Risk filter">{FF.map(([k, l]) => <button key={k} role="tab" aria-selected={f === k} className={f === k ? 'on' : ''} onClick={() => setF(k)}>{l}<em>{k === 'blocked' ? blocked.length : k === 'all' ? open.length : k === 'high' ? S.hi : k === 'med' ? S.md : open.filter(x => x.r.level === 'ok').length}</em></button>)}</div>
     {f === 'blocked' ? <div className="cd">
-      <form className="tl" onSubmit={async e => { e.preventDefault(); await A.block(num, why); setNum(''); setWhy('') }}><input className="in" inputMode="tel" placeholder="Phone number to block" value={num} onChange={e => setNum(e.target.value)} aria-label="Phone number" /><input className="in" placeholder="Reason (optional)" maxLength={80} value={why} onChange={e => setWhy(e.target.value)} aria-label="Reason" /><button className="bt" disabled={normPhone(num).length < 8}>Block</button></form>
+      <form className="tl" onSubmit={async e => { e.preventDefault(); if (await A.block(num, why)) { setNum(''); setWhy('') } }}><input className="in" inputMode="tel" placeholder="Phone number to block" value={num} onChange={e => setNum(e.target.value)} aria-label="Phone number" /><input className="in" placeholder="Reason (optional)" maxLength={80} value={why} onChange={e => setWhy(e.target.value)} aria-label="Reason" /><button className="bt" disabled={normPhone(num).length < 8}>Block</button></form>
       {blocked.map(([ph, v]) => <div className="rw" key={ph}><span className="g1"><b>{ph}</b><small>{v?.why || 'Blocked'}{v?.t ? ' · ' + ago(v.t) : ''}</small></span><a className="ib3 wa" href={wa(ph)} target="_blank" rel="noopener noreferrer" aria-label="WhatsApp"><Ic n="chat" s={16} /></a><button className="bt g sm" onClick={() => A.unblock(ph)}>Unblock</button></div>)}
       {!blocked.length && <div className="a-p mut">No blocked numbers. Cancel a fake order with “also block number” ticked, or add one above.</div>}
-      <div className="a-p mut">Blocked numbers are flagged in the admin. Run <b>supabase-trace.sql</b> once to also stop them at checkout.</div>
+      <div className="a-p mut">Blocked numbers are flagged in the admin. Run <b>supabase-launch-v7.sql</b> once to also stop them at checkout.</div>
     </div>
       : <div className="tx-rl">{list.map(({ o, r }) => <div key={o.id} className={'cd tx-row ' + r.level}>
         <button className="tx-rm" onClick={() => setEx(ex === o.id ? null : o.id)} aria-expanded={ex === o.id}><span className="tx-score sm" style={{ '--v': r.score }}><b>{r.score}</b></span><span className="g1"><b>{o.address?.name || 'Customer'} · #{o.order_no}</b><small>{r.why.filter(w => w[1] > 0).slice(0, 2).map(w => w[0]).join(' · ') || 'No warning signs'}</small></span><span className="rt"><b>{taka(o.total)}</b><small>{o.payment_status === 'paid' ? 'Paid' : 'COD'} · {ago(o.created_at)}</small></span></button>
@@ -499,6 +575,6 @@ function ShipLabels({ d, risk }) {
     <div className="a-p sum"><label className="tx-ck"><input type="checkbox" checked={all} onChange={() => setSel(all ? new Set() : new Set(list.map(o => o.id)))} />Select all {list.length}</label> · 4×6 inch (100×150 mm) labels with a barcode and QR. Scan them in <b>Update orders</b> to move parcels on.</div>
     <div className="cd lst">{list.map(o => { const r = risk?.get(o.id), cod = o.payment_status === 'paid' ? 0 : +o.total || 0; return <label className={'rw tx-cr' + (sel.has(o.id) ? ' on' : '')} key={o.id}><span className="tx-ck"><input type="checkbox" checked={sel.has(o.id)} onChange={() => tog(o.id)} /></span><span className="g1"><b>#{o.order_no} · {o.address?.name || 'Customer'}</b><small>{(o.items || []).reduce((a, i) => a + (+i.qty || 1), 0)} items · {cod ? 'COD ' + taka(cod) : 'Paid'} · {modeOf(o) === 'courier' ? (o.courier_tracking ? (o.courier_name || 'Courier') + ' ' + o.courier_tracking : 'Courier not booked') : 'Everymarkt rider'}</small></span>{r && ['high', 'blocked', 'med'].includes(r.level) && <span className={'pl ' + RISK_LVL[r.level][1]}>{RISK_LVL[r.level][0]}</span>}</label> })}
       {!list.length && <div className="a-p mut pad">No orders in “{STEPS[st]}”.</div>}</div>
-    <div className={'tx-bar2' + (sel.size ? ' on' : '')}><b>{sel.size} selected</b><button className="bt" disabled={!sel.size} onClick={() => { printShippingLabels(chosen); chosen.forEach(o => logScan({ kind: 'order', ref: o.id, code: o.order_no, action: 'label' })) }}><Ic n="print" s={17} />Shipping labels</button><button className="bt g" disabled={!sel.size} onClick={() => printPickList(chosen, d.products)}><Ic n="receipt" s={17} />Pick list</button></div>
+    <div className={'tx-bar2' + (chosen.length ? ' on' : '')}><b>{chosen.length} selected</b><button className="bt" disabled={!chosen.length} onClick={() => { printShippingLabels(chosen); chosen.forEach(o => logScan({ kind: 'order', ref: o.id, code: o.order_no, action: 'label' })) }}><Ic n="print" s={17} />Shipping labels</button><button className="bt g" disabled={!chosen.length} onClick={() => printPickList(chosen, d.products)}><Ic n="receipt" s={17} />Pick list</button></div>
   </>
 }

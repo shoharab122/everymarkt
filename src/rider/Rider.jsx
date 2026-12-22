@@ -546,7 +546,7 @@ function JobView({ j, ops, pos, onBack, reload, say }) {
   const c = counts(j), ready = c.got >= c.n, st = j.status, cu = j.customer || {}, hasMap = okLL(cu.lat, cu.lng) || !!mapEmbed(cu.address, cu.lat, cu.lng)
   // header floats over the live map only. Over the Google address map it collided with Google's own place card.
   const overMap = okLL(cu.lat, cu.lng)
-  const refresh = async () => { if (spin) return; setSpin(true); try { await reload() } finally { setSpin(false) } }
+  const refresh = async () => { if (spin) return; setSpin(true); try { await reload(true) } finally { setSpin(false) } }
   useEffect(() => { // keep the screen awake while delivering (the phone drops the lock when the screen turns off, so ask again)
     if (st !== 'out' || !navigator.wakeLock) return
     let lock, gone = false
@@ -555,7 +555,7 @@ function JobView({ j, ops, pos, onBack, reload, say }) {
     return () => { gone = true; document.removeEventListener('visibilitychange', get); lock?.release?.().catch?.(() => {}) }
   }, [st])
   useEffect(() => { const t = setInterval(() => { if (live()) reload() }, 10000); return () => clearInterval(t) }, [reload])
-  const run = async (fn, ok) => { setBusy(true); setErr(''); try { await fn(); if (ok) say(ok); await reload() } catch (x) { setErr(msg(x)) } setBusy(false) }
+  const run = async (fn, ok) => { setBusy(true); setErr(''); try { await fn(); if (ok) say(ok); await reload(true) } catch (x) { setErr(msg(x)) } setBusy(false) }
   const steps = ['Accept', 'Collect', 'Deliver'], at = st === 'assigned' ? 0 : st === 'accepted' ? 1 : 2
   const kmTo = pos && okLL(cu.lat, cu.lng) ? havKm(pos.lat, pos.lng, +cu.lat, +cu.lng) : null
   const slide = useMapSlide(hasMap)
@@ -599,7 +599,9 @@ function JobView({ j, ops, pos, onBack, reload, say }) {
       {(st === 'assigned' || st === 'accepted') && <section className="rx-sec"><h3>1 · Collect {c.n > 1 ? `(${c.got}/${c.n})` : ''}</h3><Pickups j={j} ops={ops} />
         {st === 'accepted' && <><button className="rx-btn wide" disabled={busy || !ready} onClick={() => run(() => startJob(j.id), 'Delivery started. The customer has been told you are on the way.')}><Ico n="bike" s={20} />{ready ? 'Start delivery' : `Waiting for parcels (${c.got}/${c.n})`}</button>
           {!ready && <p className="rx-mut center">This updates by itself when a seller confirms your pickup code.</p>}
-          <button className="rx-link" onClick={() => setSheet('decline')}>I can't do this job</button></>}
+          {/* once a parcel is in the rider's hands the job cannot simply be handed back */}
+          {c.got > 0 ? <p className="rx-mut center">You already have a parcel for this job. If you cannot continue, call Everymarkt support.</p>
+            : <button className="rx-link" onClick={() => setSheet('decline')}>I can't do this job</button>}</>}
       </section>}
 
       <section className="rx-sec"><h3>{st === 'out' ? 'Deliver to' : '2 · Deliver to'}</h3>
@@ -610,12 +612,12 @@ function JobView({ j, ops, pos, onBack, reload, say }) {
         <div className="rx-items">{(j.items || []).map((i, k) => <div key={k}><span className="rx-th">{i.image_url ? <img src={i.image_url} alt="" loading="lazy" decoding="async" /> : <Ico n="box" s={18} />}</span><span className="rx-it">{i.name}{i.variant && i.variant !== 'Standard' ? <small>{i.variant}</small> : null}</span><em>×{i.qty}</em></div>)}</div>
       </section>
 
-      {st === 'out' && <><Deliver j={j} ops={ops} onDone={() => { onBack(); reload() }} say={say} /><button className="rx-link bad" onClick={() => setSheet('fail')}>Could not deliver</button></>}
+      {st === 'out' && <><Deliver j={j} ops={ops} onDone={() => { onBack(); reload(true) }} say={say} /><button className="rx-link bad" onClick={() => setSheet('fail')}>Could not deliver</button></>}
       {telHref(ops.support_phone) && <a className="rx-help" href={telHref(ops.support_phone)}><Ico n="phone" s={16} />Problem? Call Everymarkt support</a>}
       </div>
     </div>
-    {sheet === 'decline' && <ReasonSheet title="Why can't you take this job?" reasons={DECLINE} cta="Decline job" onClose={() => setSheet('')} onPick={async r => { await declineJob(j.id, r); setSheet(''); say('Job returned to Everymarkt'); onBack(); reload() }} />}
-    {sheet === 'fail' && <ReasonSheet title="What happened?" reasons={FAIL} cta="Report and keep the parcel" danger onClose={() => setSheet('')} onPick={async r => { await failJob(j.id, r); setSheet(''); say('Reported. Keep the parcel safe and bring it back to Everymarkt.'); onBack(); reload() }} />}
+    {sheet === 'decline' && <ReasonSheet title="Why can't you take this job?" reasons={DECLINE} cta="Decline job" onClose={() => setSheet('')} onPick={async r => { await declineJob(j.id, r); setSheet(''); say('Job returned to Everymarkt'); onBack(); reload(true) }} />}
+    {sheet === 'fail' && <ReasonSheet title="What happened?" reasons={FAIL} cta="Report and keep the parcel" danger onClose={() => setSheet('')} onPick={async r => { await failJob(j.id, r); setSheet(''); say('Reported. Keep the parcel safe and bring it back to Everymarkt.'); onBack(); reload(true) }} />}
   </div>
 }
 
@@ -657,7 +659,7 @@ const Find = memo(function Find({ data, say, reload, onOpen }) {
   const load = useCallback(() => getPool().then(r => { setRows(r); setErr('') }, x => { setErr(msg(x)); setRows(p => p || []) }), [])
   // only ask the server while open jobs are switched on (it used to poll every 15 s even when they were off)
   useEffect(() => { if (!pool) return; load(); const t = setInterval(() => { if (live()) load() }, 15000); return () => clearInterval(t) }, [load, pool])
-  const take = async o => { setBusy(o.order_id); setErr(''); try { const id = await claimJob(o.order_id); say(`Job #${o.order_no} is yours`); await reload(); onOpen(id) } catch (x) { setErr(msg(x)); load() } setBusy('') }
+  const take = async o => { setBusy(o.order_id); setErr(''); try { const id = await claimJob(o.order_id); say(`Job #${o.order_no} is yours`); await reload(true); onOpen(id) } catch (x) { setErr(msg(x)); load() } setBusy('') }
   if (!data.ops?.pool) return <div className="rx-empty"><span><Ico n="search" s={30} /></span><b>Everymarkt assigns your jobs</b><p>You get a notification when a new job is assigned to you.</p></div>
   return <>
     <div className="rx-hrow"><h2 className="rx-h2">Near you {rows?.length > 0 && <em>{rows.length}</em>}</h2><button className="rx-ib sm" aria-label="Refresh" onClick={load}><Ico n="refresh" s={18} /></button></div>
@@ -718,10 +720,10 @@ const Me = memo(function Me({ data, user, logout }) {
 function RiderApp({ user, logout }) {
   const [data, setData] = useState(null), [err, setErr] = useState(''), [tab, setTab] = useState('jobs'), [open, setOpen] = useState(null), [duty, setDutyBusy] = useState(false), [q, setQ] = useState(''), [spin, setSpin] = useState(false)
   const [toast, say] = useToast(), online = useOnline(), seen = useRef(null), scr = useRef(null), sig = useRef('')
-  const load = useCallback(async () => {
+  const load = useCallback(async fresh => {
     try {
       // the list refreshes every 20 s: when nothing changed, the screen is not redrawn at all
-      const d = await getJobs(), sg = JSON.stringify(d)
+      const d = await getJobs(fresh === true), sg = JSON.stringify(d)
       if (sg !== sig.current) { sig.current = sg; setData(d) }
       setErr('')
       const ids = new Set((d.active || []).map(j => j.id))
@@ -734,7 +736,7 @@ function RiderApp({ user, logout }) {
     const t = setInterval(() => { if (live()) load() }, 20000)
     const vis = () => { if (live()) load() }
     document.addEventListener('visibilitychange', vis); addEventListener('online', vis)
-    const off = onNotification(user.id, () => load()) // instant refresh when Everymarkt assigns a job
+    const off = onNotification(user.id, () => load(true)) // instant refresh when Everymarkt assigns a job
     return () => { clearInterval(t); document.removeEventListener('visibilitychange', vis); removeEventListener('online', vis); off() }
   }, [load, user.id])
   const onDuty = !!data?.me?.on_duty
@@ -761,7 +763,7 @@ function RiderApp({ user, logout }) {
     if (!online) return say('No internet. Connect first, then go online.')
     if (onDuty && (data?.active || []).some(j => j.status === 'out') && !confirm('You have a parcel out for delivery. Go offline anyway?')) return
     navigator.vibrate?.(30)
-    setDutyBusy(true); try { await setDuty(!onDuty); say(onDuty ? 'You are offline' : 'You are online. New jobs will buzz.'); await load() } catch (x) { say(msg(x)) } setDutyBusy(false)
+    setDutyBusy(true); try { await setDuty(!onDuty); say(onDuty ? 'You are offline' : 'You are online. New jobs will buzz.'); await load(true) } catch (x) { say(msg(x)) } setDutyBusy(false)
   }
   const top = () => { scr.current?.scrollTo?.(0, 0); try { window.scrollTo(0, 0) } catch { /* old browsers */ } }
   // tabs slide toward the side they sit on in the bottom bar; a job slides in from the right and back out
@@ -772,9 +774,10 @@ function RiderApp({ user, logout }) {
   const goR = useRef(go); goR.current = go
   const goFind = useCallback(() => goR.current('find'), []), goEarn = useCallback(() => goR.current('earn'), [])
   const openFromFind = useCallback(id => swap('fwd', () => { setTab('jobs'); setOpen(id); top() }), []) // eslint-disable-line react-hooks/exhaustive-deps
-  const refresh = async () => { if (spin) return; setSpin(true); await load(); setSpin(false) }
+  const refresh = async () => { if (spin) return; setSpin(true); await load(true); setSpin(false) }
   const job = open && data?.active?.find(j => j.id === open)
-  useEffect(() => { if (open && data && !job) setOpen(null) }, [open, data, job])
+  // the job left the list while it was open: cancelled, or Everymarkt gave it to another rider. Say so, the parcel may be in the rider's hands
+  useEffect(() => { if (open && data && !job) { setOpen(null); say('This job was cancelled or given to another rider. If you have the parcel, call Everymarkt.'); navigator.vibrate?.([200, 80, 200]) } }, [open, data, job, say])
   // opening or leaving a job starts at the top (it used to open halfway down, wherever the home list was scrolled)
   useEffect(() => { try { window.scrollTo(0, 0) } catch { /* old browsers */ } }, [open])
   const nActive = data?.active?.length || 0, pool = !!data?.ops?.pool

@@ -39,9 +39,9 @@ small{color:var(--mut);display:block;font-size:.8rem}
 .adm :focus-visible{outline:2px solid var(--p2);outline-offset:2px}
 
 /* ---------- sign-in (and "no access" / "not configured") ---------- */
-.adm:has(.lg){background:radial-gradient(120% 60% at 50% -8%,#d9480f 0,#e04a14 48%,#d9480f 100%)}
-.adm:has(.lg)::before{opacity:.38}
-.adm:has(.lg)::after{content:'';position:fixed;inset:0;z-index:-1;pointer-events:none;background-image:radial-gradient(#ffffff2e 1.2px,#0000 1.6px);background-size:24px 24px;-webkit-mask-image:linear-gradient(#000,#0000 55%);mask-image:linear-gradient(#000,#0000 55%)}
+.adm:has(.ctr>.lg){background:radial-gradient(120% 60% at 50% -8%,#d9480f 0,#e04a14 48%,#d9480f 100%)}
+.adm:has(.ctr>.lg)::before{opacity:.38}
+.adm:has(.ctr>.lg)::after{content:'';position:fixed;inset:0;z-index:-1;pointer-events:none;background-image:radial-gradient(#ffffff2e 1.2px,#0000 1.6px);background-size:24px 24px;-webkit-mask-image:linear-gradient(#000,#0000 55%);mask-image:linear-gradient(#000,#0000 55%)}
 .ctr:has(.lg){padding:calc(24px + env(safe-area-inset-top)) 18px calc(24px + env(safe-area-inset-bottom))}
 .lg{width:100%;max-width:400px;display:grid;gap:14px;padding:24px 22px 22px;border-radius:30px;
   background:
@@ -1025,7 +1025,7 @@ html.adm-on body{position:fixed;inset:0;width:100%}
 }
 @media(prefers-reduced-motion:reduce){.adm *{animation:none!important;transition:none!important}}
 
-.adm:has(.lg){background:radial-gradient(120% 60% at 50% -8%,#ff7a3d 0,#f05722 45%,#d9480f 100%)}
+.adm:has(.ctr>.lg){background:radial-gradient(120% 60% at 50% -8%,#ff7a3d 0,#f05722 45%,#d9480f 100%)}
 .adm h1,.adm h2{letter-spacing:-.4px}
 
 /* =====================================================================
@@ -1181,4 +1181,7 @@ button.rw[disabled]{cursor:default;opacity:.65}
 .tx-scan .mc{display:flex;flex-direction:column;gap:12px}.tx-scan .mc>*{flex-shrink:0}.tx-scan .mc>h3{margin:4px 0 -4px}
 .tx-scan .tx-modes,.tx-scan .tx-to{align-self:flex-start}
 .tx-cam{aspect-ratio:auto;height:min(64vw,44dvh,420px)}
-@media(max-width:899px){.tx-cam{aspect-ratio:auto;height:min(78vw,42dvh)}}
+@media(max-width:899px){.tx-cam{aspect-ratio:auto;height:min(78vw,42dvh)}}/* camera blocked: message + Try again stacked; photo fallback button */
+.tx-msg.er{flex-direction:column;gap:12px;padding:0 6px}
+.tx-msg.er .bt{min-height:38px}
+.tx-photo{cursor:pointer;position:relative}.tx-photo.busy{opacity:.7;pointer-events:none}

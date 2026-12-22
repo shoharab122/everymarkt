@@ -31,6 +31,16 @@ export const supabase = url && key ? createClient(url, key, {
   global: { fetch: pkFetch },
   realtime: { params: { eventsPerSecond: 5 } },
 }) : null
+// The storefront reads its products as a plain customer, never with the account that is signed in. An admin or seller account may
+// read more rows (hidden, paused, waiting for review), and an expired login makes a read fail: neither may change what the store shows.
+const shopDb = url && key ? createClient(url, key, {
+  auth: { persistSession: false, autoRefreshToken: false, detectSessionInUrl: false, storageKey: 'pk-guest' },
+  global: { fetch: (u, o = {}) => pkFetch(u, { ...o, cache: 'no-store' }) },
+}) : null
+// Admin and Seller Centre call this after a product was changed. Store tabs open in the same browser update at once;
+// gone = ids that were deleted or hidden, they leave the screen without waiting for the network.
+let bc
+export const productsChanged = (gone = []) => { try { bc = bc || new BroadcastChannel('pk-products'); bc.postMessage({ gone: gone.map(String) }) } catch { /* not supported */ } }
 // Offline/demo mode (no Supabase, localStorage only) is allowed ONLY in local development.
 // In a production build a missing config fails loudly instead of letting anyone "log in".
 const DEV = !!import.meta.env.DEV
@@ -66,12 +76,66 @@ export async function deleteCategory(id) {
   if (!DEV) throw new Error(NEEDS_SETUP)
   sv('ms_cats', ls('ms_cats', []).filter(c => c.id !== id))
 }
+// One rule for "customers may see and buy this": not hidden, and a seller's first photos are approved.
+export const onSale = p => !!p && p.is_active !== false && !(p.shop_id && !p.image_url && (p.photo_status === 'pending' || p.photo_status === 'rejected'))
+// Shops that are open right now (supabase-store-v8.sql). The database already hides a paused shop from customers; an admin may
+// read everything, so this keeps the store the same for an admin as for everybody else. null = not known, then nothing is hidden here.
+let noShopFn = false
+async function liveShops() {
+  if (noShopFn) return null
+  try { const { data, error } = await shopDb.rpc('pk_live_shops'); if (error?.code === 'PGRST202') noShopFn = true; return !error && Array.isArray(data) ? new Set(data.map(String)) : null } catch { return null }
+}
+const inShop = (p, shops) => !p.shop_id || !shops || shops.has(String(p.shop_id))
+const PAGE = 1000 // Supabase never returns more than 1,000 rows at once: a bigger catalogue is read page by page
 export async function getProducts() {
   if (supabase) {
-    try { const { data, error } = await supabase.from('products').select('*').or('is_active.is.null,is_active.eq.true').order('created_at', { ascending: false }); if (!error && data) return data.filter(p => p.is_active !== false) } catch {}
-    return null
+    try {
+      const all = new Map(), shops = liveShops()
+      for (let at = 0; at < 50 * PAGE; at += PAGE) {
+        const { data, error } = await shopDb.from('products').select('*').or('is_active.is.null,is_active.eq.true').order('created_at', { ascending: false }).order('id').range(at, at + PAGE - 1)
+        if (error || !data) return null // half a catalogue must never replace a full one
+        for (const p of data) if (onSale(p)) all.set(String(p.id), p)
+        if (data.length < PAGE) break
+      }
+      const open = await shops
+      return [...all.values()].filter(p => inShop(p, open))
+    } catch { return null }
   }
   return DEV ? ls('ms_prods', []) : null
+}
+// The newest version of a few products, straight from the database.
+// → Map(id → product). An id that is missing was removed, hidden or is not approved. undefined = could not check (no connection).
+export async function getProductsByIds(ids) {
+  const want = [...new Set((ids || []).map(String))]
+  if (!supabase) { const m = new Map((DEV ? ls('ms_prods', []) : []).map(p => [String(p.id), p])); return new Map(want.filter(id => onSale(m.get(id))).map(id => [id, m.get(id)])) }
+  const ok = want.filter(id => isUuid(id) || /^\d{1,18}$/.test(id)), m = new Map()
+  if (!ok.length) return m
+  try {
+    const shops = liveShops()
+    for (let i = 0; i < ok.length; i += 100) {
+      const { data, error } = await shopDb.from('products').select('*').in('id', ok.slice(i, i + 100))
+      if (error || !data) return undefined
+      for (const p of data) if (onSale(p)) m.set(String(p.id), p)
+    }
+    const open = await shops
+    for (const [id, p] of m) if (!inShop(p, open)) m.delete(id)
+    return m
+  } catch { return undefined }
+}
+// Only the ids of everything customers can see now: a small, cheap check that finds deleted products even when a live update was missed.
+// → Set(id), or undefined when it could not be checked
+export async function getLiveIds() {
+  if (!supabase) return new Set((DEV ? ls('ms_prods', []) : []).filter(onSale).map(p => String(p.id)))
+  try {
+    const all = new Set()
+    for (let at = 0; at < 50 * PAGE; at += PAGE) {
+      const { data, error } = await shopDb.from('products').select('id').or('is_active.is.null,is_active.eq.true').order('id').range(at, at + PAGE - 1)
+      if (error || !data) return undefined
+      for (const p of data) all.add(String(p.id))
+      if (data.length < PAGE) break
+    }
+    return all
+  } catch { return undefined }
 }
 export async function addProduct(p) {
   const row = { variants: [{ label: 'Standard', mult: 1 }], features: ['100% original product', 'Packed with care'], rating: null, reviews: 0, is_active: true, ...p }
@@ -196,7 +260,14 @@ export async function placeOrder(o) {
   const address = cleanAddr(o?.address)
   if (supabase && o?.user_id && o.user_id !== 'local') {
     if (!items.length) throw new Error('Your cart is empty.')
+    const t0 = Date.now()
     const { data, error } = await supabase.rpc('place_order', { p_items: items, p_promo: promo, p_address: address, p_payment: 'Cash on Delivery' })
+    if (error && LOST.test(String(error.message))) {
+      // the reply got lost, but the order may have arrived. Look before the customer orders the same things twice.
+      const done = await justPlaced(String(o.user_id), items, t0)
+      if (done) return done
+      throw new Error('Your connection dropped. Check My orders first: if the order is there, do not place it again.')
+    }
     if (error) throw new Error(friendlyOrder(error)) // never pretend an order succeeded
     return data
   }
@@ -204,6 +275,18 @@ export async function placeOrder(o) {
   // local demo mode (development only)
   const order = { id: 'o' + Date.now(), order_no: 'MSD' + (10000 + Math.floor(Math.random() * 89999)), status: 0, created_at: new Date().toISOString(), ...o }
   sv('ms_orders', [order, ...ls('ms_orders', [])]); return order
+}
+const LOST = /failed to fetch|fetch failed|load failed|network|abort|timed? ?out/i
+const cartSig = l => (Array.isArray(l) ? l : []).map(i => `${i.id}|${i.variant || ''}|${Number(i.qty) || 1}`).sort().join(';')
+async function justPlaced(uid, items, since) {
+  for (let a = 0; a < 2; a++) {
+    await new Promise(r => setTimeout(r, 1500))
+    try {
+      const { data } = await supabase.from('orders').select('*').eq('user_id', uid).order('created_at', { ascending: false }).limit(3)
+      if (data) { const o = data.find(x => new Date(x.created_at).getTime() > since - 20000 && (x.status || 0) === 0 && cartSig(x.items) === cartSig(items)); if (o) return o; if (a) return null }
+    } catch { /* still offline */ }
+  }
+  return null
 }
 const friendlyOrder = e => {
   const m = String(e?.message || '')
@@ -213,7 +296,7 @@ const friendlyOrder = e => {
 }
 export async function getOrders(uid) {
   // .eq('user_id') is defense in depth on top of the RLS policy
-  if (supabase && uid && uid !== 'local') try { const { data, error } = await supabase.from('orders').select('*').eq('user_id', uid).order('created_at', { ascending: false }); if (!error) return data } catch {}
+  if (supabase && uid && uid !== 'local') try { const { data, error } = await supabase.from('orders').select('*').eq('user_id', uid).order('created_at', { ascending: false }); if (!error) return data; return null } catch { return null } // null = could not load: the screen keeps the orders it already shows
   return DEV ? ls('ms_orders', []) : []
 }
 
