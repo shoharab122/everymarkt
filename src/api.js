@@ -31,6 +31,16 @@ export const supabase = url && key ? createClient(url, key, {
   global: { fetch: pkFetch },
   realtime: { params: { eventsPerSecond: 5 } },
 }) : null
+// The storefront reads its products as a plain customer, never with the account that is signed in. An admin or seller account may
+// read more rows (hidden, paused, waiting for review), and an expired login makes a read fail: neither may change what the store shows.
+const shopDb = url && key ? createClient(url, key, {
+  auth: { persistSession: false, autoRefreshToken: false, detectSessionInUrl: false, storageKey: 'pk-guest' },
+  global: { fetch: (u, o = {}) => pkFetch(u, { ...o, cache: 'no-store' }) },
+}) : null
+// Admin and Seller Centre call this after a product was changed. Store tabs open in the same browser update at once;
+// gone = ids that were deleted or hidden, they leave the screen without waiting for the network.
+let bc
+export const productsChanged = (gone = []) => { try { bc = bc || new BroadcastChannel('pk-products'); bc.postMessage({ gone: gone.map(String) }) } catch { /* not supported */ } }
 // Offline/demo mode (no Supabase, localStorage only) is allowed ONLY in local development.
 // In a production build a missing config fails loudly instead of letting anyone "log in".
 const DEV = !!import.meta.env.DEV
@@ -73,7 +83,7 @@ export const onSale = p => !!p && p.is_active !== false && !(p.shop_id && !p.ima
 let noShopFn = false
 async function liveShops() {
   if (noShopFn) return null
-  try { const { data, error } = await supabase.rpc('pk_live_shops'); if (error?.code === 'PGRST202') noShopFn = true; return !error && Array.isArray(data) ? new Set(data.map(String)) : null } catch { return null }
+  try { const { data, error } = await shopDb.rpc('pk_live_shops'); if (error?.code === 'PGRST202') noShopFn = true; return !error && Array.isArray(data) ? new Set(data.map(String)) : null } catch { return null }
 }
 const inShop = (p, shops) => !p.shop_id || !shops || shops.has(String(p.shop_id))
 const PAGE = 1000 // Supabase never returns more than 1,000 rows at once: a bigger catalogue is read page by page
@@ -82,7 +92,7 @@ export async function getProducts() {
     try {
       const all = new Map(), shops = liveShops()
       for (let at = 0; at < 50 * PAGE; at += PAGE) {
-        const { data, error } = await supabase.from('products').select('*').or('is_active.is.null,is_active.eq.true').order('created_at', { ascending: false }).order('id').range(at, at + PAGE - 1)
+        const { data, error } = await shopDb.from('products').select('*').or('is_active.is.null,is_active.eq.true').order('created_at', { ascending: false }).order('id').range(at, at + PAGE - 1)
         if (error || !data) return null // half a catalogue must never replace a full one
         for (const p of data) if (onSale(p)) all.set(String(p.id), p)
         if (data.length < PAGE) break
@@ -103,13 +113,28 @@ export async function getProductsByIds(ids) {
   try {
     const shops = liveShops()
     for (let i = 0; i < ok.length; i += 100) {
-      const { data, error } = await supabase.from('products').select('*').in('id', ok.slice(i, i + 100))
+      const { data, error } = await shopDb.from('products').select('*').in('id', ok.slice(i, i + 100))
       if (error || !data) return undefined
       for (const p of data) if (onSale(p)) m.set(String(p.id), p)
     }
     const open = await shops
     for (const [id, p] of m) if (!inShop(p, open)) m.delete(id)
     return m
+  } catch { return undefined }
+}
+// Only the ids of everything customers can see now: a small, cheap check that finds deleted products even when a live update was missed.
+// → Set(id), or undefined when it could not be checked
+export async function getLiveIds() {
+  if (!supabase) return new Set((DEV ? ls('ms_prods', []) : []).filter(onSale).map(p => String(p.id)))
+  try {
+    const all = new Set()
+    for (let at = 0; at < 50 * PAGE; at += PAGE) {
+      const { data, error } = await shopDb.from('products').select('id').or('is_active.is.null,is_active.eq.true').order('id').range(at, at + PAGE - 1)
+      if (error || !data) return undefined
+      for (const p of data) all.add(String(p.id))
+      if (data.length < PAGE) break
+    }
+    return all
   } catch { return undefined }
 }
 export async function addProduct(p) {
