@@ -24,11 +24,13 @@ const LTrace = lazy(loadTrace)
 const LScan = lazy(() => loadTrace().then(m => ({ default: m.ScanFlow })))
 const LRisk = lazy(() => loadTrace().then(m => ({ default: m.RiskCard })))
 const LProdTrace = lazy(() => loadTrace().then(m => ({ default: m.ProductTraceModal })))
+import { ApproveCard, PathaoOrder, PathaoPage } from './Pathao.jsx'
+import { usePathao, needsYou, pathaoSoon } from './pathaoStore.js'
 import { HUB, RIDER_KM, COURIERS, COURIER_RATES, DELIVERY0, ZONE, modeOf, orderKm, orderZone, okLL, kmTxt, trackUrl, safeUrl, fresh, seenAgo } from '../lib/zone.js'
 
 const ago = d => { const m = Math.max(0, Math.round((Date.now() - new Date(d)) / 6e4)); return m < 1 ? 'Just now' : m < 60 ? m + 'm ago' : m < 1440 ? Math.floor(m / 60) + 'h ago' : Math.floor(m / 1440) + 'd ago' }
 const ini = n => (n || '?').trim().split(/\s+/).slice(0, 2).map(w => w[0]).join('').toUpperCase() || '?'
-const NEXT = ['Start processing', 'Send out for delivery', 'Mark as delivered']
+const NEXT = ['Approve order', 'Send out for delivery', 'Mark as delivered']
 const RANGES = [['all', 'All time'], ['today', 'Today'], ['7', 'Last 7 days'], ['30', 'Last 30 days']]
 const taka = n => '৳' + Math.round(+n || 0).toLocaleString()
 const STEPS = ['Placed', 'Processing', 'Out for delivery', 'Delivered']
@@ -43,7 +45,7 @@ const HO = { new: ['Seller packing', 's0'], packed: ['Ready for pickup', 's1'], 
 const OPS0 = { mode: 'pickup', hub_address: '', hours: 'Sat–Thu, 10am–6pm', pack_hours: 24, commission: 10, notice: '' }
 const hoOpen = (o, hs) => (o.status || 0) < 2 && o.status !== 4 && (hs || []).some(h => h.status === 'new' || h.status === 'packed')
 const readRiders = () => { try { const a = JSON.parse(localStorage.getItem('adm-riders') || '[]'); return Array.isArray(a) ? a.slice(0, 12) : [] } catch { return [] } }
-const NAV = [['dash', 'Overview'], ['orders', 'Orders'], ['trace', 'Scan & trace'], ['returns', 'Returns'], ['wish', 'Wishlist'], ['products', 'Products'], ['shops', 'Merchants'], ['photos', 'Photos'], ['riders', 'Riders'], ['cats', 'Categories'], ['promo', 'Promotions'], ['notify', 'Notify'], ['hero', 'Hero']]
+const NAV = [['dash', 'Overview'], ['orders', 'Orders'], ['trace', 'Scan & trace'], ['returns', 'Returns'], ['wish', 'Wishlist'], ['products', 'Products'], ['shops', 'Merchants'], ['photos', 'Photos'], ['riders', 'Riders'], ['pathao', 'Pathao'], ['cats', 'Categories'], ['promo', 'Promotions'], ['notify', 'Notify'], ['hero', 'Hero']]
 
 const ICN = {
   dash: <><rect x="3" y="3" width="7.5" height="9" rx="2.2" /><rect x="13.5" y="3" width="7.5" height="5.5" rx="2.2" /><rect x="13.5" y="12" width="7.5" height="9" rx="2.2" /><rect x="3" y="15.5" width="7.5" height="5.5" rx="2.2" /></>,
@@ -361,7 +363,7 @@ function Shell({ user }) {
     const pphoto = photoCount(d.products, d.shops || []), pend = d.orders.filter(o => !o.status).length, pshop = (d.shops || []).filter(s => s.status === 'pending').length, pret = (d.returns || []).filter(r => r.status === 'requested').length, prider = (d.ho || []).filter(h => h.status === 'packed' && !h.rider_name).length, pridr = (d.riders || []).filter(r => r.status === 'pending').length, fdl = (d.dl || []).filter(x => x.status === 'failed').length
     return { pend, pshop, pret, pridr, fdl, pphoto, todo: d.orders.filter(o => !o.status || o.payment_status === 'verifying').length + pshop + pret + prider + pridr + fdl + pphoto }
   }, [d.orders, d.products, d.shops, d.returns, d.ho, d.riders, d.dl])
-  const unread = useMemo(() => notes.filter(n => !n.read).length, [notes]), title = NAV.find(n => n[0] === tab)?.[1] || 'Overview'
+  const unread = useMemo(() => notes.filter(n => !n.read).length, [notes]), title = NAV.find(n => n[0] === tab)?.[1] || 'Overview', ptN = usePathao().jobs.filter(needsYou).length
   const nm = user.user_metadata?.full_name || (user.email || 'admin').split('@')[0]
   // same object while nothing in it changes, so the memoised tab screens skip redraws (new notifications, the bell…)
   // update one row on screen right away (no full reload of all 12 lists after a single change)
@@ -404,11 +406,11 @@ function Shell({ user }) {
   const p = useMemo(() => ({ d, reload: load, say, go, focus, clearFocus, openOrder, openReturn, openPickups, setRow, risk, setFw, openScan }), [d, load, say, go, focus, clearFocus, openOrder, openReturn, openPickups, setRow, risk, setFw, openScan])
   return <div className="adm"><div className="shell"><nav className="sb" aria-label="Admin sections"><div className="brand"><span className="bm"><img src="/logo-mark.webp?v=4" width="26" height="26" alt="" decoding="async" /></span><span className="bp">Every</span><span className="bi">markt</span></div>
     <div className="me"><span className="mav" aria-hidden="true">{ini(nm)}</span><b>{nm}</b><small>Store admin</small></div>
-    <div className="nv">{NAV.map(([k, l]) => <button key={k} className={tab === k ? 'on' : ''} aria-current={tab === k ? 'page' : undefined} onClick={() => go(k)}><span className="ic" aria-hidden="true"><Ic n={k === 'notify' ? 'bell' : k} /></span><span className="lb">{l}</span>{k === 'orders' && pend > 0 && <em>{pend}</em>}{k === 'trace' && riskN > 0 && <em>{riskN}</em>}{k === 'shops' && pshop > 0 && <em>{pshop}</em>}{k === 'photos' && pphoto > 0 && <em>{pphoto}</em>}{k === 'returns' && pret > 0 && <em>{pret}</em>}{k === 'riders' && pridr + fdl > 0 && <em>{pridr + fdl}</em>}</button>)}</div>
+    <div className="nv">{NAV.map(([k, l]) => <button key={k} className={tab === k ? 'on' : ''} aria-current={tab === k ? 'page' : undefined} onClick={() => go(k)}><span className="ic" aria-hidden="true"><Ic n={k === 'notify' ? 'bell' : k === 'pathao' ? 'truck' : k} /></span><span className="lb">{l}</span>{k === 'pathao' && ptN > 0 && <em>{ptN}</em>}{k === 'orders' && pend > 0 && <em>{pend}</em>}{k === 'trace' && riskN > 0 && <em>{riskN}</em>}{k === 'shops' && pshop > 0 && <em>{pshop}</em>}{k === 'photos' && pphoto > 0 && <em>{pphoto}</em>}{k === 'returns' && pret > 0 && <em>{pret}</em>}{k === 'riders' && pridr + fdl > 0 && <em>{pridr + fdl}</em>}</button>)}</div>
     <div className="sp" /><button className="lo" onClick={() => adminOut()}><i aria-hidden="true"><Ic n="out" s={15} /></i>Log out</button></nav>
     <main className="mn"><header className="top"><h1>{title}</h1><div className="ta"><button className="ib2 scn" aria-label="Scan a QR code or barcode" title="Scan (or use a handheld scanner anywhere)" onClick={() => openScan('look')}><Ic n="scan" s={21} /></button><button className={'ib2 bell' + (todo ? ' has' : '')} aria-label={todo ? todo + ' items need attention' : 'Notifications'} aria-haspopup="dialog" onClick={() => setNOpen(true)}><Ic n="bell" s={21} />{todo > 0 ? <i>{todo > 99 ? '99+' : todo}</i> : unread > 0 && <i className="dot" />}</button><button className={'ib2' + (rf ? ' spinning' : '')} aria-label="Refresh" onClick={refresh}><Ic n="refresh" s={20} /></button><button className="ib2 mo" aria-label="Sign out" onClick={() => adminOut()}><Ic n="out" s={20} /></button></div></header>
       <div className="scr">
-      {ld ? <div className="ctr"><i className="spin" /></div> : tab === 'dash' ? <V.Dash {...p} /> : tab === 'orders' ? <V.Orders {...p} pre={opre} clearPre={clearPre} /> : tab === 'trace' ? <Suspense fallback={<div className="ctr"><i className="spin" /></div>}><LTrace {...p} /></Suspense> : tab === 'returns' ? <V.Returns {...p} focus={rfocus} clearFocus={clearRfocus} /> : tab === 'wish' ? <V.Wish {...p} /> : tab === 'products' ? <V.Products {...p} /> : tab === 'cats' ? <V.Cats {...p} /> : tab === 'notify' ? <V.Notify {...p} /> : tab === 'promo' ? <V.Promos {...p} /> : tab === 'shops' ? <V.Shops {...p} /> : tab === 'photos' ? <V.Photos {...p} /> : tab === 'riders' ? <V.Riders {...p} /> : tab === 'hero' ? <V.Hero say={say} d={d} /> : <V.Dash {...p} />}</div></main></div>
+      {ld ? <div className="ctr"><i className="spin" /></div> : tab === 'dash' ? <V.Dash {...p} /> : tab === 'orders' ? <V.Orders {...p} pre={opre} clearPre={clearPre} /> : tab === 'trace' ? <Suspense fallback={<div className="ctr"><i className="spin" /></div>}><LTrace {...p} /></Suspense> : tab === 'returns' ? <V.Returns {...p} focus={rfocus} clearFocus={clearRfocus} /> : tab === 'wish' ? <V.Wish {...p} /> : tab === 'products' ? <V.Products {...p} /> : tab === 'cats' ? <V.Cats {...p} /> : tab === 'notify' ? <V.Notify {...p} /> : tab === 'promo' ? <V.Promos {...p} /> : tab === 'pathao' ? <PathaoPage {...p} /> : tab === 'shops' ? <V.Shops {...p} /> : tab === 'photos' ? <V.Photos {...p} /> : tab === 'riders' ? <V.Riders {...p} /> : tab === 'hero' ? <V.Hero say={say} d={d} /> : <V.Dash {...p} />}</div></main></div>
     {nOpen && <Notifs orders={d.orders} shops={d.shops || []} rets={d.returns || []} ho={d.ho || []} onReturn={openReturn} onShop={() => { setNOpen(false); go('shops') }} notes={notes} onClose={() => setNOpen(false)} onOrder={openOrder} onWish={() => { setNOpen(false); go('wish') }} onRead={readAll} onClear={() => setNotes([])} />}
     {scan && <Suspense fallback={null}><LScan d={d} risk={risk} setFw={setFw} reload={load} say={say} openOrder={openOrder} mode0={scan.mode} code0={scan.code} onClose={closeScan} /></Suspense>}
     <Toast api={toastR} /></div>
@@ -480,7 +482,7 @@ function Dash({ d, go, openPickups, risk }) {
   const K = [['Revenue', S.rev, taka, pct(S.r7, S.p7), 'rev', 'Last 7 days vs the 7 before'], ['Orders today', S.today, undefined, pct(S.today, S.yest), 'bag', 'Today vs yesterday'], ['Avg. order', orders.length ? S.rev / orders.length : 0, taka, null, 'avg'], ['Live products', liveN, undefined, null, 'products']]
   return <div className="pg dg">
     <div className="kps">{K.map(([l, v, f, t, ic, tip], i) => <div className={'kpi k' + i} key={l}><div className="kl"><span className="ki"><Ic n={ic} s={19} /></span>{t != null && <i className={'tr ' + (t >= 0 ? 'up' : 'dn')} title={tip}>{t >= 0 ? '↑' : '↓'} {Math.abs(t)}%</i>}</div><b><Count to={v} f={f} /></b><span className="kn">{l}</span></div>)}</div>
-    <div className="promo"><div><small>Needs attention</small><h2><em><Count to={pend} /></em> order{pend === 1 ? '' : 's'} waiting</h2><div className="a-p">{pend ? 'Start processing to keep customers happy.' : 'You are all caught up. Nice work!'}</div><button className="bt sm" onClick={() => go('orders')}>{pend ? 'Review now' : 'View orders'}</button></div>
+    <div className="promo"><div><small>Needs attention</small><h2><em><Count to={pend} /></em> order{pend === 1 ? '' : 's'} waiting</h2><div className="a-p">{pend ? 'Approve them so the sellers can start packing.' : 'You are all caught up. Nice work!'}</div><button className="bt sm" onClick={() => go('orders')}>{pend ? 'Review now' : 'View orders'}</button></div>
       <div className="ring" aria-hidden="true"><svg viewBox="0 0 130 100" fill="none" strokeLinecap="round"><path d="M10 96A55 55 0 0 1 65 41" stroke="#ffcfb3" strokeWidth="9" /><path d="M24 96A41 41 0 0 1 65 55" stroke="#d9480f" strokeWidth="9" /><path d="M38 96A27 27 0 0 1 65 69" stroke="#f05722" strokeWidth="9" /><path d="M65 41A55 55 0 0 1 120 96" stroke="#f7ceb6" strokeWidth="9" /></svg><b><Count to={pend} /></b></div></div>
     {fake.n > 0 && <button className="mq rkq" onClick={() => go('trace')}><span className="mq-i"><Ic n="shield" s={22} /></span><span className="g1"><b>{fake.n} order{fake.n === 1 ? '' : 's'} may be fake</b><small>{taka(fake.cod)} cash on delivery at risk · confirm before sending</small></span><Ic n="chev" s={18} /></button>}
     {pshops.length > 0 && <button className="mq" onClick={() => go('shops')}><span className="mq-i"><Ic n="shops" s={22} /></span><span className="g1"><b>{pshops.length} merchant{pshops.length === 1 ? '' : 's'} waiting for verification</b><small>{pshops.slice(0, 2).map(s => s.name).join(', ')}{pshops.length > 2 ? ' +' + (pshops.length - 2) : ''}</small></span><Ic n="chev" s={18} /></button>}
@@ -551,12 +553,13 @@ function Orders({ d: { orders, returns = [], ho = [], shops = [], products = [],
     // the seller and the rider code must match before an order goes out or is delivered: there is no "anyway"
     const held = pickupBlock(o, s, { ho, ch, shops, products, hoErr })
     if (held) { setSel(o.id); return say(held) }
+    if (s === 1 && !o.status && ['high', 'blocked'].includes(risk?.get(o.id)?.level) && !confirm(`#${o.order_no} looks like a fake order (risk ${risk.get(o.id).score}/100). Approve it anyway?`)) return
     if (s >= 2 && s < 4 && ['high', 'blocked'].includes(risk?.get(o.id)?.level) && !confirm(`#${o.order_no} looks like a fake order (risk ${risk.get(o.id).score}/100). Send it out anyway?`)) return
     if (s === 2 && modeOf(o) === 'courier' && !o.courier_tracking && !confirm('No courier tracking ID is saved for this order yet. Mark it Out for delivery anyway?')) return
     bz.current = true; setBusy(true)
     const { error } = await updateOrder(o.id, { status: s })
     bz.current = false; setBusy(false)
-    if (error) return say(error.message); say(`#${o.order_no} → ${stTxt(s)}`); reload()
+    if (error) return say(error.message); say(s === 1 && !o.status ? `#${o.order_no} approved. The seller sees it now.` : `#${o.order_no} → ${stTxt(s)}`); if (modeOf(o) === 'courier') pathaoSoon(); reload()
   }, [reload, say, risk, ho, ch, shops, products, hoErr])
   const next = useCallback(o => setStatus(o, (o.status || 0) + 1), [setStatus])
   const openSel = useCallback(id => setSel(id), [])
@@ -597,6 +600,7 @@ function Orders({ d: { orders, returns = [], ho = [], shops = [], products = [],
     {cur && <Modal title={'Order #' + cur.order_no} onClose={closeSel} footer={<>{st < 3 && <button className="bt" disabled={busy} onClick={() => setStatus(cur, st + 1)}>{NEXT[st]} →</button>}{st === 4 && <button className="bt" disabled={busy} onClick={() => setStatus(cur, 0)}>Restore order</button>}<button className={'bt' + (st !== 3 ? ' g' : '')} onClick={() => setInv(true)}><Ic n="receipt" s={17} />Invoice</button><button className="bt g" onClick={() => loadTrace().then(m => m.printShippingLabels([cur]), () => say('Could not load labels. Check your internet.'))}><Ic n="print" s={17} />Label</button></>}>
       {st === 4 ? <div className="cd sd-note"><small>Order cancelled</small><div className="a-p">Nothing is packed or delivered for this order.</div></div>
         : <div className="steps">{STEPS.map((s, i) => <button key={s} disabled={busy} className={st === i ? 'on' : st > i ? 'dn' : ''} onClick={() => setStatus(cur, i)}>{st > i ? '✓ ' : ''}{s}</button>)}</div>}
+      {st === 0 && <ApproveCard o={cur} shops={shops} products={products} busy={busy} onApprove={() => setStatus(cur, 1)} />}
       {curRet && <button className={'mq rq2 rlink ' + curRet.status} onClick={() => { closeSel(); openReturn(curRet.id) }}><span className="mq-i"><Ic n="returns" s={20} /></span><span className="g1"><b>Return {RLBL[curRet.status].toLowerCase()}</b><small>{curRet.kind === 'replace' ? 'Replacement' : 'Refund'} · {curRet.reason} · {taka(curRet.amount)}</small></span><Ic n="chev" s={18} /></button>}
       {(isOpen(cur) || risk?.get(cur.id)?.level === 'blocked') && <Suspense fallback={null}><LRisk o={cur} r={risk?.get(cur.id)} setFw={setFw} reload={reload} say={say} /></Suspense>}
       <div className="cu"><span className="av lg">{ini(cur.address?.name)}</span><span className="g1"><b>{cur.address?.name}</b><small>{ph}</small></span><span className={'pl ' + stCls(st)}>{stTxt(st)}</span></div>
@@ -641,7 +645,7 @@ function ZoneCard({ o, dv, riders, reload, say, shops = [], products = [], ch = 
     if (to === 'courier' && active) { const { error } = await sb.rpc('admin_assign_rider', { p_order: o.id, p_rider: null }); if (error) { setBusy(false); return say(error.message) } }
     const { error } = await updateOrder(o.id, { delivery_mode: to })
     setBusy(false); if (error) return say(/delivery_mode/i.test(error.message) ? 'Run supabase-launch-v7.sql first' : error.message)
-    say(to === 'courier' ? 'Order moved to courier delivery' : 'Order moved to Everymarkt riders'); reload()
+    say(to === 'courier' ? 'Order moved to courier delivery' : 'Order moved to Everymarkt riders'); pathaoSoon(); reload()
   }
   const book = async () => {
     const id = String(f.id || '').trim().slice(0, 40)
@@ -658,14 +662,15 @@ function ZoneCard({ o, dv, riders, reload, say, shops = [], products = [], ch = 
     <div className="zn-h"><span className="mq-i"><Ic n={mode === 'courier' ? 'pkg' : 'riders'} s={20} /></span><span className="g1"><b>{mode === 'courier' ? 'Pathao / partner courier' : 'Everymarkt rider'}</b><small>{km == null ? 'Customer did not pin a location · check the address' : `${ZONE[orderZone(o)]?.name || ''} · ${kmTxt(km)} from ${HUB.name}`}</small></span>
       {st < 3 && st !== 4 && <button className="bt g sm" disabled={busy} onClick={() => setMode(mode === 'courier' ? 'pinkish' : 'courier')}>{mode === 'courier' ? 'Use a rider' : 'Send by courier'}</button>}</div>
     {(home || live) && <LiveMap markers={markers} zone follow={live ? 'rider' : undefined} height={220} chip={live ? { text: `${live.name.split(' ')[0]} · ${seenAgo(live.last_seen)}`, old: !fresh(live.last_seen, 2) } : null} />}
-    {mode === 'courier' && <div className="zn-c">{o.courier_tracking && <div className="a-p ok">✓ Booked with {o.courier_name} · <b>{o.courier_tracking}</b>{o.courier_booked_at ? ' · ' + ago(o.courier_booked_at) : ''}{safeUrl(o.courier_url) && <> · <a href={safeUrl(o.courier_url)} target="_blank" rel="noopener noreferrer">Track</a></>}</div>}
+    {mode === 'courier' && <div className="zn-c"><PathaoOrder o={o} shops={shops} say={say} reload={reload} />{o.courier_tracking && <div className="a-p ok">✓ Booked with {o.courier_name} · <b>{o.courier_tracking}</b>{o.courier_booked_at ? ' · ' + ago(o.courier_booked_at) : ''}{safeUrl(o.courier_url) && <> · <a href={safeUrl(o.courier_url)} target="_blank" rel="noopener noreferrer">Track</a></>}</div>}
+      <details className="zn-m"><summary>Book another courier, or type an ID by hand</summary>
       {st < 3 && st !== 4 && <>
         <div className="seg zn-p" role="group" aria-label="Courier">{COURIERS.map(c => <button key={c.k} type="button" className={f.name === c.k ? 'on' : ''} aria-pressed={f.name === c.k} onClick={() => setF(x => ({ ...x, name: c.k }))}>{c.k}</button>)}</div>
         <div className="pk-r">{f.name === 'Other' && <input className="in" placeholder="Courier name" maxLength={30} value={f.other || ''} onChange={e => setF(x => ({ ...x, other: e.target.value }))} />}<input className="in" placeholder="Tracking / consignment ID" maxLength={40} value={f.id || ''} onChange={e => setF(x => ({ ...x, id: e.target.value }))} /><button className="bt sm" disabled={busy} onClick={book}>{o.courier_tracking ? 'Update' : 'Save booking'}</button></div>
         {(f.name === 'Other' || !tpl.url) && <input className="in" type="url" placeholder="Tracking link (https://…, optional)" value={f.url || ''} onChange={e => setF(x => ({ ...x, url: e.target.value }))} />}
         <div className="acts"><button className="bt g sm" onClick={() => navigator.clipboard?.writeText(brief).then(() => say('Parcel details copied'), () => say('Could not copy'))}><Ic n="copy" s={15} />Copy parcel details</button>{tpl.panel && <a className="bt g sm" href={tpl.panel} target="_blank" rel="noopener noreferrer">Open {tpl.k} panel</a>}</div>
         <div className="a-p mut">Book the parcel in the courier's merchant panel (COD {cod ? taka(cod) : '৳0, paid online'}), then save the tracking ID here. The customer is notified and can track it in the app.</div></>}
-      <Direct o={o} shops={shops} products={products} ch={ch} chErr={chErr} reload={reload} say={say} cod={cod} />
+      <Direct o={o} shops={shops} products={products} ch={ch} chErr={chErr} reload={reload} say={say} cod={cod} /></details>
     </div>}
   </div></>
 }
@@ -691,12 +696,12 @@ function Direct({ o, shops, products, ch, chErr, reload, say, cod }) {
   const brief = (s, its) => `PICKUP (seller): ${s?.name || 'Seller'}\n${s?.address || ''}${s?.city ? ', ' + s.city : ''}\nPhone: ${s?.phone || '—'}\n\nDELIVER TO: ${o.address?.name || 'Customer'}\n${o.address?.phone || ''}\n${o.address?.address || ''}${o.address?.note ? '\nNote: ' + o.address.note : ''}\n\nOrder #${o.order_no} · ${its.map(i => i.name + ' ×' + i.qty).join(', ')}\nCOD: ${groups.length > 1 ? 'split per parcel' : cod ? taka(cod) : '0 (paid online)'}`
   return <div className="dr"><h4><Ic n="truck" s={16} />Direct from seller (no hub trip)</h4>
     {chErr && <div className="a-p wn">Direct pickups are not set up yet. Run <b>supabase-marketplace-v5.sql</b>.</div>}
-    {groups.length > 1 && <div className="a-p mut">This order has items from {groups.length} sellers: each sends its own parcel, so book one consignment per seller (Everymarkt pays the extra courier charge), or collect through the hub instead.</div>}
+    {groups.length > 1 && <div className="a-p mut">This order has items from {groups.length} sellers: each sends its own parcel, so book one consignment per seller (Everymarkt pays the extra courier charge).</div>}
     {groups.map(([sid, its]) => { const s = sm.get(sid), x = mine.get(sid), v = f[sid] || {}, live = x && x.status !== 'cancelled'
       return <div className={'cd dr-s' + (x?.status === 'handed' ? ' ok' : '')} key={sid}>
         <div className="pk-h"><span className="sc-av">{s?.logo_url ? <img src={s.logo_url} alt="" loading="lazy" /> : ini(s?.name)}</span><span className="g1"><b>{s?.name || 'Seller'}</b><small>{[s?.address, s?.city].filter(Boolean).join(', ') || 'No address'}{okLL(s?.lat, s?.lng) ? ' · pinned' : ''}</small></span>{live && <span className={'pl ' + (x.status === 'handed' ? 's3' : 's1')}>{x.status === 'handed' ? 'Handed ' + ago(x.handed_at) : 'Waiting for courier'}</span>}</div>
         <div className="pk-its">{its.map((i, k) => <span key={k}>{i.name}{i.variant && i.variant !== 'Standard' ? ' (' + i.variant + ')' : ''} ×{i.qty}</span>)}</div>
-        {live && <div className="a-p ok">{x.courier} · <b>{x.consignment_id}</b>{safeUrl(x.tracking_url) && <> · <a href={safeUrl(x.tracking_url)} target="_blank" rel="noopener noreferrer">Track</a></>}</div>}
+        {live && <div className="a-p ok">{x.courier} · <b>{x.consignment_id}</b>{(safeUrl(x.tracking_url) || x.courier === 'Pathao') && <> · <a href={safeUrl(x.tracking_url) || trackUrl(COURIERS[0].url, x.consignment_id, o.address?.phone)} target="_blank" rel="noopener noreferrer">Track</a></>}</div>}
         {st < 3 && st !== 4 && x?.status !== 'handed' && <>
           <div className="pk-r"><select className="in" value={v.courier || x?.courier || 'Pathao'} onChange={e => setF(a => ({ ...a, [sid]: { ...v, courier: e.target.value } }))}>{COURIERS.filter(c => c.k !== 'Other').map(c => <option key={c.k}>{c.k}</option>)}</select><input className="in" placeholder="Consignment ID" maxLength={40} value={v.id ?? (live ? x.consignment_id : '') ?? ''} onChange={e => setF(a => ({ ...a, [sid]: { ...v, id: e.target.value } }))} /><button className="bt sm" disabled={busy === sid} onClick={() => save(sid)}>{live ? 'Update' : 'Book pickup'}</button></div>
           <input className="in" placeholder="Note for the seller (optional, e.g. Pathao comes after 3pm)" maxLength={200} value={v.note ?? x?.note ?? ''} onChange={e => setF(a => ({ ...a, [sid]: { ...v, note: e.target.value } }))} />
@@ -1065,19 +1070,18 @@ function SellerOps({ ops, say, reload, hoErr }) {
   const set = k => e => setF(x => ({ ...x, [k]: e.target.value }))
   const dirty = JSON.stringify({ ...OPS0, ...ops }) !== JSON.stringify(f)
   const save = async () => {
-    const v = { mode: f.mode === 'dropoff' ? 'dropoff' : 'pickup', hub_address: String(f.hub_address || '').trim().slice(0, 200), hours: String(f.hours || '').trim().slice(0, 80), pack_hours: Math.min(168, Math.max(1, Math.round(+f.pack_hours || 24))), commission: Math.min(60, Math.max(0, +f.commission || 0)), notice: String(f.notice || '').trim().slice(0, 400) }
-    if (v.mode === 'dropoff' && v.hub_address.length < 6) return say('Enter the hub address for drop-off')
+    const v = { mode: 'pickup', hub_address: String(f.hub_address || '').trim().slice(0, 200), hours: String(f.hours || '').trim().slice(0, 80), pack_hours: Math.min(168, Math.max(1, Math.round(+f.pack_hours || 24))), commission: Math.min(60, Math.max(0, +f.commission || 0)), notice: String(f.notice || '').trim().slice(0, 400) }
     setBusy(true)
     const { error } = await sb.from('site_settings').upsert({ key: 'seller_ops', value: v, updated_at: new Date().toISOString() }, { onConflict: 'key' })
     setBusy(false); if (error) return say(error.message)
     say('Seller rules saved. Sellers see them now.'); reload()
   }
-  return <section className="cd sop"><button className="sop-h" aria-expanded={open} onClick={() => setOpen(v => !v)}><span className="mq-i"><Ic n="gear" s={20} /></span><span className="g1"><b>Seller rules</b><small>{ops.mode === 'dropoff' ? 'Sellers drop off at the hub' : 'Riders collect from sellers'} · pack within {ops.pack_hours || 24}h · {+ops.commission || 0}% commission</small></span><Ic n="chev" s={18} /></button>
+  return <section className="cd sop"><button className="sop-h" aria-expanded={open} onClick={() => setOpen(v => !v)}><span className="mq-i"><Ic n="gear" s={20} /></span><span className="g1"><b>Seller rules</b><small>Riders and Pathao collect from sellers · pack within {ops.pack_hours || 24}h · {+ops.commission || 0}% commission</small></span><Ic n="chev" s={18} /></button>
     {open && <div className="sop-b">
       {hoErr && <div className="a-p wn">Pickups are not set up yet. Run <b>supabase-launch-v7.sql</b> in the Supabase SQL editor.</div>}
-      <div className="fg"><F l="How parcels reach Everymarkt"><select className="in" value={f.mode} onChange={set('mode')}><option value="pickup">An Everymarkt rider collects from the seller</option><option value="dropoff">Seller drops off at the Everymarkt hub</option></select></F>
-        <F l="Pickup / hub hours"><input className="in" maxLength={80} value={f.hours} onChange={set('hours')} placeholder="Sat–Thu, 10am–6pm" /></F></div>
-      <F l={f.mode === 'dropoff' ? 'Hub address (sellers see this) *' : 'Hub address (optional)'}><input className="in" maxLength={200} value={f.hub_address} onChange={set('hub_address')} placeholder="e.g. Everymarkt Hub, House 12, Road 3, Nasirabad, Chattogram" /></F>
+      <div className="fg"><F l="How parcels are collected"><input className="in" readOnly value="Riders and Pathao go to the seller" /></F>
+        <F l="Pickup hours"><input className="in" maxLength={80} value={f.hours} onChange={set('hours')} placeholder="Sat–Thu, 10am–6pm" /></F></div>
+      <F l="Office address (optional, not used for pickups)"><input className="in" maxLength={200} value={f.hub_address} onChange={set('hub_address')} placeholder="e.g. Everymarkt Hub, House 12, Road 3, Nasirabad, Chattogram" /></F>
       <div className="fg"><F l="Sellers must pack within (hours)"><input className="in" type="number" min="1" max="168" inputMode="numeric" value={f.pack_hours} onChange={set('pack_hours')} /></F>
         <F l="Everymarkt commission (%)"><span className="pf"><i>%</i><input className="in" type="number" min="0" max="60" step="0.5" inputMode="decimal" value={f.commission} onChange={set('commission')} /></span></F></div>
       <F l={`Notice to all sellers (optional) · ${String(f.notice || '').length}/400`}><textarea className="in" rows="2" maxLength={400} value={f.notice} onChange={set('notice')} placeholder="e.g. Eid rush: pack orders within 12 hours this week." /></F>

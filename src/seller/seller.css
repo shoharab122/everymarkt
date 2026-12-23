@@ -868,3 +868,8 @@ input:-webkit-autofill{-webkit-box-shadow:0 0 0 40px #fff inset;-webkit-text-fil
 .sl-ost{all:unset;box-sizing:border-box;cursor:pointer;width:100%;display:flex;align-items:center;gap:10px;margin-top:10px;padding:9px 12px;border-radius:16px;background:#fbf5f1;border:1px solid var(--edge)}
 .sl-ost span{flex:1;min-width:0;display:grid;line-height:1.3}.sl-ost b{font-size:.92rem}.sl-ost small{font-size:.74rem;color:var(--mut);overflow-wrap:anywhere}.sl-ost em{font-style:normal;font-weight:700;font-size:.78rem;color:var(--p2);flex:none}
 .sl-ost.low{background:#fff6ea;border-color:#f6dcb3}.sl-ost.low small{color:var(--warn)}.sl-ost:focus-visible{outline:3px solid #d9480f55;outline-offset:2px}
+
+/* where the parcel goes: the district only */
+.sl-dist{display:flex;gap:8px;align-items:flex-start;margin:8px 0 10px;padding:10px 12px;border-radius:10px;background:#fff4ee;color:#16120f;font-size:.92rem}
+.sl-dist svg{flex:none;margin-top:2px;color:#f05722}
+.sl-dist small{display:block;color:#6f6761;font-size:.8rem;margin-top:1px}

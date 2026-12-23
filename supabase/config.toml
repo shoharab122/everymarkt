@@ -6,3 +6,6 @@ verify_jwt = false
 
 [functions.send-emails]
 verify_jwt = false
+
+[functions.pathao]
+verify_jwt = false

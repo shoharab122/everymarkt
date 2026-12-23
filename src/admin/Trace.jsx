@@ -214,7 +214,7 @@ const shipLabel = o => {
   <div class="r"><div class="to"><small>DELIVER TO</small><b>${esc(ad.name || 'Customer')}</b><div class="ph">${esc(ad.phone || '')}</div><p>${esc(ad.address || '')}</p>${ad.note ? `<p><i>Note: ${esc(ad.note)}</i></p>` : ''}</div><div class="q">${qr(orderCode(o)).svg}</div></div>
   <div class="cod${cod && !chk ? '' : ' pd'}"><small>${chk ? 'ONLINE PAYMENT NOT CHECKED YET' : cod ? 'COLLECT CASH ON DELIVERY' : 'PAID ONLINE'}</small>${chk ? 'Do not send · print again' : cod ? esc(taka(cod)) : 'Collect nothing'}</div>
   <ul class="it">${its.slice(0, 7).map(i => `<li><span>${esc(i.name)}${i.variant && i.variant !== 'Standard' ? ' (' + esc(i.variant) + ')' : ''}</span><b>×${esc(i.qty)}</b></li>`).join('')}${its.length > 7 ? `<li><span>+ ${its.length - 7} more items</span></li>` : ''}</ul>
-  <div class="f"><span>${esc(plural(n, 'item'))} · ${esc(via)}</span><span>From: Everymarkt hub, Bahaddarhat</span></div></div>`
+  <div class="f"><span>${esc(plural(n, 'item'))} · ${esc(via)}</span><span>From: Everymarkt · everymarkt.com</span></div></div>`
 }
 export const printShippingLabels = orders => orders.length ? printHtml(`Shipping labels (${orders.length})`, SHIP_CSS, orders.map(shipLabel).join('')) : false
 // one list of everything to take off the shelf for these orders

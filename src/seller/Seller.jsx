@@ -557,6 +557,8 @@ function Returns({ onCount }) {
 const STG = { pack: ['To pack', 'st0'], ready: ['Ready for pickup', 'st1'], handed: ['With Everymarkt', 'st2'], done: ['Delivered', 'approved'], cancel: ['Cancelled', 'rejected'] }
 const OTABS = ['pack', 'ready', 'handed', 'done', 'cancel']
 const stageOf = (o, h) => o.status === 4 || h?.status === 'cancelled' ? 'cancel' : o.status === 3 ? 'done' : (o.status || 0) >= 2 || h?.status === 'picked' || o.ship?.ship_status === 'handed' ? 'handed' : h?.status === 'packed' ? 'ready' : 'pack'
+// the packing time starts when Everymarkt approves the order: before that the seller cannot see it
+const since = o => new Date(o.approved_at || o.created_at).getTime()
 const earn = (o, ops) => Math.max(0, Number(o.subtotal || 0) - Number(o.shop_discount || 0)) * (1 - (Number(ops.commission) || 0) / 100)
 
 // Where the seller sends the parcel: set by Everymarkt in the admin (Merchants → Seller rules)
@@ -569,7 +571,7 @@ function SendTo({ ops, shop, compact, open }) {
       <b>{drop ? 'Drop off at the Everymarkt hub' : 'An Everymarkt rider collects from you'}</b>
       <p>{drop ? (ops.hub_address || 'Everymarkt will tell you the hub address.') : 'Pickup address: ' + (shop.address || 'your shop address')}{ops.hours ? ' · ' + ops.hours : ''}</p>
       {!compact && <details className="sl-hw" open={open}><summary>How handover works</summary><ol className="sl-how"><li>Pack the items and tap <b>Mark packed</b>.</li><li>{drop ? 'Bring the parcel to the hub.' : 'Wait for the Everymarkt rider.'} Ask for the <b>4-digit pickup code</b>.</li><li>Enter the code. Only hand the parcel over if the code is accepted.</li></ol>
-        <p className="sl-rule"><Ico n="truck" s={14} /><span>Orders outside Chattogram: Everymarkt may book <b>Pathao</b> to collect from you directly. The order then shows a consignment ID. Hand that parcel only to the Pathao rider and tap <b>Handed to Pathao</b>.</span></p>
+        <p className="sl-rule"><Ico n="truck" s={14} /><span>Some orders are collected by <b>Pathao</b>, directly from your shop. The order then shows a consignment ID. Hand that parcel only to the Pathao rider and tap <b>Handed to Pathao</b>.</span></p>
         <p className="sl-rule"><Ico n="lock" s={14} /><span>Never give a parcel to the customer or anyone else, and never sell outside Everymarkt. Everymarkt delivers every order.</span></p></details>}
     </div>
   </div>
@@ -585,9 +587,9 @@ function printSlip(o, shop) {
   setTimeout(() => f.remove(), 60000)
   const e = s => String(s ?? '').replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]))
   w.document.write(`<!doctype html><title>Packing slip #${e(o.order_no)}</title><style>body{font:14px/1.45 system-ui,sans-serif;margin:24px;color:#1f1b18}h1{font-size:22px;margin:0}small{color:#777}.no{font:700 34px monospace;letter-spacing:2px;margin:10px 0;padding:10px;border:3px dashed #d9480f;text-align:center;border-radius:12px}table{width:100%;border-collapse:collapse;margin:12px 0}td{padding:8px 4px;border-bottom:1px solid #eee}td:last-child{text-align:right;font-weight:700}.ft{margin-top:18px;padding:10px;border-radius:10px;background:#faf3ef;font-size:12px}</style>
-  <h1>Everymarkt · packing slip</h1><small>${e(shop.name)} · ${e(when(o.created_at))}</small><div class="no">#${e(o.order_no)}</div>
+  <h1>Everymarkt · packing slip</h1><small>${e(shop.name)} · ${e(when(o.created_at))}</small><div class="no">#${e(o.order_no)}</div>${o.district ? `<p>To: <b>${e(o.district)} district</b></p>` : ''}
   <table>${(o.lines || []).map(l => `<tr><td>☐ ${e(l.name)}${l.variant && l.variant !== 'Standard' ? ' (' + e(l.variant) + ')' : ''}</td><td>× ${e(l.qty)}</td></tr>`).join('')}</table>
-  <div class="ft">Hand this parcel ONLY to an Everymarkt rider who tells you the correct pickup code. Everymarkt delivers to the customer.</div>`)
+  <div class="ft">${o.ship?.consignment_id ? `Hand this parcel ONLY to the ${e(o.ship.courier || 'Pathao')} rider who asks for ${e(o.ship.consignment_id)}.` : 'Hand this parcel ONLY to an Everymarkt rider who tells you the correct pickup code. Everymarkt delivers to the customer.'}</div>`)
   w.document.close()
   setTimeout(() => { try { w.focus(); w.print() } catch { /* printing unavailable */ } }, 250)
   return true
@@ -626,7 +628,7 @@ function PathaoPickup({ o, x, stage, say, onHanded }) {
 const SOrder = memo(function SOrder({ o, h, stage, ops, hoOn, hoErr, img, shop, onPack, onConfirm, say, reload }) {
   const [tick, setTick] = useState(() => new Set()), [code, setCode] = useState(''), [busy, setBusy] = useState(false), [err, setErr] = useState('')
   const lines = o.lines || [], n = lines.reduce((t, l) => t + Number(l.qty || 0), 0)
-  const due = new Date(o.created_at).getTime() + (Number(ops.pack_hours) || 24) * 36e5, left = due - Date.now()
+  const due = since(o) + (Number(ops.pack_hours) || 24) * 36e5, left = due - Date.now()
   const all = lines.length > 0 && tick.size === lines.length
   const run = async fn => { setBusy(true); setErr(''); try { await fn() } catch (x) { setErr(msg(x)) } setBusy(false) }
   const [lb, cls] = STG[stage]
@@ -634,6 +636,7 @@ const SOrder = memo(function SOrder({ o, h, stage, ops, hoOn, hoErr, img, shop, 
     <div className="h"><b>#{o.order_no}</b><span className="tot">{taka(o.subtotal)}</span></div>
     <div className="meta"><span className={'sl-badge ' + cls}>{lb}</span><span className="sl-mut">{ago(o.created_at)} · {n} item{n === 1 ? '' : 's'}</span>
       {stage === 'pack' && <span className={'sl-due' + (left < 0 ? ' late' : left < 3 * 36e5 ? ' soon' : '')}><Ico n="clock" s={13} />{left < 0 ? 'Late by ' + dur(left) : 'Pack within ' + dur(left)}</span>}</div>
+    {o.district !== undefined && stage !== 'cancel' && <p className="sl-dist"><Ico n="pin" s={16} /><span>{o.district ? <>Goes to <b>{o.district}</b> district</> : 'Goes to a customer in Bangladesh'}<small>Only the rider gets the full address.</small></span></p>}
     <ul className="sl-lines">{lines.map((l, i) => {
       const on = tick.has(i), src = l.image_url || img[l.name]
       return <li key={i}>{stage === 'pack' && hoOn ? <label className={'sl-tick' + (on ? ' on' : '')}><input type="checkbox" checked={on} onChange={() => setTick(s => { const x = new Set(s); x.has(i) ? x.delete(i) : x.add(i); return x })} /><i aria-hidden="true">{on ? '✓' : ''}</i></label> : null}
@@ -721,7 +724,7 @@ function Overview({ shop, go, orders, ho, hoOn, ops, prods, qs, retN, followers,
     live.forEach(o => (o.lines || []).forEach(l => { top[l.name] = (top[l.name] || 0) + Number(l.qty || 0) }))
     const hm = new Map((ho || []).map(h => [String(h.order_id), h]))
     const st = { pack: 0, ready: 0, late: 0 }, ph = (Number(ops.pack_hours) || 24) * 36e5
-    all.forEach(o => { const g = stageOf(o, hm.get(String(o.id))); if (g === 'pack') { st.pack++; if (Date.now() - new Date(o.created_at) > ph) st.late++ } if (g === 'ready') st.ready++ })
+    all.forEach(o => { const g = stageOf(o, hm.get(String(o.id))); if (g === 'pack') { st.pack++; if (Date.now() - since(o) > ph) st.late++ } if (g === 'ready') st.ready++ })
     const timed = (ho || []).filter(h => h.packed_at || h.picked_at), onTime = timed.filter(h => new Date(h.packed_at || h.picked_at) - new Date(h.created_at) <= ph).length
     const done = all.filter(o => o.status === 3), prog = live.filter(o => o.status !== 3)
     return {
