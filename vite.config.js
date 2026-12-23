@@ -44,5 +44,5 @@ export default defineConfig({
     headers: SECURITY_HEADERS,
     allowedHosts: ALLOWED_HOSTS,
   },
-  build: { sourcemap: false }, // do not publish your original source code
+  build: { assetsDir: 'static', sourcemap: false }, // do not publish your original source code
 })
