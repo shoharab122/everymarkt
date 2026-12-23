@@ -100,7 +100,8 @@ export function PolicyLink({ who = 'buyer', topics, className = 'plc-a', onOpen,
   const [on, setOn] = useState(false), off = useCallback(() => setOn(false), [])
   return <><button type="button" className={className} onClick={() => (onOpen ? onOpen() : setOn(true))}>{children || POLICY[who1(who)].title}</button>{on && <PolicySheet who={who} topics={topics} onClose={off} />}</>
 }
-export const PolicyAgree = ({ who = 'buyer', act }) => <p className="plc plc-agree">By {act} you agree to the Everymarkt <PolicyLink who={who} />.</p>
+// more = for a new account: also the content rules and the privacy policy (they open in a new tab, so a half-filled form is not lost)
+export const PolicyAgree = ({ who = 'buyer', act, more }) => <p className="plc plc-agree">By {act} you agree to the Everymarkt <PolicyLink who={who} />{more && <> and the <a className="plc-a" href="/content-rules" target="_blank" rel="noopener">Content rules</a>. Read how we use your data in the <a className="plc-a" href="/privacy" target="_blank" rel="noopener">Privacy Policy</a></>}.</p>
 
 // ---------------- footer of the store ----------------
 // cols: [[title, [[label, onClick | '/address'], …]], …]

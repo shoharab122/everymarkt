@@ -1,0 +1,28 @@
+plugins { id 'com.android.application' }
+
+android {
+    namespace 'com.everymarkt.app'
+    compileSdk 36
+    buildToolsVersion '36.0.0'
+    defaultConfig {
+        applicationId 'com.everymarkt.app' // the app's permanent name on Google Play: never change it after the first upload
+        minSdk 24
+        targetSdk 36
+        versionCode Integer.parseInt(System.getenv('VERSION_CODE') ?: '1') // goes up by itself with every build
+        versionName '1.0.' + (System.getenv('VERSION_CODE') ?: '1')
+    }
+    signingConfigs {
+        release {
+            storeFile file(System.getenv('KEY_FILE') ?: 'no-key.p12')
+            storeType 'PKCS12'
+            storePassword System.getenv('KEY_PASSWORD')
+            keyAlias 'upload'
+            keyPassword System.getenv('KEY_PASSWORD')
+        }
+    }
+    buildTypes { release { minifyEnabled true; signingConfig signingConfigs.release } }
+    compileOptions { sourceCompatibility JavaVersion.VERSION_1_8; targetCompatibility JavaVersion.VERSION_1_8 }
+    lint { checkReleaseBuilds false }
+}
+
+dependencies { implementation 'com.google.androidbrowserhelper:androidbrowserhelper:2.8.0' }

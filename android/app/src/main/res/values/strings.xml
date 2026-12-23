@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="appName">Everymarkt</string>
+    <string name="launchUrl">https://everymarkt.com/</string>
+    <string name="providerAuthority">com.everymarkt.app.fileprovider</string>
+    <string name="assetStatements">[{ \"relation\": [\"delegate_permission/common.handle_all_urls\"], \"target\": { \"namespace\": \"web\", \"site\": \"https://everymarkt.com\" } }]</string>
+</resources>

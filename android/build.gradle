@@ -1,0 +1,6 @@
+// Versions are the ones Google's own Bubblewrap 1.28.1 template uses for Android 16 (API 36).
+buildscript {
+    repositories { google(); mavenCentral() }
+    dependencies { classpath 'com.android.tools.build:gradle:8.9.1' }
+}
+allprojects { repositories { google(); mavenCentral() } }

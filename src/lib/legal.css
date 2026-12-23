@@ -1,0 +1,53 @@
+/* Everymarkt public pages (privacy, delete account, content rules) and the Report sheet. Only .lg names, so no other screen changes. */
+.lg-page{position:fixed;inset:0;overflow-y:auto;-webkit-overflow-scrolling:touch;background:#fff;text-align:left}
+.lg a{color:#c2410c;font-weight:600;text-underline-offset:3px;text-decoration-thickness:1px;overflow-wrap:anywhere}
+.lg-top{position:sticky;top:0;z-index:2;display:flex;align-items:center;justify-content:space-between;padding:calc(8px + env(safe-area-inset-top)) max(16px,calc((100% - 1040px)/2)) 8px;background:#fff;border-bottom:1px solid var(--line)}
+.plc .lg-back{display:inline-flex;align-items:center;gap:4px;min-height:44px;padding-right:12px;font-size:15px;font-weight:600;color:var(--ink2)}
+.lg .lg-brand{display:inline-flex;align-items:center;gap:8px;min-height:44px;font-size:19px;font-weight:800;letter-spacing:-.03em;color:var(--ink);text-decoration:none}
+.lg-brand b{color:var(--c)}.lg-brand img{border-radius:8px}
+.lg-page main{max-width:1072px;margin:0 auto;padding:28px 16px 40px}
+.lg-page .plc-toc a{display:flex;align-items:center;min-height:34px;font-size:14px;font-weight:500;color:var(--mute);text-decoration:none}
+.lg-page .plc-toc{top:84px}
+.lg-one{max-width:680px;margin:0 auto;display:grid;gap:24px}
+.lg-sec{padding:22px 0;border-top:1px solid var(--line);scroll-margin-top:72px}
+.lg-doc .lg-sec:first-of-type{border-top:0;padding-top:0}
+.lg-one .lg-sec{padding:20px 0 0}
+.plc .lg-sec h2,.plc .lg-card h2{font-size:19px;font-weight:700;letter-spacing:-.015em;line-height:1.3;margin-bottom:10px}
+.plc .lg-sec p,.lg-sec li,.plc .lg-card p,.lg-card li{font-size:16px;line-height:1.6;color:var(--ink2);max-width:66ch}
+.plc .lg-sec p+p,.plc .lg-sec p+ul{margin-top:10px}
+.lg-sec ul,.lg-why{list-style:none;display:grid;gap:9px}
+.lg-sec ul li,.lg-why li{position:relative;padding-left:18px}
+.lg-sec ul li::before,.lg-why li::before{content:'';position:absolute;left:2px;top:.64em;width:6px;height:6px;border-radius:50%;background:var(--c)}
+.lg-sec ol{margin:0;padding-left:22px;display:grid;gap:8px}
+.lg-card{display:grid;gap:14px;justify-items:start;padding:20px;border:1px solid var(--line);border-radius:16px;background:#fff}
+.plc .lg-card h1{font-size:26px;font-weight:800;letter-spacing:-.025em}
+.plc .lg-card h2{margin:0}
+.lg-ok{background:var(--soft);border-color:#f8d9ca}
+.lg-who{display:flex;flex-wrap:wrap;gap:4px 10px;overflow-wrap:anywhere}
+.lg-note{padding:14px;border-radius:12px;background:var(--soft);width:100%}
+.lg-note b{display:block;margin-bottom:8px;font-size:15px}
+.lg-form{display:grid;gap:14px;width:100%}
+.lg-form fieldset{border:0;margin:0;padding:0;display:grid;gap:4px;min-width:0}
+.lg-form legend{padding:0;margin-bottom:6px;font-size:15px;font-weight:700}
+.lg-f{display:grid;gap:6px;font-size:14px;font-weight:600;color:var(--ink2)}
+.lg-f input,.lg-f textarea{width:100%;min-height:48px;padding:12px 14px;border:1px solid #cfc6c0;border-radius:12px;background:#fff;font:400 16px/1.4 inherit;font-family:inherit;color:var(--ink);resize:vertical}
+.lg-f input:focus,.lg-f textarea:focus{outline:2.5px solid var(--c);outline-offset:0;border-color:var(--c)}
+.lg-opt{display:flex;align-items:center;gap:12px;min-height:46px;font-size:15px;color:var(--ink2);cursor:pointer}
+.lg-opt input{width:20px;height:20px;flex:none;margin:0;accent-color:var(--c)}
+.plc .lg-err{padding:11px 14px;border-radius:12px;background:#fdecec;color:#a11b1b;font-size:15px;line-height:1.45;width:100%}
+.plc .lg-mut,.plc .lg-card .lg-mut{font-size:14px;line-height:1.5;color:var(--mute)}
+.plc .lg-wide{width:100%}
+.plc .lg-btn2,.plc .lg-del{display:inline-flex;align-items:center;justify-content:center;min-height:46px;padding:0 20px;border-radius:99px;font-size:15px;font-weight:700;text-align:center}
+.plc .lg-btn2{border:1.5px solid #cfc6c0;color:var(--ink)}
+.plc .lg-del{background:#b91c1c;color:#fff}
+.plc.lg button[disabled]{opacity:.5;cursor:not-allowed}
+.lg-foot{display:flex;flex-wrap:wrap;gap:4px 20px;align-items:center;padding:20px max(16px,calc((100% - 1040px)/2)) calc(24px + env(safe-area-inset-bottom));border-top:1px solid var(--line);font-size:14px}
+.lg .lg-foot a{display:inline-flex;align-items:center;min-height:40px;font-weight:500;color:var(--mute)}
+.lg-foot span{color:var(--mute)}
+.lg-rep{font:inherit;font-size:13px;font-weight:500;color:#6f6761;background:none;border:0;padding:8px 0;margin:0;cursor:pointer;text-decoration:underline;text-underline-offset:3px;text-decoration-thickness:1px}
+.qa-i .lg-rep{display:block;padding:6px 0 2px}
+.lg-rep.end{display:block;margin:14px auto 4px;min-height:44px;font-size:14px}
+.lg-links{display:flex;flex-wrap:wrap;gap:2px 18px;margin-top:10px}
+.lg-links a{display:inline-flex;align-items:center;min-height:40px;font-size:14px;font-weight:600;color:#c2410c;text-underline-offset:3px}
+.lg-links a.bad{color:#b91c1c}
+@media(hover:hover){.lg .lg-foot a:hover,.lg-page .plc-toc a:hover{color:var(--ink)}.plc .lg-del:not([disabled]):hover{background:#991b1b}.plc .lg-btn2:not([disabled]):hover{background:var(--soft)}}

@@ -1,0 +1,49 @@
+# Builds the Android app file (.aab) for Google Play.
+# GitHub > Actions > "Build Android app" > Run workflow. The file is at the bottom of the finished run.
+name: Build Android app
+on:
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  build:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    env:
+      VERSION_CODE: ${{ github.run_number }}
+    steps:
+      - uses: actions/checkout@v7
+      - name: Check the signing key
+        env:
+          KEY: ${{ secrets.ANDROID_KEY }}
+          KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+        run: |
+          if [ -z "$KEY" ] || [ -z "$KEY_PASSWORD" ]; then echo "::error::The secrets ANDROID_KEY and ANDROID_KEY_PASSWORD are missing. Run: node playstore/make-key.mjs"; exit 1; fi
+          printf '%s' "$KEY" | tr -d ' \n\r' | base64 -d > "$RUNNER_TEMP/upload.p12"
+          keytool -list -keystore "$RUNNER_TEMP/upload.p12" -storetype PKCS12 -storepass:env KEY_PASSWORD -alias upload > /dev/null || { echo "::error::The key or its password is wrong. Add both secrets again."; exit 1; }
+      - name: Build
+        working-directory: android
+        env:
+          KEY_FILE: ${{ runner.temp }}/upload.p12
+          KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+        run: |
+          export JAVA_HOME="$JAVA_HOME_17_X64"
+          bash ./gradlew --no-daemon --stacktrace bundleRelease assembleRelease
+      - name: Check the result
+        run: |
+          mkdir -p out
+          cp android/app/build/outputs/bundle/release/app-release.aab "out/everymarkt-1.0.$VERSION_CODE.aab"
+          cp android/app/build/outputs/apk/release/app-release.apk "out/everymarkt-1.0.$VERSION_CODE-test.apk"
+          "$ANDROID_HOME/build-tools/36.0.0/aapt2" dump badging out/*.apk > info.txt; head -5 info.txt
+          grep -q "name='com.everymarkt.app'" info.txt && grep -q "targetSdkVersion:'36'" info.txt || { echo "::error::Wrong app name or Android version"; exit 1; }
+          jarsigner -verify out/*.aab | grep -q "jar verified" || { echo "::error::The app file is not signed"; exit 1; }
+          echo "### Ready: everymarkt-1.0.$VERSION_CODE.aab" >> "$GITHUB_STEP_SUMMARY"
+          echo "Download it below under **Artifacts** and upload the .aab file in Google Play Console." >> "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@v7
+        with:
+          name: everymarkt-android
+          path: out/*
+          if-no-files-found: error
+      - name: Remove the key
+        if: always()
+        run: rm -f "$RUNNER_TEMP/upload.p12"

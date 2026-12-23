@@ -4,7 +4,8 @@ import './rider.css'
 import { signIn, signUp, signOut, onAuthChange, resetPassword, signInWithGoogle, supabase, onNotification } from '../api.js'
 import { LiveMap } from '../lib/LiveMap.jsx'
 import { HUB, RIDER_KM, okLL, havKm, kmTxt, etaMin } from '../lib/zone.js'
-import { PolicyLink } from '../lib/Policies.jsx'
+import { PolicyAgree, PolicyLink } from '../lib/Policies.jsx'
+import '../lib/legal.css'
 import { getMe, applyRider, getJobs, getPool, pickupPoints, setDuty, ping, claimJob, acceptJob, declineJob, startJob, failJob, deliverJob, mapLink, mapEmbed, telHref, validPhone, validNid, cleanPhone, VEHICLES } from './riderApi.js'
 
 /* =====================================================================
@@ -216,6 +217,7 @@ function Auth({ onUser, lock }) {
           {mode !== 'forgot' && <Field label="Password"><span className="rx-pw"><input type={show ? 'text' : 'password'} value={f.password} onChange={set('password')} autoComplete={mode === 'in' ? 'current-password' : 'new-password'} /><button type="button" onClick={() => setShow(v => !v)}>{show ? 'Hide' : 'Show'}</button></span></Field>}
           {mode === 'up' && <Field label="Confirm password"><input type={show ? 'text' : 'password'} value={f.confirm} onChange={set('confirm')} autoComplete="new-password" /></Field>}
           <button className="rx-btn wide" disabled={busy}>{busy ? 'Please wait…' : mode === 'in' ? 'Log in' : mode === 'up' ? 'Continue' : 'Send reset link'}</button>
+          {mode === 'up' && <PolicyAgree act="creating a rider account" more />}
         </form>
         <p className="rx-alt">{mode === 'in' ? <button type="button" onClick={() => sw('forgot')}>Forgot your password?</button> : mode === 'forgot' ? <button type="button" onClick={() => sw('in')}>Back to login</button> : <span className="rx-mut">Next you add your NID. Everymarkt verifies every rider before the first job.</span>}</p>
         </div>
@@ -711,7 +713,8 @@ const Me = memo(function Me({ data, user, logout }) {
         <li><b>Let the customer check the product</b> before they accept it. If it is wrong, damaged or not as described, take it back: the customer pays nothing.</li>
         <li>{ops.require_code !== false ? <>Hand over the parcel, collect cash if it is COD, and enter the <b>customer's code</b> to finish.</> : <>Hand the parcel to the customer named on the job (call them if unsure), collect cash if it is COD, and tap <b>Complete delivery</b>.</>}</li>
       </ol><p className="rx-rule"><Ico n="shield" s={15} />{ops.require_code !== false ? 'Never hand a parcel to anyone without the right code, and never share customer details.' : 'Hand the parcel only to the customer at the pinned address, and never share customer details.'}</p>
-        <p className="rx-mut" style={{ margin: '10px 0 0' }}>Everymarkt rules: <PolicyLink who="buyer" /> and <PolicyLink who="seller" /></p></div>
+        <p className="rx-mut" style={{ margin: '10px 0 0' }}>Everymarkt rules: <PolicyLink who="buyer" /> and <PolicyLink who="seller" /></p>
+        <div className="lg-links"><a href="/privacy">Privacy Policy</a><a href="/content-rules">Content rules</a><a className="bad" href="/delete-account">Delete my account</a></div></div>
       {telHref(ops.support_phone) && <a className="rx-btn wide ghost" href={telHref(ops.support_phone)}><Ico n="phone" s={18} />Call Everymarkt support</a>}
       <button className="rx-btn wide dark" onClick={logout}><Ico n="out" s={18} />Sign out</button>
     </div>

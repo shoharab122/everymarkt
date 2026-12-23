@@ -13,6 +13,7 @@ import { LiveMap, loadLeaflet, usePoll } from './lib/LiveMap.jsx'
 import { axesOf, byLabel, firstPick, hasOpts, isColour, linePic, matches, needsPick, optStock, picIndex, pickValue } from './lib/options.js'
 import { OptionPicker, ProductInfo } from './lib/ProductOptions.jsx'
 import { PolicyAgree, PolicyDoc, PolicyLink, SiteFooter } from './lib/Policies.jsx'
+import { ReportLink, visible } from './lib/Report.jsx'
 
 const taka = n => '৳' + Math.round(n).toLocaleString()
 // image download priority: React 19 knows fetchPriority, older React passes the lowercase HTML attribute through
@@ -773,7 +774,7 @@ function Notifications({ list, back, onOpen, onReadAll }) {
 
 function QA({ p, user, say, login }) {
   const [list, setList] = useState(null), [q, setQ] = useState(''), [busy, setBusy] = useState(false)
-  useEffect(() => { let on = true; api.getQuestions(p.id).then(r => on && setList(r)); return () => { on = false } }, [p.id])
+  useEffect(() => { let on = true; api.getQuestions(p.id).then(r => on && setList(visible(r))); return () => { on = false } }, [p.id])
   const ask = async e => {
     e.preventDefault()
     if (!user?.id || user.id === 'local') return login ? login('ask') : say('Please log in to ask a question')
@@ -784,7 +785,7 @@ function QA({ p, user, say, login }) {
   return <section className="qa"><h5>Questions &amp; answers</h5>
     <form onSubmit={ask}><input value={q} maxLength={300} placeholder="Ask about this product…" onChange={e => setQ(e.target.value)} /><button className="btn" disabled={busy || q.trim().length < 5}>{busy ? '…' : 'Ask'}</button></form>
     {list === null ? <small className="qa-m">Loading…</small> : !list.length ? <small className="qa-m">No questions yet. Be the first to ask.</small>
-      : list.map(x => <div className="qa-i" key={x.id}><p><b>Q:</b> {x.question}<small> · {x.user_name || 'Customer'}</small></p>{x.answer ? <p className="qa-a"><b>A:</b> {x.answer}</p> : <small className="qa-m">Waiting for the seller's answer</small>}</div>)}
+      : list.map(x => <div className="qa-i" key={x.id}><p><b>Q:</b> {x.question}<small> · {x.user_name || 'Customer'}</small></p>{x.answer ? <p className="qa-a"><b>A:</b> {x.answer}</p> : <small className="qa-m">Waiting for the seller's answer</small>}<ReportLink kind="question" target={x.id} who={x.user_name} user={user} login={login} say={say} onHide={() => setList(l => visible(l || []))} /></div>)}
     <small className="qa-m">Answers are public. Phone numbers and outside links are not allowed, so always order on Everymarkt.</small>
   </section>
 }
@@ -1383,6 +1384,8 @@ const Profile = memo(({ user, admin, wishCount, place, tab, go, onLogout, authed
     <div className="pf2-g">
       <PRow ic="shield" l="Buyer Policy" sub="Payment, checking your product, changes and refunds" onClick={() => go('policies', { who: 'buyer' })} />
       <PRow ic="store" l="Seller Policy" sub="Commission, packing times and payouts" onClick={() => go('policies', { who: 'seller' })} />
+      <PRow ic="lock" l="Privacy Policy" sub="What we collect and who sees it" href="/privacy" />
+      <PRow ic="info" l="Content rules" sub="What may be sold and written, and how to report" href="/content-rules" />
     </div>
     <p className="pf2-cap">Work with us</p>
     <div className="pf2-g">
@@ -1392,6 +1395,7 @@ const Profile = memo(({ user, admin, wishCount, place, tab, go, onLogout, authed
     </div>
     <div className="pf2-trust"><span><Icon n="shield" />Verified shops only</span><span><Icon n="card" />Cash on delivery</span><span><Icon n="box" />Check on delivery</span></div>
     {authed && <div className="pf2-g"><PRow ic="logout" l="Log out" onClick={onLogout} danger /></div>}
+    <div className="pf2-g"><PRow ic="user" l="Delete my account" sub="Remove your account and your personal data" href="/delete-account" /></div>
   </div>
 })
 
@@ -1577,7 +1581,7 @@ function AuthScreen({ mode, setMode, form, setForm, showPw, setShowPw, shake, bu
           <div className="pa-or"><span>{mode === 'login' ? 'Sign in with' : 'Sign up with'}</span></div>
           <button type="button" className="pa-gg" onClick={onGoogle}><GoogleG />Continue with Google</button>
         </div>}
-        {mode === 'signup' && <div style={st()}><PolicyAgree act="creating an account" /></div>}
+        {mode === 'signup' && <div style={st()}><PolicyAgree act="creating an account" more /></div>}
         <p className="pa-sw" style={st()}>{mode === 'forgot' ? <>Remembered it? <button type="button" className="pa-link" onClick={() => setMode('login')}>Back to login</button></>
           : mode === 'reset' ? null
           : <>{mode === 'login' ? "Don't have an account?" : 'Already have an account?'} <button type="button" className="pa-link" onClick={() => setMode(mode === 'login' ? 'signup' : 'login')}>{mode === 'login' ? 'Sign Up' : 'Log In'}</button></>}</p>
@@ -2297,7 +2301,7 @@ export default function App() {
       <SiteFooter onTop={() => document.querySelector('.main .scr')?.scrollTo({ top: 0, behavior: lite() ? 'auto' : 'smooth' })} cols={[
         ['Shop', [['All categories', () => tab('categories')], deals.length > 0 && ['Flash deals', () => go('search', { q: '', f: { ...F0, deal: true } })], ['Wishlist', () => go('wishlist')]]],
         ['Let us help you', [['My orders', () => tab('orders')], ['Delivery address', () => go('address')], ['My account', () => tab('profile')]]],
-        ['Policies', [['Buyer Policy', () => go('policies', { who: 'buyer' })], ['Seller Policy', () => go('policies', { who: 'seller' })]]],
+        ['Policies', [['Buyer Policy', () => go('policies', { who: 'buyer' })], ['Seller Policy', () => go('policies', { who: 'seller' })], ['Privacy Policy', '/privacy'], ['Content rules', '/content-rules'], ['Delete my account', '/delete-account']]],
         ['Earn with us', [['Sell on Everymarkt', '/merchant'], ['Deliver with Everymarkt', '/rider']]],
       ]} />
     </>}</div>
@@ -2461,6 +2465,7 @@ export default function App() {
 const GATE_TXT = {
   checkout: ['Log in to place your order', 'Your cart is saved. Log in or sign up to checkout and track your delivery.'],
   ask: ['Log in to ask the seller', 'Log in or sign up to send your question and see the answer here.'],
+  report: ['Log in to send a report', 'So we can check it and nobody can send false reports.'],
   follow: ['Log in to follow shops', 'Log in or sign up to hear about new products and deals.'],
   notifications: ['Log in to see updates', 'Log in or sign up to get order updates and seller answers.'],
   login: ['Log in to continue', 'Please log in or sign up to continue.'],
@@ -2599,6 +2604,7 @@ function ProductScreen({ p, back, addToCart, count, go, liked, like, prods = [],
       </aside>}</div>
       {also.length > 0 && <Rail title="Customers also bought" list={also} add={addToCart} open={open} wish={wish} like={like} />}
       {p.shop_id && <QA p={p} user={user} say={say} login={login} />}
+      {p.shop_id && <ReportLink kind="product" target={p.id} user={user} login={login} say={say} className="lg-rep end">Report this product</ReportLink>}
       {moreShop.length > 0 && <Rail title={'More from ' + (shopObj?.name || 'this shop')} action={shopObj?.id && <a onClick={() => go('shop', { shop: shopObj })}>View shop</a>} list={moreShop} add={addToCart} open={open} wish={wish} like={like} />}
       {sugg.length > 0 && <Rail title="You may also like" list={sugg} add={addToCart} open={open} wish={wish} like={like} />}
       {seenHere.length > 0 && <Rail title="Recently viewed" list={seenHere} add={addToCart} open={open} wish={wish} like={like} />}</div>

@@ -7,6 +7,7 @@ import { TypePicker, OptionsEditor, TextEditor, DetailsEditor, usesOptions, tota
 import { startExtras, packExtras, guessType, axesFor } from '../lib/catalog.js'
 import { tracked, variantsOf, optStock } from '../lib/options.js'
 import { PolicyAgree, PolicyFacts, PolicyLink } from '../lib/Policies.jsx'
+import '../lib/legal.css'
 import { photoState, inStore, getMyShop, createShop, resubmitShop, updateShop, removeCover, getCategoriesList, myProducts, saveProduct, deleteProduct, sellerOrders, validPhone, validNid, PHOTOS, existingImages, sellerQuestions, answerQuestion, preparePhoto, sellerReturns, respondReturn, hasContact, setStock, setProductActive, sellerHandovers, markPacked, confirmPickup, getSellerOps, productStats, OPS0, telHref, setShopLocation, riderLocation, sellerExtras, courierHanded, myCoupons, saveCoupon, setCouponActive, deleteCoupon } from './sellerApi.js'
 
 const taka = n => '৳' + Number(n || 0).toLocaleString('en-BD')
@@ -177,7 +178,7 @@ function Auth({ onUser, lock }) {
               <Inp label="NID number" inputMode="numeric" value={f.nid} onChange={set('nid')} placeholder="10, 13 or 17 digits" maxLength={21} required />
               <Field label="NID photo"><span className={'sa-file' + (doc ? ' has' : '')}><input type="file" title={doc ? doc.name : 'Choose your NID photo'} accept="image/*,application/pdf" onChange={e => setDoc(e.target.files?.[0] || null)} /><i><Ico n={doc ? 'check' : 'id'} s={28} /></i><span><b>{doc ? doc.name : 'Tap to add your NID photo'}</b><small>{doc ? 'Tap to change it' : 'Clear photo of the front. Any photo or PDF'}</small></span></span></Field>
             </>}
-            {up2 && <PolicyAgree who="seller" act="opening a shop" />}
+            {up2 && <PolicyAgree who="seller" act="opening a shop" more />}
             <button className="sl-btn sa-go" disabled={busy || cool > 0}>{cool > 0 ? 'Try again in ' + cool + 's' : busy ? 'Please wait…' : mode === 'in' ? 'Log in' : up1 ? 'Continue' : up2 ? 'Create seller account' : 'Send reset link'}</button>
             {up2 && <button type="button" className="sa-back" onClick={() => { setErr(''); setStep(1) }}>← Back</button>}
           </form>
@@ -928,6 +929,7 @@ function ShopSettings({ shop, onSaved }) {
         <button className="sl-btn" disabled={busy}>{busy ? 'Saving…' : 'Save changes'}</button>
       </form>
       <PolicyCard />
+      <section className="sl-card"><h2>Your data</h2><div className="lg-links"><a href="/privacy">Privacy Policy</a><a href="/content-rules">Content rules</a><a className="bad" href="/delete-account">Delete my account</a></div></section>
     </div>
   )
 }
@@ -1156,7 +1158,7 @@ export default function Seller() {
   const top = (
     <div className="sl-top"><div className="sl-top-in">
       <div className="sl-who"><span className="sl-logo" aria-label="Everymarkt Seller Centre"><img className="bmk" src="/logo-mark.webp?v=4" width="34" height="34" alt="" decoding="async" /><span className="wm"><span className="bp">Every</span><span className="bi">markt</span></span><em className="sl-tag">Seller</em></span>{shop && <span className="sl-shopname"><span className="sl-av">{shop.logo_url ? <img src={shop.logo_url} alt="" /> : initial(shop.name)}</span><span className="sl-mut">{shop.name}</span> <span className={'sl-badge ' + shop.status}>{shop.status}</span></span>}</div>
-      <div className="sl-acts"><a className="sl-btn ghost sm" href="/" style={{ textDecoration: 'none' }}>View store</a><button className="sl-btn ghost sm" onClick={logout}>Log out</button></div>
+      <div className="sl-acts"><a className="sl-btn ghost sm" href="/delete-account" style={{ textDecoration: 'none' }}>Delete account</a><a className="sl-btn ghost sm" href="/" style={{ textDecoration: 'none' }}>View store</a><button className="sl-btn ghost sm" onClick={logout}>Log out</button></div>
     </div></div>
   )
   const errBox = err && <div className="sl-wrap"><div className="sl-err">{err}</div></div>

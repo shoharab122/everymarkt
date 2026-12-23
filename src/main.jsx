@@ -16,12 +16,18 @@ try {
 let fromSeller = false, fromRider = false
 try { fromSeller = sessionStorage.getItem('pk_seller') === '1'; fromRider = sessionStorage.getItem('pk_rider') === '1' } catch { /* storage unavailable */ }
 const authBack = /access_token=|[?&]code=|error_description=/.test(location.hash + location.search)
-if (fromSeller && authBack && !path.startsWith('/merchant') && !path.startsWith('/admin')) {
+// "Delete my account" with Google login: back to that page
+let fromDel = false
+try { fromDel = Date.now() - Number(sessionStorage.getItem('pk_del') || 0) < 600000 } catch { /* storage unavailable */ }
+if (fromDel && authBack && !path.startsWith('/delete-account')) {
+  location.replace('/delete-account' + location.search + location.hash)
+} else if (fromSeller && authBack && !path.startsWith('/merchant') && !path.startsWith('/admin')) {
   location.replace('/merchant' + location.search + location.hash)
 } else if (fromRider && authBack && !path.startsWith('/rider') && !path.startsWith('/admin')) {
   location.replace('/rider' + location.search + location.hash)
 } else
-if (path.startsWith('/adminmainpath')) import('./admin/Admin.jsx').then(m => root.render(<m.default />))
+if (/^\/(privacy|delete-account|content-rules)/.test(path)) import('./lib/Legal.jsx').then(m => root.render(<m.default />))
+else if (path.startsWith('/adminmainpath')) import('./admin/Admin.jsx').then(m => root.render(<m.default />))
 else if (path.startsWith('/merchant')) import('./seller/Seller.jsx').then(m => root.render(<m.default />))
 else if (path.startsWith('/rider')) import('./rider/Rider.jsx').then(m => root.render(<m.default />))
 // App.jsx imports styles.css and app.css itself, in the right order, so they arrive with the store code

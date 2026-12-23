@@ -1,0 +1,18 @@
+{
+  "id": "/",
+  "name": "Everymarkt",
+  "short_name": "Everymarkt",
+  "description": "Shop from trusted local sellers, delivered to your door.",
+  "lang": "en",
+  "start_url": "/",
+  "scope": "/",
+  "display": "standalone",
+  "theme_color": "#f05722",
+  "background_color": "#f05722",
+  "categories": ["shopping"],
+  "icons": [
+    { "src": "/icon-192.png?v=4", "sizes": "192x192", "type": "image/png", "purpose": "any" },
+    { "src": "/icon-512.png?v=4", "sizes": "512x512", "type": "image/png", "purpose": "any" },
+    { "src": "/icon-512.png?v=4", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
+  ]
+}
