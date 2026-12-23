@@ -20,6 +20,8 @@ const fp = v => (v ? { [FPK]: v } : null)
 const NONE = [] // shared empty list: keeps memoised children from redrawing
 // Shared product links look like /?p=<id>: remember the id, then tidy the address bar.
 const DEEP = (() => { try { const u = new URL(location.href), p = u.searchParams.get('p'); if (p) { u.searchParams.delete('p'); history.replaceState(history.state, '', u.pathname + u.search + u.hash) } return p } catch { return null } })()
+// Links in our emails look like /?o=<order number>: they open that order.
+const DEEPO = (() => { try { const u = new URL(location.href), o = u.searchParams.get('o'); if (o) { u.searchParams.delete('o'); history.replaceState(history.state, '', u.pathname + u.search + u.hash) } const v = o || (api.AUTH_RETURN && sessionStorage.getItem('pk_order')); sessionStorage.removeItem('pk_order'); return v && /^[\w#-]{2,40}$/.test(v) ? v : null } catch { return null } })()
 
 // ===== Delivery zone (Bahaddarhat hub, Chattogram): shared with admin, rider and seller apps =====
 // ≤ 4 km: an Everymarkt rider delivers · 4–30 km: Pathao or a partner courier delivers (see src/lib/zone.js)
@@ -1909,7 +1911,7 @@ export default function App() {
       if (u) { setUser(u); me = u }
       // the saved session has expired or was signed out elsewhere: stop showing the cached account as logged in
       else if (u === null && api.supabase && realUid(user) && navigator.onLine !== false) { setUser(null); me = null; try { localStorage.removeItem('ms_user') } catch { /* storage unavailable */ } }
-      let r = ''; try { r = sessionStorage.getItem('pk_after') || ''; sessionStorage.removeItem('pk_after') } catch { /* storage unavailable */ } if (r === 'checkout' && me) { tab('cart'); say('You are logged in. Continue to checkout.', 3000) } else if (!DEEP && !api.AUTH_RETURN && !welSeen()) { markWel(); setDir('fade'); setStack([{ s: 'ob' }]) } else tab('home') })
+      let r = ''; try { r = sessionStorage.getItem('pk_after') || ''; sessionStorage.removeItem('pk_after') } catch { /* storage unavailable */ } if (r === 'checkout' && me) { tab('cart'); say('You are logged in. Continue to checkout.', 3000) } else if (!DEEP && !DEEPO && !api.AUTH_RETURN && !welSeen()) { markWel(); setDir('fade'); setStack([{ s: 'ob' }]) } else tab('home') })
     return () => { on = false }
   }, []) // eslint-disable-line react-hooks/exhaustive-deps -- runs once, on the splash screen
   useEffect(() => { if (s === 'orders' || s === 'tracking' || s === 'profile' || (s === 'home' && user?.id)) safe(() => api.getOrders(user?.id), null).then(o => { if (o) setOrders(o) }) }, [s, user])
@@ -1941,6 +1943,14 @@ export default function App() {
     const id = deep.current; deep.current = null
     openIdR.current(id)
   }, [s])
+  // order link from an email: open the order, or ask to log in first and open it straight after
+  const deepO = useRef(DEEPO), askedO = useRef(false)
+  useEffect(() => {
+    if (!deepO.current || s === 'splash' || s === 'auth') return
+    if (!realUid(user)) { if (!askedO.current) { askedO.current = true; try { sessionStorage.setItem('pk_order', deepO.current) } catch { /* storage unavailable */ } needLogin('login') } return } // kept for a Google login, which leaves the page
+    const no = deepO.current; deepO.current = null; try { sessionStorage.removeItem('pk_order') } catch { /* storage unavailable */ }
+    api.getOrderByNo(no).then(o => { if (o) go('tracking', { order: o }); else { tab('orders'); say('Could not open this order. Log in with the email address that got the message, and check your connection.', 4200) } })
+  }, [s, user, needLogin, go, tab, say])
   // opening a product, the cart or the payment page checks those products again, so price and stock are today's
   useEffect(() => {
     const ids = s === 'product' ? [cur.p?.id] : s === 'cart' || s === 'payment' ? cartR.current.map(i => i.id) : NONE

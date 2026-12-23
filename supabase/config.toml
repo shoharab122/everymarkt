@@ -3,3 +3,6 @@ verify_jwt = false
 
 [functions.pay-callback]
 verify_jwt = false
+
+[functions.send-emails]
+verify_jwt = false
