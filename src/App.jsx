@@ -12,6 +12,7 @@ import { makeIndex, searchIn as fuzzySearch, norm as fnorm, words as fwords, dis
 import { LiveMap, loadLeaflet, usePoll } from './lib/LiveMap.jsx'
 import { axesOf, byLabel, firstPick, hasOpts, isColour, linePic, matches, needsPick, optStock, picIndex, pickValue } from './lib/options.js'
 import { OptionPicker, ProductInfo } from './lib/ProductOptions.jsx'
+import { PolicyAgree, PolicyDoc, PolicyLink, SiteFooter } from './lib/Policies.jsx'
 
 const taka = n => '৳' + Math.round(n).toLocaleString()
 // image download priority: React 19 knows fetchPriority, older React passes the lowercase HTML attribute through
@@ -22,6 +23,8 @@ const NONE = [] // shared empty list: keeps memoised children from redrawing
 const DEEP = (() => { try { const u = new URL(location.href), p = u.searchParams.get('p'); if (p) { u.searchParams.delete('p'); history.replaceState(history.state, '', u.pathname + u.search + u.hash) } return p } catch { return null } })()
 // Links in our emails look like /?o=<order number>: they open that order.
 const DEEPO = (() => { try { const u = new URL(location.href), o = u.searchParams.get('o'); if (o) { u.searchParams.delete('o'); history.replaceState(history.state, '', u.pathname + u.search + u.hash) } const v = o || (api.AUTH_RETURN && sessionStorage.getItem('pk_order')); sessionStorage.removeItem('pk_order'); return v && /^[\w#-]{2,40}$/.test(v) ? v : null } catch { return null } })()
+// Public policy links: /?policy=buyer and /?policy=seller
+const DEEPP = (() => { try { const u = new URL(location.href), p = u.searchParams.get('policy'); if (p == null) return null; u.searchParams.delete('policy'); history.replaceState(history.state, '', u.pathname + u.search + u.hash); return p === 'seller' ? 'seller' : 'buyer' } catch { return null } })()
 
 // ===== Delivery zone (Bahaddarhat hub, Chattogram): shared with admin, rider and seller apps =====
 // ≤ 4 km: an Everymarkt rider delivers · 4–30 km: Pathao or a partner courier delivers (see src/lib/zone.js)
@@ -1264,8 +1267,8 @@ const ReturnCard = ({ o, st, ret, onStart }) => {
     </section>
   }
   if (st !== 3) return null
-  if (!api.canReturn(o)) return api.supabase && /^[0-9a-f-]{36}$/i.test(String(o.id)) ? <p className="rtn-closed">The {api.RETURN_DAYS}-day return window for this order has closed.</p> : null
-  return <section className="tk-card rtn cta"><div className="rtn-cta"><span className="tk-ic"><Icon n="ret" /></span><div><b>Something not right?</b><small>Request a return or refund · {api.returnDaysLeft(o)} day{api.returnDaysLeft(o) === 1 ? '' : 's'} left</small></div></div><button className="btn o" onClick={onStart}>Request return / refund</button></section>
+  if (!api.canReturn(o)) return api.supabase && /^[0-9a-f-]{36}$/i.test(String(o.id)) ? <p className="rtn-closed">{o.delivered_at ? <>The 1-day time to ask for a change has passed. <PolicyLink topics={['change']}>See the policy</PolicyLink></> : `The ${api.RETURN_DAYS}-day return window for this order has closed.`}</p> : null
+  return <section className="tk-card rtn cta"><div className="rtn-cta"><span className="tk-ic"><Icon n="ret" /></span><div><b>Something not right?</b><small>Ask for a change, return or refund · {api.returnLeft(o)}</small></div></div><button className="btn o" onClick={onStart}>Request return / refund</button><p className="rtn-hint"><PolicyLink topics={['change', 'refunds']}>How changes and refunds work</PolicyLink></p></section>
 }
 const BDPHONE = /^(?:\+?88)?01[3-9]\d{8}$/
 function ReturnScreen({ o, user, back, say, onDone }) {
@@ -1286,7 +1289,7 @@ function ReturnScreen({ o, user, back, say, onDone }) {
     catch (e) { say(e?.message || 'Could not send your request.', 3500); setBusy(false) }
   }
   return <><Hdr title="Return or refund" back={back} /><div className="scr narrow rtf">
-    <div className="rtf-hero"><span><Icon n="ret" /></span><div><b>Order #{o.order_no}</b><small>{api.returnDaysLeft(o)} day{api.returnDaysLeft(o) === 1 ? '' : 's'} left to request · free pick-up</small></div></div>
+    <div className="rtf-hero"><span><Icon n="ret" /></span><div><b>Order #{o.order_no}</b><small>{api.returnLeft(o)} to send your request</small></div></div>
     <h5 className="rtf-t">1. Which items?</h5>
     <div className="rtf-its">{its.map((i, k) => { const on = !!sel[k]; return <div key={i.key || k} className={'rti' + (on ? ' on' : '')}>
       <button type="button" className="rti-m" role="checkbox" aria-checked={on} onClick={() => toggle(k)}><i className="rti-c">{on ? '✓' : ''}</i><Pic p={i} /><span><b>{i.name}</b><small>{i.variant && i.variant !== 'Standard' ? i.variant + ' · ' : ''}{taka(i.price)} × {i.qty}</small></span></button>
@@ -1298,7 +1301,7 @@ function ReturnScreen({ o, user, back, say, onDone }) {
     <div className="rtf-k">{[['refund', 'Refund my money', 'Sent to your bKash / Nagad', 'card'], ['replace', 'Replacement', 'Same item, sent again', 'box']].map(([k, l, d, ic]) => <button type="button" key={k} className={kind === k ? 'on' : ''} aria-pressed={kind === k} onClick={() => setKind(k)}><span><Icon n={ic} /></span><b>{l}</b><small>{d}</small></button>)}</div>
     {kind === 'refund' && <label className="lbl">bKash / Nagad number for the refund<input className="inp" type="tel" inputMode="tel" autoComplete="tel" placeholder="01XXXXXXXXX" value={to} onChange={e => setTo(e.target.value)} /></label>}
     <div className="rtf-sum"><span>{kind === 'refund' ? 'Estimated refund' : 'Items to replace'}</span><b>{kind === 'refund' ? taka(amount) : picked.reduce((a, i) => a + sel[i], 0) + ' item(s)'}</b></div>
-    <div className="note">📦 Keep the item(s) and packaging. If we approve, our rider collects them from your address. Delivery charges are not refunded.</div>
+    <div className="note"><span>📦 Keep the item(s) and packaging. If we approve, our rider collects them from your address. Delivery charges are not refunded. If the product is fine but does not suit you (for example wrong size), you pay the shipping cost for the change. <PolicyLink topics={['change', 'refunds']}>Read the policy</PolicyLink></span></div>
   </div>
   <div className="buybar one"><button className="btn" disabled={busy} onClick={submit}>{busy ? <i className="spin" /> : 'Send request'}</button></div></>
 }
@@ -1359,7 +1362,7 @@ const Profile = memo(({ user, admin, wishCount, place, tab, go, onLogout, authed
       <PRow ic="receipt" l="My orders" sub={active ? `${active} on the way or being packed` : 'Track and reorder'} n={active} onClick={() => tab('orders')} />
       <PRow ic="heart" l="Wishlist" v={wishCount || ''} onClick={() => go('wishlist')} />
       <PRow ic="bell" l="Notifications" n={unread} onClick={onBell} />
-      <PRow ic="ret" l="Returns & refunds" sub={`Within ${api.RETURN_DAYS} days of delivery`} onClick={() => tab('orders')} />
+      <PRow ic="ret" l="Returns & refunds" sub="Check at the door, or ask within 1 day" onClick={() => tab('orders')} />
       <PRow ic="store" l="Shops I follow" v={followN || ''} onClick={onShops} />
     </div>
     <p className="pf2-cap">Delivery &amp; payment</p>
@@ -1376,13 +1379,18 @@ const Profile = memo(({ user, admin, wishCount, place, tab, go, onLogout, authed
       <PRow ic="share" l="Share Everymarkt" sub="Invite friends and family" onClick={share} />
       <PRow ic="info" l="App version" sub="Tap to get the latest version" v={'Everymarkt ' + APP_V} onClick={update} />
     </div>
+    <p className="pf2-cap">Policies</p>
+    <div className="pf2-g">
+      <PRow ic="shield" l="Buyer Policy" sub="Payment, checking your product, changes and refunds" onClick={() => go('policies', { who: 'buyer' })} />
+      <PRow ic="store" l="Seller Policy" sub="Commission, packing times and payouts" onClick={() => go('policies', { who: 'seller' })} />
+    </div>
     <p className="pf2-cap">Work with us</p>
     <div className="pf2-g">
       {promo[4] !== '/merchant' && <PRow ic="store" l="Sell on Everymarkt" sub="Open your own shop" href="/merchant" />}
       <PRow ic="bike" l="Deliver with Everymarkt" sub="Earn as a rider in Chattogram" href="/rider" />
       {admin && promo[0] !== 'Store admin' && <PRow ic="grid" l="Manage store" onClick={() => go('manage')} />}
     </div>
-    <div className="pf2-trust"><span><Icon n="shield" />Verified shops only</span><span><Icon n="card" />Cash on delivery</span><span><Icon n="ret" />{api.RETURN_DAYS}-day returns</span></div>
+    <div className="pf2-trust"><span><Icon n="shield" />Verified shops only</span><span><Icon n="card" />Cash on delivery</span><span><Icon n="box" />Check on delivery</span></div>
     {authed && <div className="pf2-g"><PRow ic="logout" l="Log out" onClick={onLogout} danger /></div>}
   </div>
 })
@@ -1569,6 +1577,7 @@ function AuthScreen({ mode, setMode, form, setForm, showPw, setShowPw, shake, bu
           <div className="pa-or"><span>{mode === 'login' ? 'Sign in with' : 'Sign up with'}</span></div>
           <button type="button" className="pa-gg" onClick={onGoogle}><GoogleG />Continue with Google</button>
         </div>}
+        {mode === 'signup' && <div style={st()}><PolicyAgree act="creating an account" /></div>}
         <p className="pa-sw" style={st()}>{mode === 'forgot' ? <>Remembered it? <button type="button" className="pa-link" onClick={() => setMode('login')}>Back to login</button></>
           : mode === 'reset' ? null
           : <>{mode === 'login' ? "Don't have an account?" : 'Already have an account?'} <button type="button" className="pa-link" onClick={() => setMode(mode === 'login' ? 'signup' : 'login')}>{mode === 'login' ? 'Sign Up' : 'Log In'}</button></>}</p>
@@ -1911,7 +1920,7 @@ export default function App() {
       if (u) { setUser(u); me = u }
       // the saved session has expired or was signed out elsewhere: stop showing the cached account as logged in
       else if (u === null && api.supabase && realUid(user) && navigator.onLine !== false) { setUser(null); me = null; try { localStorage.removeItem('ms_user') } catch { /* storage unavailable */ } }
-      let r = ''; try { r = sessionStorage.getItem('pk_after') || ''; sessionStorage.removeItem('pk_after') } catch { /* storage unavailable */ } if (r === 'checkout' && me) { tab('cart'); say('You are logged in. Continue to checkout.', 3000) } else if (!DEEP && !DEEPO && !api.AUTH_RETURN && !welSeen()) { markWel(); setDir('fade'); setStack([{ s: 'ob' }]) } else tab('home') })
+      let r = ''; try { r = sessionStorage.getItem('pk_after') || ''; sessionStorage.removeItem('pk_after') } catch { /* storage unavailable */ } if (r === 'checkout' && me) { tab('cart'); say('You are logged in. Continue to checkout.', 3000) } else if (!DEEP && !DEEPO && !DEEPP && !api.AUTH_RETURN && !welSeen()) { markWel(); setDir('fade'); setStack([{ s: 'ob' }]) } else tab('home') })
     return () => { on = false }
   }, []) // eslint-disable-line react-hooks/exhaustive-deps -- runs once, on the splash screen
   useEffect(() => { if (s === 'orders' || s === 'tracking' || s === 'profile' || (s === 'home' && user?.id)) safe(() => api.getOrders(user?.id), null).then(o => { if (o) setOrders(o) }) }, [s, user])
@@ -1943,6 +1952,8 @@ export default function App() {
     const id = deep.current; deep.current = null
     openIdR.current(id)
   }, [s])
+  const deepP = useRef(DEEPP)
+  useEffect(() => { if (!deepP.current || s === 'splash') return; const who = deepP.current; deepP.current = null; go('policies', { who }) }, [s, go])
   // order link from an email: open the order, or ask to log in first and open it straight after
   const deepO = useRef(DEEPO), askedO = useRef(false)
   useEffect(() => {
@@ -2272,7 +2283,7 @@ export default function App() {
         <div className={'hc-grid' + (cats.length > 5 ? ' two' : '') + (cats.length <= 10 ? ' fit' : '')} style={{ '--ct': cats.length <= 7 ? cats.length : Math.ceil(cats.length / 2), '--cd': cats.length <= 12 ? cats.length : Math.ceil(cats.length / 2) }}>{cats.map(c => <button key={c.id} type="button" className="hc" onClick={() => go('category', { c })}><span><CatIcon c={c} /></span><b>{c.name}</b></button>)}</div></section>}
       <QuickRow items={quick} />
       {authed && actN > 0 && <button type="button" className="hact" onClick={() => tab('orders')}><i><Icon n="truck" /></i><span><b>{actN} active order{actN === 1 ? '' : 's'}</b><small>See where {actN === 1 ? 'it is' : 'they are'}</small></span><Icon n="chev" /></button>}
-      <div className="htr"><span><Icon n="card" />Cash on delivery</span><span><Icon n="ret" />{api.RETURN_DAYS}-day returns</span><span><Icon n="shield" />Verified shops</span></div>
+      <div className="htr"><span><Icon n="card" />Cash on delivery</span><span><Icon n="box" />Check on delivery</span><span><Icon n="shield" />Verified shops</span></div>
       {deals.length > 0 && <Rail title={dealT} list={deals} {...gp} />}
       <CatPanels list={panels} open={open} openCat={openCat} />
       <ShopRow list={shopList} openShop={openShop} />
@@ -2283,6 +2294,12 @@ export default function App() {
     {!dq && <>
       {bestList.length > 0 && <Rail title={bestT} list={bestList} {...gp} />}
       {rvList.length > 0 && <Rail title="Recently viewed" action={rvAct} list={rvList} {...gp} />}
+      <SiteFooter onTop={() => document.querySelector('.main .scr')?.scrollTo({ top: 0, behavior: lite() ? 'auto' : 'smooth' })} cols={[
+        ['Shop', [['All categories', () => tab('categories')], deals.length > 0 && ['Flash deals', () => go('search', { q: '', f: { ...F0, deal: true } })], ['Wishlist', () => go('wishlist')]]],
+        ['Let us help you', [['My orders', () => tab('orders')], ['Delivery address', () => go('address')], ['My account', () => tab('profile')]]],
+        ['Policies', [['Buyer Policy', () => go('policies', { who: 'buyer' })], ['Seller Policy', () => go('policies', { who: 'seller' })]]],
+        ['Earn with us', [['Sell on Everymarkt', '/merchant'], ['Deliver with Everymarkt', '/rider']]],
+      ]} />
     </>}</div>
 
   if (s === 'categories') body = <><Hdr title="Categories" back={back} /><div className="scr">
@@ -2356,6 +2373,8 @@ export default function App() {
       : <div className="note" style={{ background: '#eaf8efcc', color: '#2a8a52' }}>{delivery.mode === 'courier' ? '📦' : '🛵'} {delivery.label}</div>}
     {!cod && (coupon || deliveryFor(loc, { subtotal: subtotal - (+coupon?.discount || 0), cod: true, freeCoupon: !!coupon?.free_delivery }).free) && <div className="note" style={{ background: '#fff4e5cc', color: '#9a5a00' }}>🎟️ Coupons and free delivery apply to Cash on Delivery orders. Choose Cash on Delivery to keep them.</div>}
     <div className="note" style={{ background: '#eaf8efcc', color: '#2a8a52' }}>🛡️ SSL Secured Payment — your information is always protected.</div>
+    <div className="plc plc-tip"><span className="plc-ic"><Icon n="box" /></span><div><b>Check before you accept</b><p>Wrong, damaged or not as described? Hand it back to the rider and you pay nothing. <PolicyLink topics={['check']}>Learn more</PolicyLink></p></div></div>
+    <PolicyAgree act="placing your order" />
     <button className="btn" disabled={busy || delivery.fee == null} onClick={place}>{delivery.fee == null ? '📦 Outside delivery area' : busy ? <i className="spin" /> : <>{pay === 1 ? 'Continue to bKash' : pay === 2 ? 'Pay Now' : 'Place Order'} · <Money v={total} /></>}</button></div></>
 
   if (s === 'bkash') body = <BkashPay total={total} cart={cart} promo="" addr={{ ...addr, lat: loc.lat, lng: loc.lng }} back={back} say={say} onDone={o => {
@@ -2393,6 +2412,7 @@ export default function App() {
       <div className={'os-hero s' + st}><OrderArt st={st} /><div className="os-ht"><small>Order #{o.order_no}</small><h2>{off ? 'Order cancelled' : stLabel(st)}</h2><p>{sub2}</p>{!off && <span className="os-eta"><Icon n="clock" />{fin ? 'Delivered' : 'Arrives: ' + eta}</span>}</div></div>
       {!off && <ol className="os-st" aria-label={'Status: ' + stLabel(st)}>{STEPS.map((l, i) => <li key={l} className={i < st || fin ? 'dn' : i === st ? 'cur' : ''} aria-current={i === st ? 'step' : undefined}><i />{l}</li>)}</ol>}
       {its.length > 0 && <section className="os-card os-items"><h5>{its.length} item{its.length === 1 ? '' : 's'} in this order</h5>{its.map((i, k) => <div className="os-it" key={i.key || k}><div className="os-pic"><Pic p={i} /></div><div className="os-tx"><small>{sub3(i)}</small><b>{i.name}</b><span>{i.variant && i.variant !== 'Standard' ? i.variant + ' · ' : ''}Qty : {+i.qty || 1}</span></div><b className="os-pr">{taka(amt(i.price) * (+i.qty || 1))}</b></div>)}</section>}
+      {(st === 1 || st === 2) && <div className="plc plc-tip"><span className="plc-ic"><Icon n="box" /></span><div><b>Check before you accept</b><p>Look at the product in front of the rider. If it is wrong, damaged or not as described, hand it back and you pay nothing. <PolicyLink topics={['check', 'change']}>Learn more</PolicyLink></p></div></div>}
       <div id="os-live"><LiveTrack o={o} st={st} /></div>
       {!cour && dcfg.require_code && <DeliveryCode o={o} st={st} />}
       <ReturnCard o={o} st={st} ret={retBy.get(String(o.id))} onStart={() => (authed ? go('return', { order: { ...o, status: st } }) : needLogin('login'))} />
@@ -2413,6 +2433,10 @@ export default function App() {
   if (s === 'return') body = <ReturnScreen o={cur.order} user={user} back={back} say={say} onDone={r => { if (r) setRets(a => [r, ...a]); say('Request sent. We will update you here and in your notifications.', 3200); back() }} />
 
   if (s === 'profile') body = <Profile {...{ user, admin, tab, go, pay, setPay, say }} wishCount={wishN} place={loc.area || loc.city} onLogout={logout} authed={authed} onLogin={goLogin} unread={unread} onBell={openBell} active={actN} fee={+dcfg.inner_fee || 40} orderN={orders.length} followN={following.size} recentN={recent.length} onClearRecent={clearRecent} onShops={toShops} onSaveMe={saveMe} />
+
+  if (s === 'policies') body = <><Hdr title="Policies" back={back} /><div className="scr plc-scr"><PolicyDoc who={cur.who} onWho={who => setStack(a => a.map((x, i) => (i === a.length - 1 && x.s === 'policies' ? { ...x, who } : x)))}>
+    {cur.who === 'seller' ? <><span>Want to sell on Everymarkt?</span><a className="plc-btn" href="/merchant">Open Seller Centre</a></> : <><span>Something wrong with a delivered order? Open it and tap “Request return / refund”.</span><button type="button" className="plc-btn" onClick={() => tab('orders')}>Go to my orders</button></>}
+  </PolicyDoc></div></>
 
   if (s === 'address') body = <AddressScreen key="addr" loc={loc} back={back} onSave={saveLoc} />
 
@@ -2553,7 +2577,7 @@ function ProductScreen({ p, back, addToCart, count, go, liked, like, prods = [],
         ? <div className="pd-rt"><b>{Number(p.rating).toFixed(1)}</b><Stars v={p.rating} /><small>{p.reviews > 999 ? (p.reviews / 1000).toFixed(1) + 'k' : p.reviews} review{p.reviews === 1 ? '' : 's'}</small></div>
         : <small className="pd-rt nw">New on Everymarkt · no reviews yet</small>}
       <div className="pd-price"><b>{from && <small className="pd-from">From </small>}{taka(price)}</b>{deal && <><s>{taka(p.old_price * mult)}</s><em>Save {taka((p.old_price - p.price) * mult)}</em></>}</div>
-      <ul className="pd-perks"><li><Icon n="truck" />Delivered by Everymarkt</li><li><Icon n="card" />Cash on delivery</li><li><Icon n="ret" />{api.RETURN_DAYS}-day returns</li></ul>
+      <ul className="pd-perks"><li><Icon n="truck" />Delivered by Everymarkt</li><li><Icon n="card" /><PolicyLink topics={['payment']}>Cash on delivery</PolicyLink></li><li><Icon n="box" /><PolicyLink topics={['check', 'change']}>Check before you accept</PolicyLink></li></ul>
       {stockOf(p) === 0 ? <div className="stl so" role="status"><i />Sold out · check back soon</div> : vs == null && st != null && st <= LOW ? <div className="stl" role="status"><i />Only {st} left in stock · order soon</div> : null}
       {opts && <div ref={optEl}><OptionPicker p={p} sel={sel} onPick={pickOpt} ask={ask} lowAt={LOW} /></div>}
       {shop ? (() => { const sh = shop.id ? shop : { id: p.shop_id, name: 'Marketplace seller' }; const openShop = () => go('shop', { shop: sh }); return <div className="store link" role="button" tabIndex={0} aria-label={'View shop ' + (sh.name || '')} onClick={openShop} onKeyDown={e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); openShop() } }}><span className="sl shop">{sh.logo_url ? <img src={sh.logo_url} alt="" decoding="async" draggable="false" /> : <em>{(sh.name || 'S').trim().charAt(0).toUpperCase()}</em>}</span><div><b>{sh.name || 'Marketplace seller'}<i className="vf">✓</i></b><small>{sh.city ? 'Seller · ' + sh.city : 'Verified seller on Everymarkt'}</small></div><span className="fl">View shop</span></div> })()
@@ -2571,7 +2595,7 @@ function ProductScreen({ p, back, addToCart, count, go, liked, like, prods = [],
         {!out && <div className="bbx-q"><span>Quantity</span>{qtyBox}</div>}
         <button type="button" className={'btn' + (out ? '' : ' o') + (added ? ' done' : '')} disabled={out} onClick={add}>{addLbl}</button>
         {!out && <button type="button" className="btn" onClick={buyNow}>Buy Now</button>}
-        <dl><div><dt>Delivered by</dt><dd>Everymarkt</dd></div><div><dt>Sold by</dt><dd>{shop ? shop.name || 'Marketplace seller' : 'Everymarkt Store'}</dd></div><div><dt>Returns</dt><dd>Within {api.RETURN_DAYS} days</dd></div><div><dt>Payment</dt><dd>Cash on delivery, bKash, Nagad</dd></div></dl>
+        <dl><div><dt>Delivered by</dt><dd>Everymarkt</dd></div><div><dt>Sold by</dt><dd>{shop ? shop.name || 'Marketplace seller' : 'Everymarkt Store'}</dd></div><div><dt>Returns</dt><dd><PolicyLink topics={['check', 'change', 'refunds']}>Check at the door, changes within 1 day</PolicyLink></dd></div><div><dt>Payment</dt><dd>Cash on delivery, bKash, Nagad</dd></div></dl>
       </aside>}</div>
       {also.length > 0 && <Rail title="Customers also bought" list={also} add={addToCart} open={open} wish={wish} like={like} />}
       {p.shop_id && <QA p={p} user={user} say={say} login={login} />}

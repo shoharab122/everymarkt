@@ -477,9 +477,14 @@ export const RETURN_REASONS = ['Damaged or broken', 'Wrong item sent', 'Not as d
 export const RETURN_STEPS = ['Requested', 'Approved', 'Received', 'Completed']
 export const returnStep = r => r?.status === 'rejected' ? -1 : Math.max(0, ['requested', 'approved', 'received', 'completed'].indexOf(r?.status))
 export const returnLabel = r => !r ? '' : r.status === 'rejected' ? 'Not approved' : r.status === 'completed' ? (r.kind === 'replace' ? 'Replaced' : 'Refunded') : RETURN_STEPS[returnStep(r)]
-// open for delivered (status 3) server orders, within RETURN_DAYS of the order date (same rule as request_return())
-export const canReturn = o => !!o && (o.status || 0) === 3 && isUuid(String(o.id)) && Date.now() - new Date(o.created_at).getTime() < RETURN_DAYS * 864e5
-export const returnDaysLeft = o => Math.max(0, Math.ceil((new Date(o.created_at).getTime() + RETURN_DAYS * 864e5 - Date.now()) / 864e5))
+// Buyer Policy: a change is asked for within 1 day of receiving the product (same hour on the next day).
+// orders.delivered_at comes from supabase-policies-v13.sql. Orders delivered before that file was run have no delivery time:
+// they keep the old rule (RETURN_DAYS from the order date), which is what those customers were promised.
+export const RETURN_HOURS = 24
+const returnEnds = o => { const d = o?.delivered_at ? new Date(o.delivered_at).getTime() : NaN; return Number.isFinite(d) ? d + RETURN_HOURS * 36e5 : new Date(o?.created_at).getTime() + RETURN_DAYS * 864e5 }
+export const canReturn = o => !!o && (o.status || 0) === 3 && isUuid(String(o.id)) && Date.now() < returnEnds(o)
+// → "5 hours left", "40 minutes left" or "9 days left"
+export const returnLeft = o => { const m = Math.max(0, Math.ceil((returnEnds(o) - Date.now()) / 6e4)), t = (n, w) => `${n} ${w}${n === 1 ? '' : 's'} left`; return m < 60 ? t(m, 'minute') : m <= 2880 ? t(Math.floor(m / 60), 'hour') : t(Math.ceil(m / 1440), 'day') }
 const RCOLS = 'id,order_id,order_no,items,kind,reason,details,refund_to,amount,status,seller_response,admin_note,refund_amount,created_at,updated_at'
 export async function getMyReturns(uid) {
   if (!supabase || !isUuid(uid)) return []

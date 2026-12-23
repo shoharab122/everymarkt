@@ -6,6 +6,7 @@ import { HUB, RIDER_KM, okLL, kmFromHub, havKm, kmTxt, etaMin, seenAgo, fresh, s
 import { TypePicker, OptionsEditor, TextEditor, DetailsEditor, usesOptions, totalStock } from '../lib/ProductFields.jsx'
 import { startExtras, packExtras, guessType, axesFor } from '../lib/catalog.js'
 import { tracked, variantsOf, optStock } from '../lib/options.js'
+import { PolicyAgree, PolicyFacts, PolicyLink } from '../lib/Policies.jsx'
 import { photoState, inStore, getMyShop, createShop, resubmitShop, updateShop, removeCover, getCategoriesList, myProducts, saveProduct, deleteProduct, sellerOrders, validPhone, validNid, PHOTOS, existingImages, sellerQuestions, answerQuestion, preparePhoto, sellerReturns, respondReturn, hasContact, setStock, setProductActive, sellerHandovers, markPacked, confirmPickup, getSellerOps, productStats, OPS0, telHref, setShopLocation, riderLocation, sellerExtras, courierHanded, myCoupons, saveCoupon, setCouponActive, deleteCoupon } from './sellerApi.js'
 
 const taka = n => '৳' + Number(n || 0).toLocaleString('en-BD')
@@ -176,6 +177,7 @@ function Auth({ onUser, lock }) {
               <Inp label="NID number" inputMode="numeric" value={f.nid} onChange={set('nid')} placeholder="10, 13 or 17 digits" maxLength={21} required />
               <Field label="NID photo"><span className={'sa-file' + (doc ? ' has' : '')}><input type="file" title={doc ? doc.name : 'Choose your NID photo'} accept="image/*,application/pdf" onChange={e => setDoc(e.target.files?.[0] || null)} /><i><Ico n={doc ? 'check' : 'id'} s={28} /></i><span><b>{doc ? doc.name : 'Tap to add your NID photo'}</b><small>{doc ? 'Tap to change it' : 'Clear photo of the front. Any photo or PDF'}</small></span></span></Field>
             </>}
+            {up2 && <PolicyAgree who="seller" act="opening a shop" />}
             <button className="sl-btn sa-go" disabled={busy || cool > 0}>{cool > 0 ? 'Try again in ' + cool + 's' : busy ? 'Please wait…' : mode === 'in' ? 'Log in' : up1 ? 'Continue' : up2 ? 'Create seller account' : 'Send reset link'}</button>
             {up2 && <button type="button" className="sa-back" onClick={() => { setErr(''); setStep(1) }}>← Back</button>}
           </form>
@@ -231,6 +233,7 @@ function ShopForm({ user, shop, onDone }) {
             <span className={'sa-file' + (doc ? ' has' : '')}><input type="file" title={doc ? doc.name : 'Choose your NID photo'} accept="image/*,application/pdf" onChange={e => setDoc(e.target.files?.[0] || null)} /><i><Ico n={doc ? 'check' : 'id'} s={28} /></i><span><b>{doc ? doc.name : 'Tap to add your NID photo'}</b><small>{doc ? 'Tap to change it' : 'Clear photo of the front. Any photo or PDF'}</small></span></span>
           </Field>
           <p className="sl-mut sl-vf-note"><Ico n="lock" s={15} /> Your NID is stored privately and only our verification team can see it. Once an admin approves your shop you can log in with this same account and add products.</p>
+          <PolicyAgree who="seller" act="sending this form" />
           <button className="sl-btn sa-go" disabled={busy}>{busy ? 'Submitting…' : shop ? 'Resubmit for review' : 'Send for verification'}</button>
         </form>
       </div>
@@ -265,6 +268,8 @@ function Waiting({ shop, onRefresh }) {
         <div><span>NID</span><b>{shop.id_doc_path ? 'Uploaded ✓' : 'Missing'}</b></div>
       </div>
       <button className="sl-btn ghost" onClick={onRefresh}>Check status</button>
+      {!sus && <p className="sl-mut" style={{ marginTop: 14 }}>While you wait, read the <PolicyLink who="seller" />.</p>}
+      {sus && <p className="sl-mut" style={{ marginTop: 14 }}><PolicyLink who="seller" topics={['orders', 'listings']}>Rules for orders and listings</PolicyLink></p>}
     </div></div>
   )
 }
@@ -530,7 +535,7 @@ function Returns({ onCount }) {
   if (rows === null) return <p className="sl-mut">Loading…</p>
   return (
     <>
-      <div className="sl-note"><span aria-hidden="true"><Ico n="ret" s={22} /></span><p><b>Everymarkt handles returns for you.</b> We collect the item and refund the customer. Tell us if you agree, or dispute with a short note, so we can decide fairly.</p></div>
+      <div className="sl-note"><span aria-hidden="true"><Ico n="ret" s={22} /></span><p><b>Everymarkt handles returns for you.</b> We collect the item and refund the customer. Tell us if you agree, or dispute with a short note, so we can decide fairly. If the item is wrong, damaged or not as described, the return cost is on you. <PolicyLink who="seller" topics={['returns']}>Return policy</PolicyLink></p></div>
       {err && <div className="sl-err" role="alert">{err}</div>}{ok && <div className="sl-ok" role="status">{ok}</div>}
       <div className="sl-seg" role="tablist" aria-label="Return status">{RF.map(([k, l]) => <button key={k} role="tab" aria-selected={f === k} className={f === k ? 'on' : ''} onClick={() => setF(k)}>{l}<em>{cnt[k]}</em></button>)}</div>
       {!list.length ? <div className="sl-empty"><i><Ico n="ret" s={34} /></i><b>{f === 'open' ? 'No open returns' : 'Nothing here'}</b><p>{f === 'open' ? 'When a customer asks to return one of your products, it shows up here.' : 'Returns move here once Everymarkt closes them.'}</p></div>
@@ -572,6 +577,7 @@ function SendTo({ ops, shop, compact, open }) {
       <p>{drop ? (ops.hub_address || 'Everymarkt will tell you the hub address.') : 'Pickup address: ' + (shop.address || 'your shop address')}{ops.hours ? ' · ' + ops.hours : ''}</p>
       {!compact && <details className="sl-hw" open={open}><summary>How handover works</summary><ol className="sl-how"><li>Pack the items and tap <b>Mark packed</b>.</li><li>{drop ? 'Bring the parcel to the hub.' : 'Wait for the Everymarkt rider.'} Ask for the <b>4-digit pickup code</b>.</li><li>Enter the code. Only hand the parcel over if the code is accepted.</li></ol>
         <p className="sl-rule"><Ico n="truck" s={14} /><span>Some orders are collected by <b>Pathao</b>, directly from your shop. The order then shows a consignment ID. Hand that parcel only to the Pathao rider and tap <b>Handed to Pathao</b>.</span></p>
+        <p className="sl-rule"><Ico n="check" s={14} /><span>The rider checks the item at pickup to make sure it matches the order. <PolicyLink who="seller" topics={['orders', 'pickup']}>Order rules</PolicyLink></span></p>
         <p className="sl-rule"><Ico n="lock" s={14} /><span>Never give a parcel to the customer or anyone else, and never sell outside Everymarkt. Everymarkt delivers every order.</span></p></details>}
     </div>
   </div>
@@ -778,7 +784,7 @@ function Overview({ shop, go, orders, ho, hoOn, ops, prods, qs, retN, followers,
         </section>
         <section className="sl-card sl-pay"><h2>Payouts</h2>
           <div className="sl-payg"><div><span>Earned (delivered)</span><b>{taka(s.paid)}</b></div><div><span>Coming (in progress)</span><b>{taka(s.coming)}</b></div></div>
-          <p className="sl-mut">Estimate after Everymarkt commission of {Number(ops.commission) || 0}%. Everymarkt collects payment from the customer and pays you for delivered orders.</p>
+          <p className="sl-mut">Estimate after Everymarkt commission of {Number(ops.commission) || 0}%. Everymarkt collects payment from the customer and pays you for delivered orders, every week on Friday. <PolicyLink who="seller" topics={['commission', 'payout']}>How payouts work</PolicyLink></p>
           {hoOn && <><h3 className="sl-sec">Where to send products</h3><SendTo ops={ops} shop={shop} compact /></>}
         </section>
       </div>
@@ -796,11 +802,14 @@ function Overview({ shop, go, orders, ho, hoOn, ops, prods, qs, retN, followers,
           {!s.top.length ? <p className="sl-mut">Your top products will appear after your first sale.</p> : <ol className="sl-top5">{s.top.map(([n, q], i) => <li key={n}><i>{i + 1}</i><span>{n}</span><b>{q} sold</b></li>)}</ol>}
         </div>
       </div>
+      <PolicyCard />
     </>
   )
 }
 
 const initial = n => String(n || 'S').trim().charAt(0).toUpperCase()
+// The seller rules in four numbers, with the full policy one tap away (Home and Shop settings)
+const PolicyCard = () => <section className="sl-card"><div className="sl-head"><h2>Seller Policy</h2><PolicyLink who="seller" className="sl-btn ghost sm">Read the policy</PolicyLink></div><PolicyFacts who="seller" /></section>
 // Pickup location on the map: riders navigate straight to this pin. Private, customers never see it.
 function PickupPin({ shop, onSaved }) {
   const has = okLL(shop.lat, shop.lng), [pt, setPt] = useState(has ? { lat: +shop.lat, lng: +shop.lng } : null), [edit, setEdit] = useState(!has)
@@ -918,6 +927,7 @@ function ShopSettings({ shop, onSaved }) {
         <p className="sl-mut sl-vf-note"><Ico n="lock" s={15} /> Customers never see your phone or address. Everymarkt handles every order, payment and delivery.</p>
         <button className="sl-btn" disabled={busy}>{busy ? 'Saving…' : 'Save changes'}</button>
       </form>
+      <PolicyCard />
     </div>
   )
 }

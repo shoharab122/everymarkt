@@ -4,6 +4,7 @@ import './rider.css'
 import { signIn, signUp, signOut, onAuthChange, resetPassword, signInWithGoogle, supabase, onNotification } from '../api.js'
 import { LiveMap } from '../lib/LiveMap.jsx'
 import { HUB, RIDER_KM, okLL, havKm, kmTxt, etaMin } from '../lib/zone.js'
+import { PolicyLink } from '../lib/Policies.jsx'
 import { getMe, applyRider, getJobs, getPool, pickupPoints, setDuty, ping, claimJob, acceptJob, declineJob, startJob, failJob, deliverJob, mapLink, mapEmbed, telHref, validPhone, validNid, cleanPhone, VEHICLES } from './riderApi.js'
 
 /* =====================================================================
@@ -30,7 +31,7 @@ const live = () => !document.hidden && navigator.onLine !== false
 // slow or data-saver connections: the map loads only when the rider taps it
 const lowData = () => { try { const c = navigator.connection; return !!(c && (c.saveData || /(^|-)2g$/.test(c.effectiveType || ''))) } catch { return false } }
 const FRAMED = (() => { try { return window.top !== window.self } catch { return true } })()
-const FAIL = ['Customer not answering the phone', 'Customer not at the address', 'Wrong or incomplete address', 'Customer refused the parcel', 'Customer asked for another day', 'Parcel damaged']
+const FAIL = ['Customer not answering the phone', 'Customer not at the address', 'Wrong or incomplete address', 'Customer refused the parcel', 'Wrong item, damaged or not as described', 'Customer asked for another day', 'Parcel damaged']
 const DECLINE = ['Too far from me', 'Vehicle problem', 'Not feeling well', 'Too many jobs right now']
 // ---------- motion ----------
 // riders who turned on "reduce motion" get instant screen changes
@@ -380,7 +381,7 @@ function Pickups({ j, ops }) {
       <small>Pickup {ps.length > 1 ? `${i + 1} of ${ps.length}` : ''}</small><b>{p.shop || 'Seller'}</b>
       <p>{[p.address, p.city].filter(Boolean).join(', ') || 'Address not set'}</p>
       <span className={'rx-pill ' + (p.status === 'picked' ? 'ok' : p.status === 'packed' ? 'cash' : '')}>{pickTxt(p)}</span>
-      {p.status !== 'picked' && j.status === 'assigned' && <p className="rx-mut"><Ico n="key" s={14} /> Accept the job to see the pickup code.</p>}{p.status !== 'picked' && p.code && j.status === 'accepted' && <div className="rx-code"><small>Tell the seller this pickup code</small><b aria-label={'Pickup code ' + p.code.split('').join(' ')}>{p.code}</b><em>The seller types it in. Take the parcel only after their app accepts it.</em></div>}
+      {p.status !== 'picked' && j.status === 'assigned' && <p className="rx-mut"><Ico n="key" s={14} /> Accept the job to see the pickup code.</p>}{p.status !== 'picked' && p.code && j.status === 'accepted' && <div className="rx-code"><small>Tell the seller this pickup code</small><b aria-label={'Pickup code ' + p.code.split('').join(' ')}>{p.code}</b><em>Check that the item matches the order below. The seller types the code in. Take the parcel only after their app accepts it.</em></div>}
       {p.status !== 'picked' && <div className="rx-acts"><a className="rx-btn sm ghost" href={mapLink([p.address, p.city].filter(Boolean).join(', '))} target="_blank" rel="noopener noreferrer"><Ico n="map" s={16} />Map</a>{telHref(p.phone) && <a className="rx-btn sm ghost" href={telHref(p.phone)}><Ico n="phone" s={16} />Call shop</a>}</div>}
     </div>
   </div>)
@@ -400,6 +401,7 @@ function Deliver({ j, ops, onDone, say }) {
   }
   return <form className="rx-card rx-finish" onSubmit={go}>
     <h3>Hand over the parcel</h3>
+    <p className="rx-mut" style={{ margin: '0 0 12px' }}>Let the customer check the product first. If it is wrong, damaged or not as described, take it back and take no money: tap <b>Could not deliver</b> below. <PolicyLink topics={['payment', 'check']}>Buyer Policy</PolicyLink></p>
     {cod == null ? <div className="rx-warn"><Ico n="alert" s={18} />bKash payment is being checked. Do not collect cash. Call support before handing over.</div>
       : cod > 0 ? <div className="rx-collect"><small>Collect in cash</small><b>{taka(cod)}</b><label className={'rx-tick' + (cash ? ' on' : '')}><input type="checkbox" checked={cash} onChange={e => setCash(e.target.checked)} /><i>{cash ? '✓' : ''}</i>I collected {taka(cod)} in cash</label></div>
         : <div className="rx-paid"><Ico n="check" s={18} />Paid online. Do not take any money.</div>}
@@ -704,10 +706,12 @@ const Me = memo(function Me({ data, user, logout }) {
       </div>
       <div className="rx-card"><h3>How a job works</h3><ol className="rx-how">
         <li><b>Accept</b> the job (or take one from Open jobs). Everymarkt riders cover {RIDER_KM} km around {HUB.name}; orders further away go by courier.</li>
-        <li>At the shop, <b>tell the seller the pickup code</b>. Take the parcel only after their app accepts it.</li>
+        <li>At the shop, <b>check that the item matches the order</b> and tell the seller the pickup code. Take the parcel only after their app accepts it.</li>
         <li>Tap <b>Start delivery</b>. The customer gets your name{ops.require_code !== false ? ' and their delivery code' : ''}.</li>
+        <li><b>Let the customer check the product</b> before they accept it. If it is wrong, damaged or not as described, take it back: the customer pays nothing.</li>
         <li>{ops.require_code !== false ? <>Hand over the parcel, collect cash if it is COD, and enter the <b>customer's code</b> to finish.</> : <>Hand the parcel to the customer named on the job (call them if unsure), collect cash if it is COD, and tap <b>Complete delivery</b>.</>}</li>
-      </ol><p className="rx-rule"><Ico n="shield" s={15} />{ops.require_code !== false ? 'Never hand a parcel to anyone without the right code, and never share customer details.' : 'Hand the parcel only to the customer at the pinned address, and never share customer details.'}</p></div>
+      </ol><p className="rx-rule"><Ico n="shield" s={15} />{ops.require_code !== false ? 'Never hand a parcel to anyone without the right code, and never share customer details.' : 'Hand the parcel only to the customer at the pinned address, and never share customer details.'}</p>
+        <p className="rx-mut" style={{ margin: '10px 0 0' }}>Everymarkt rules: <PolicyLink who="buyer" /> and <PolicyLink who="seller" /></p></div>
       {telHref(ops.support_phone) && <a className="rx-btn wide ghost" href={telHref(ops.support_phone)}><Ico n="phone" s={18} />Call Everymarkt support</a>}
       <button className="rx-btn wide dark" onClick={logout}><Ico n="out" s={18} />Sign out</button>
     </div>
