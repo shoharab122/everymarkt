@@ -14,6 +14,7 @@ import { axesOf, byLabel, firstPick, hasOpts, isColour, linePic, matches, needsP
 import { OptionPicker, ProductInfo } from './lib/ProductOptions.jsx'
 import { PolicyAgree, PolicyDoc, PolicyLink, SiteFooter } from './lib/Policies.jsx'
 import { ReportLink, visible } from './lib/Report.jsx'
+import { GetApp, GetAppBar, appLink } from './lib/GetApp.jsx'
 
 const taka = n => '৳' + Math.round(n).toLocaleString()
 // image download priority: React 19 knows fetchPriority, older React passes the lowercase HTML attribute through
@@ -2259,7 +2260,7 @@ export default function App() {
   // Home header: the location bar and the search stay pinned, the greeting scrolls away between them.
   // "scd" is toggled straight on the element (no re-render) so the pinned bars get their white background.
   if (s === 'home') body = <div className="scr hm hm2" onScroll={e => { const el = e.currentTarget, on = el.scrollTop > 6; if (on !== el.classList.contains('scd')) el.classList.toggle('scd', on) }}>
-    <header className="eh eh-top-w">
+    <GetAppBar /><header className="eh eh-top-w">
       <div className="eh-top"><span className="eh-logo" aria-label="Everymarkt"><img src="/logo-mark.webp?v=4" width="34" height="34" alt="" decoding="async" {...fp('high')} /><span className="wm"><span>Every</span><span>markt</span></span></span>
         <div className="tbr"><NotifBell n={unread} authed={!!user?.id && user.id !== 'local'} onOpen={openBell} /><button className="ib" aria-label="Open cart" onClick={() => tab('cart')}><Icon n="bag" />{count > 0 && <em className="cb" key={count}>{count > 99 ? '99+' : count}</em>}</button></div></div>
     </header>
@@ -2300,7 +2301,7 @@ export default function App() {
       {rvList.length > 0 && <Rail title="Recently viewed" action={rvAct} list={rvList} {...gp} />}
       <SiteFooter onTop={() => document.querySelector('.main .scr')?.scrollTo({ top: 0, behavior: lite() ? 'auto' : 'smooth' })} cols={[
         ['Shop', [['All categories', () => tab('categories')], deals.length > 0 && ['Flash deals', () => go('search', { q: '', f: { ...F0, deal: true } })], ['Wishlist', () => go('wishlist')]]],
-        ['Let us help you', [['My orders', () => tab('orders')], ['Delivery address', () => go('address')], ['My account', () => tab('profile')]]],
+        ['Let us help you', [['My orders', () => tab('orders')], ['Delivery address', () => go('address')], ['My account', () => tab('profile')], appLink()]],
         ['Policies', [['Buyer Policy', () => go('policies', { who: 'buyer' })], ['Seller Policy', () => go('policies', { who: 'seller' })], ['Privacy Policy', '/privacy'], ['Content rules', '/content-rules'], ['Delete my account', '/delete-account']]],
         ['Earn with us', [['Sell on Everymarkt', '/merchant'], ['Deliver with Everymarkt', '/rider']]],
       ]} />
@@ -2458,7 +2459,7 @@ export default function App() {
     <select className="inp" value={np.category_id} onChange={e => setNp(p => ({ ...p, category_id: e.target.value }))}><option value="">Select category</option>{cats.map(c => <option key={c.id} value={c.id}>{c.name}</option>)}</select>
     <button className="btn" onClick={() => { if (!np.name || !np.price || !np.category_id) return say('Fill all fields'); adminDo(async () => { await api.addProduct({ ...np, price: +np.price, image_url: np.image_url || null }); setNp({ name: '', price: '', category_id: '', image_url: '' }) }, 'Product added') }}>Add Product</button></div></>
 
-  return <div className="app">{!['ob', 'auth'].includes(s) && <Nav {...{ s, count, tab, onSearch: openSearch }} />}<main className="main"><div key={s + stack.length} className={'pg ' + dir}>{body}</div></main><Toast api={toastR} />{gate && <LoginSheet why={gate} onLogin={() => openAuth('login')} onSignup={() => openAuth('signup')} onGoogle={googleGate} onClose={() => setGate(null)} />}</div>
+  return <div className="app">{!['ob', 'auth'].includes(s) && <GetApp />}{!['ob', 'auth'].includes(s) && <Nav {...{ s, count, tab, onSearch: openSearch }} />}<main className="main"><div key={s + stack.length} className={'pg ' + dir}>{body}</div></main><Toast api={toastR} />{gate && <LoginSheet why={gate} onLogin={() => openAuth('login')} onSignup={() => openAuth('signup')} onGoogle={googleGate} onClose={() => setGate(null)} />}</div>
 }
 
 
