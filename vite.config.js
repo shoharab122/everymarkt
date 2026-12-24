@@ -1,5 +1,7 @@
 import { defineConfig } from 'vite'
 import react from '@vitejs/plugin-react'
+import { appendFileSync, existsSync } from 'node:fs'
+import { resolve } from 'node:path'
 
 // Security headers for every page and file that `vite preview` serves (your live site).
 // Step 1: keep CSP as "Report-Only" and test. Step 2: rename it to "Content-Security-Policy".
@@ -38,8 +40,24 @@ const ALLOWED_HOSTS = [
   '.onrender.com',   // your Render address (render.yaml), also used for testing
 ]
 
+// The shop opens faster: with the page itself, the server already names the files the shop needs, so the browser fetches them
+// at the same time instead of one after another. Written into dist/_headers for "/" only (not for sellers, riders or admin).
+const earlyShop = () => ({
+  name: 'early-shop', apply: 'build',
+  writeBundle(o, bundle) {
+    try {
+      const all = Object.values(bundle).filter(f => f.type === 'chunk'), shop = all.find(f => /\/src\/App\.jsx$/.test(String(f.facadeModuleId).replace(/\\/g, '/'))), entry = all.find(f => f.isEntry)
+      const file = resolve(o.dir, '_headers'); if (!shop || !entry || !existsSync(file)) return
+      const js = new Set(), css = new Set(), add = n => { const f = bundle[n]; if (!f || js.has(n)) return; js.add(n); f.viteMetadata?.importedCss?.forEach(c => css.add(c)); f.imports.forEach(add) }
+      add(entry.fileName); add(shop.fileName)
+      const link = [...[...css].map(c => `</${c}>; rel=preload; as=style; crossorigin`), ...[...js].map(c => `</${c}>; rel=modulepreload; crossorigin`)].join(', ')
+      if (link.length < 1900) appendFileSync(file, `\n/\n  Link: ${link}\n`)
+    } catch (e) { console.warn('early-shop skipped:', e.message) } // only a speed-up: the build never fails because of it
+  },
+})
+
 export default defineConfig({
-  plugins: [react()],
+  plugins: [react(), earlyShop()],
   preview: {
     headers: SECURITY_HEADERS,
     allowedHosts: ALLOWED_HOSTS,

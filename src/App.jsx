@@ -316,115 +316,7 @@ const NotifArt = () => (
     <path d="M100 74l2 4 4 2-4 2-2 4-2-4-4-2 4-2z" fill="#e05d20" opacity=".6" />
   </svg>
 )
-// Custom illustration for the first onboarding slide: glass shield, heart + lock, floating gift box and sparkles
-const PrivacyArt = () => (
-  <svg viewBox="0 0 200 200" width="1.15em" height="1.15em" role="img" aria-label="Private and safe delivery" style={{ display: 'block' }}>
-    <defs>
-      <linearGradient id="pa-sh" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stopColor="#e05d20" /><stop offset="1" stopColor="#f26a35" /></linearGradient>
-      <linearGradient id="pa-gl" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stopColor="#fff" stopOpacity=".55" /><stop offset="1" stopColor="#fff" stopOpacity="0" /></linearGradient>
-      <linearGradient id="pa-bx" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stopColor="#ffe2d1" /><stop offset="1" stopColor="#fdba8c" /></linearGradient>
-      <filter id="pa-bl" x="-20%" y="-20%" width="140%" height="150%"><feDropShadow dx="0" dy="8" stdDeviation="8" floodColor="#d24e19" floodOpacity=".35" /></filter>
-    </defs>
-    <circle cx="100" cy="104" r="78" fill="#fff" opacity=".35" />
-    <g filter="url(#pa-bl)">
-      <path d="M100 26 L154 46 V98 C154 136 130 160 100 174 C70 160 46 136 46 98 V46 Z" fill="url(#pa-sh)" />
-      <path d="M100 26 L154 46 V98 C154 136 130 160 100 174 C70 160 46 136 46 98 V46 Z" fill="url(#pa-gl)" />
-      <path d="M100 38 L143 54 V98 C143 129 124 149 100 161 C76 149 57 129 57 98 V54 Z" fill="none" stroke="#fff" strokeOpacity=".5" strokeWidth="2" />
-    </g>
-    <path d="M100 126 C82 114 76 104 76 94 a13 13 0 0 1 24 -6 a13 13 0 0 1 24 6 c0 10 -6 20 -24 32 z" fill="#fff" />
-    <rect x="92" y="88" width="16" height="13" rx="3.5" fill="#e4571f" />
-    <path d="M95 88 v-4 a5 5 0 0 1 10 0 v4" fill="none" stroke="#e4571f" strokeWidth="3" strokeLinecap="round" />
-    <g transform="translate(138 126) rotate(8)">
-      <rect width="42" height="36" rx="8" fill="url(#pa-bx)" /><rect y="12" width="42" height="6" fill="#fff" opacity=".7" /><rect x="18" width="6" height="36" fill="#fff" opacity=".7" />
-      <path d="M21 0 c-8 -12 -18 -2 -8 0 z M21 0 c8 -12 18 -2 8 0 z" fill="#fff" />
-    </g>
-    <path d="M40 60 l3 8 8 3 -8 3 -3 8 -3 -8 -8 -3 8 -3 z" fill="#fff" />
-    <path d="M168 54 l2 5 5 2 -5 2 -2 5 -2 -5 -5 -2 5 -2 z" fill="#fff" opacity=".9" />
-    <circle cx="32" cy="130" r="4" fill="#fff" opacity=".8" /><circle cx="172" cy="100" r="3" fill="#fff" opacity=".7" />
-  </svg>
-)
-// Custom illustration for the third onboarding slide: plain unbranded parcel, location pin, speed lines, "delivered" badge
-const DeliveryArt = () => (
-  <svg viewBox="0 0 200 200" width="1.15em" height="1.15em" role="img" aria-label="Fast delivery to your door" style={{ display: 'block' }}>
-    <defs>
-      <linearGradient id="da-top" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stopColor="#ffede3" /><stop offset="1" stopColor="#f9cdb4" /></linearGradient>
-      <linearGradient id="da-l" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stopColor="#e87543" /><stop offset="1" stopColor="#e0621f" /></linearGradient>
-      <linearGradient id="da-r" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stopColor="#f26a35" /><stop offset="1" stopColor="#df5215" /></linearGradient>
-      <linearGradient id="da-pin" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stopColor="#e05d20" /><stop offset="1" stopColor="#f26a35" /></linearGradient>
-      <filter id="da-sh" x="-30%" y="-30%" width="160%" height="170%"><feDropShadow dx="0" dy="8" stdDeviation="7" floodColor="#d24e19" floodOpacity=".35" /></filter>
-    </defs>
-    <ellipse cx="100" cy="166" rx="52" ry="9" fill="#df5215" opacity=".18" />
-    <g stroke="#fff" strokeWidth="4" strokeLinecap="round" opacity=".85">
-      <path d="M18 104 H48" /><path d="M10 120 H40" opacity=".7" /><path d="M24 136 H50" opacity=".5" />
-    </g>
-    <g filter="url(#da-sh)" strokeLinejoin="round">
-      <path d="M100 82 L152 104 V146 L100 168 L48 146 V104 Z" fill="url(#da-l)" />
-      <path d="M100 82 L152 104 V146 L100 168 Z" fill="url(#da-r)" />
-      <path d="M100 82 L152 104 L100 126 L48 104 Z" fill="url(#da-top)" />
-      <path d="M100 82 L126 93 L74 115 L48 104 Z" fill="#fff" opacity=".55" />
-      <path d="M100 126 L100 168" stroke="#fff" strokeOpacity=".35" strokeWidth="2" />
-    </g>
-    <path d="M100 82 L152 104 L100 126 L48 104 Z" fill="none" stroke="#fff" strokeOpacity=".8" strokeWidth="1.5" strokeLinejoin="round" />
-    <g filter="url(#da-sh)">
-      <path d="M100 20 c-17 0 -28 12 -28 27 c0 20 28 42 28 42 s28 -22 28 -42 c0 -15 -11 -27 -28 -27 z" fill="url(#da-pin)" />
-      <circle cx="100" cy="47" r="11" fill="#fff" />
-      <path d="M94.5 47.5 l4 4 7.5 -8" fill="none" stroke="#e4571f" strokeWidth="3.4" strokeLinecap="round" strokeLinejoin="round" />
-    </g>
-    <path d="M160 62 l2.5 6.5 6.5 2.5 -6.5 2.5 -2.5 6.5 -2.5 -6.5 -6.5 -2.5 6.5 -2.5 z" fill="#fff" />
-    <path d="M40 64 l2 5 5 2 -5 2 -2 5 -2 -5 -5 -2 5 -2 z" fill="#fff" opacity=".9" />
-    <circle cx="170" cy="130" r="4" fill="#fff" opacity=".8" /><circle cx="30" cy="160" r="3" fill="#fff" opacity=".7" />
-  </svg>
-)
-// Welcome slide 1: shopping bags, a phone and a heart tag
-const ShopArt = () => (
-  <svg viewBox="0 0 200 200" width="1.15em" height="1.15em" role="img" aria-label="Shop fashion, gadgets and everyday essentials" style={{ display: 'block' }}>
-    <defs>
-      <linearGradient id="sh-a" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stopColor="#e05d20" /><stop offset="1" stopColor="#f26a35" /></linearGradient>
-      <linearGradient id="sh-b" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stopColor="#ffede3" /><stop offset="1" stopColor="#fdba8c" /></linearGradient>
-      <linearGradient id="sh-c" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stopColor="#ff7a9c" /><stop offset="1" stopColor="#d9541b" /></linearGradient>
-      <filter id="sh-s" x="-30%" y="-30%" width="160%" height="170%"><feDropShadow dx="0" dy="8" stdDeviation="7" floodColor="#d24e19" floodOpacity=".35" /></filter>
-    </defs>
-    <ellipse cx="100" cy="170" rx="58" ry="8" fill="#df5215" opacity=".18" />
-    <g filter="url(#sh-s)">
-      <path d="M40 74 h62 l-5 92 H45 z" fill="url(#sh-b)" />
-      <path d="M57 74 v-10 a14 14 0 0 1 28 0 v10" fill="none" stroke="#e4571f" strokeWidth="5" strokeLinecap="round" />
-      <path d="M86 60 h72 l-6 108 H92 z" fill="url(#sh-a)" />
-      <path d="M106 60 v-12 a16 16 0 0 1 32 0 v12" fill="none" stroke="#c63f10" strokeWidth="6" strokeLinecap="round" />
-      <path d="M122 100 c-8 -7 -18 -1 -14 8 c3 6 14 13 14 13 s11 -7 14 -13 c4 -9 -6 -15 -14 -8 z" fill="#fff" />
-    </g>
-    <g transform="translate(150 118) rotate(18)" filter="url(#sh-s)">
-      <rect x="0" y="0" width="22" height="40" rx="4" fill="#e04a14" /><rect x="2.5" y="4" width="17" height="29" rx="2" fill="url(#sh-c)" />
-      <circle cx="11" cy="36.5" r="1.6" fill="#fff" />
-    </g>
-    <path d="M34 42 l3 8 8 3 -8 3 -3 8 -3 -8 -8 -3 8 -3 z" fill="#fff" />
-    <path d="M168 40 l2 5 5 2 -5 2 -2 5 -2 -5 -5 -2 5 -2 z" fill="#fff" opacity=".9" />
-    <circle cx="26" cy="120" r="4" fill="#fff" opacity=".8" />
-  </svg>
-)
-// Welcome slide 2: a little storefront with a striped awning and a heart sign
-const StoreArt = () => (
-  <svg viewBox="0 0 200 200" width="1.15em" height="1.15em" role="img" aria-label="Verified shops in one marketplace" style={{ display: 'block' }}>
-    <defs>
-      <linearGradient id="st-a" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stopColor="#e05d20" /><stop offset="1" stopColor="#f26a35" /></linearGradient>
-      <linearGradient id="st-w" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stopColor="#fff" /><stop offset="1" stopColor="#fdefe7" /></linearGradient>
-      <filter id="st-s" x="-30%" y="-30%" width="160%" height="170%"><feDropShadow dx="0" dy="8" stdDeviation="7" floodColor="#d24e19" floodOpacity=".35" /></filter>
-    </defs>
-    <ellipse cx="100" cy="168" rx="62" ry="8" fill="#df5215" opacity=".18" />
-    <g filter="url(#st-s)">
-      <rect x="46" y="78" width="108" height="86" rx="8" fill="url(#st-w)" />
-      <path d="M38 58 h124 l-6 26 H44 z" fill="url(#st-a)" />
-      <g fill="#fff" opacity=".85"><path d="M58 58 h16 l-3 26 h-15 z" /><path d="M92 58 h16 v26 h-16 z" /><path d="M126 58 h16 l2 26 h-15 z" /></g>
-      <path d="M44 84 q9 10 18 0 q9 10 18 0 q9 10 18 0 q9 10 18 0 q9 10 18 0 q9 10 18 0" fill="none" stroke="#e4571f" strokeWidth="4" strokeLinecap="round" />
-      <rect x="60" y="104" width="34" height="60" rx="5" fill="url(#st-a)" /><circle cx="86" cy="136" r="3" fill="#fff" />
-      <rect x="104" y="104" width="38" height="30" rx="5" fill="#fbf0e9" stroke="#e0c4b6" strokeWidth="2" />
-      <path d="M123 116 c-5 -4 -11 0 -8 5 c2 4 8 7 8 7 s6 -3 8 -7 c3 -5 -3 -9 -8 -5 z" fill="#f26a35" />
-    </g>
-    <g filter="url(#st-s)"><circle cx="152" cy="46" r="16" fill="#2fa86a" /><path d="M144 46 l6 6 10 -11" fill="none" stroke="#fff" strokeWidth="4" strokeLinecap="round" strokeLinejoin="round" /></g>
-    <path d="M30 50 l3 8 8 3 -8 3 -3 8 -3 -8 -8 -3 8 -3 z" fill="#fff" />
-    <circle cx="176" cy="104" r="3" fill="#fff" opacity=".8" /><circle cx="24" cy="126" r="4" fill="#fff" opacity=".7" />
-  </svg>
-)
-const Glyph = ({ v }) => v === 'art:shop' ? <ShopArt /> : v === 'art:store' ? <StoreArt /> : v === 'art:privacy' ? <PrivacyArt /> : v === 'art:delivery' ? <DeliveryArt /> : (v === '🛡️' || v === '🛡' || /^(https?:|\/)/.test(v || '')) ? <img src={/^(https?:|\/)/.test(v) ? v : '/logo-mark.webp?v=4'} alt="" decoding="async" draggable="false" /> : <>{v}</>
+const Glyph = ({ v }) => (v === '🛡️' || v === '🛡' || /^(https?:|\/|art:)/.test(v || '')) ? <img src={/^(https?:|\/)/.test(v) ? v : '/logo-mark.webp?v=4'} alt="" decoding="async" draggable="false" /> : <>{v}</>
 // Category logos: modern line icons picked from the category name (custom image icons set by admin still win)
 const CAT_SVG = {
   clothes: <path d="M8 3 3 6l2 4 3-1.5V21h8V8.5L19 10l2-4-5-3a4 4 0 0 1-8 0z" />,
@@ -1400,128 +1292,6 @@ const Profile = memo(({ user, admin, wishCount, place, tab, go, onLogout, authed
   </div>
 })
 
-// ---------- Welcome (shown once per device, on the very first visit) ----------
-// Illustrated haat poster, a moving row of categories, three reasons to shop and clear buttons.
-// No product pictures, no network: everything is SVG + CSS. Not shown for shared product links or login redirects.
-const HaatArt = () => <svg className="w2-svg" viewBox="0 0 360 300" role="img" aria-label="A busy local market with stalls for clothes, gadgets and gifts, a rickshaw, shoppers and an Everymarkt rider">
-  <defs>
-    <linearGradient id="w2g" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stopColor="#fbe0d2" /><stop offset="1" stopColor="#f6cdb9" /></linearGradient>
-  </defs>
-  {/* city haze, trees */}
-  <g fill="#f5d2c2" opacity=".9"><rect x="196" y="18" width="34" height="96" rx="4" /><rect x="234" y="40" width="26" height="74" rx="4" /><rect x="264" y="8" width="40" height="106" rx="5" /><rect x="40" y="46" width="30" height="66" rx="4" /></g>
-  <g fill="#f3c6b3" opacity=".9"><circle cx="18" cy="96" r="22" /><circle cx="44" cy="86" r="18" /><circle cx="330" cy="88" r="24" /><circle cx="306" cy="98" r="16" /><circle cx="150" cy="84" r="16" /></g>
-  <path d="M-10 150 Q80 118 180 126 T370 140 V300 H-10Z" fill="url(#w2g)" />
-  {/* back stall */}
-  <g className="w2-sw" opacity=".85"><path d="M122 86 L170 66 L218 86Z" fill="#f2a98c" /><rect x="122" y="86" width="96" height="8" rx="2" fill="#e8906f" /><path d="M130 94v40M210 94v40" stroke="#c9775c" strokeWidth="2.5" /><rect x="126" y="118" width="88" height="16" rx="3" fill="#eaa085" /><g fill="#fff4ea" stroke="#c9775c" strokeWidth="1.5"><rect x="136" y="100" width="20" height="14" rx="2" /><rect x="162" y="102" width="8" height="12" rx="1.5" /><rect x="176" y="100" width="12" height="14" rx="2" /><rect x="194" y="104" width="12" height="10" rx="5" /></g></g>
-  {/* left stall: bangles and jewellery */}
-  <g className="w2-sw">
-    <path d="M2 126 L64 98 L130 126Z" fill="#d9603f" /><path d="M2 126 L64 98 L64 126Z" fill="#c9472f" opacity=".55" />
-    <path d="M2 126h128v10H2z" fill="#c9472f" /><g fill="#c9472f">{[8, 24, 40, 56, 72, 88, 104, 120].map(x => <circle key={x} cx={x} cy="137" r="7" />)}</g>
-    <path d="M10 140v86M122 140v86" stroke="#8a3a26" strokeWidth="3" strokeLinecap="round" />
-    <circle cx="66" cy="160" r="9" fill="#7a4330" /><path d="M58 158a9 9 0 0 1 17-3c-2-6-14-8-17 3z" fill="#2b170f" /><path d="M52 186c0-12 6-18 14-18s14 6 14 18z" fill="#f3a07f" />
-    <rect x="0" y="184" width="132" height="10" rx="3" fill="#e8734f" /><path d="M4 194h124v40H4z" fill="#d8553a" /><path d="M4 194h124v6H4z" fill="#c9472f" opacity=".6" />
-    <g fill="none" strokeWidth="2.6">{[[18, '#ffd36b'], [28, '#2fa86a'], [38, '#7b5cd6'], [48, '#ffd36b'], [92, '#f05722'], [102, '#2fa86a'], [112, '#ffd36b']].map(([x, c]) => <ellipse key={x} cx={x} cy="183" rx="5" ry="3" stroke={c} />)}</g>
-    <rect x="58" y="178" width="22" height="6" rx="2" fill="#fff4ea" />
-  </g>
-  {/* right stall: sarees and panjabis, Everymarkt sign */}
-  <g className="w2-sw d2">
-    <path d="M214 112 L284 82 L358 112Z" fill="#f08a5d" /><path d="M214 112h144v10H214z" fill="#e2683f" /><g fill="#e2683f">{[220, 236, 252, 268, 284, 300, 316, 332, 348].map(x => <circle key={x} cx={x} cy="123" r="7" />)}</g>
-    <rect x="250" y="88" width="68" height="18" rx="4" fill="#fff" /><circle cx="261" cy="97" r="5" fill="#f05722" /><text x="270" y="101.5" fontSize="10" fontWeight="800" fill="#f05722" fontFamily="system-ui,sans-serif">Every</text><text x="298" y="101.5" fontSize="10" fontWeight="800" fill="#2b170f" fontFamily="system-ui,sans-serif">markt</text>
-    <path d="M222 126v104M350 126v104" stroke="#8a3a26" strokeWidth="3" strokeLinecap="round" /><path d="M222 146h128" stroke="#6a331b" strokeWidth="3" strokeLinecap="round" />
-    <path d="M232 146l-6 66h26l-4-66z" fill="#c9472f" /><path d="M232 146l4 66" stroke="#ffd36b" strokeWidth="3" />
-    <path d="M258 146l-5 58h24l-3-58z" fill="#2f8f6f" /><path d="M254 196h22" stroke="#ffd36b" strokeWidth="3" />
-    <path d="M286 146l-8 14 4 2v44h20v-44l4-2-8-14z" fill="#fff4ea" /><path d="M292 150v18" stroke="#e8b89f" strokeWidth="2" />
-    <path d="M316 146l-6 62h26l-4-62z" fill="#b8336a" /><path d="M312 200h22" stroke="#ffd36b" strokeWidth="3" />
-    <path d="M339 146l-3 50h12l-3-50z" fill="#f5b041" />
-  </g>
-  {/* rickshaw */}
-  <g className="w2-rk">
-    <path d="M150 168a26 26 0 0 1 50 0z" fill="#2f8f6f" /><path d="M156 166a20 20 0 0 1 38 0" fill="none" stroke="#f5b041" strokeWidth="3" /><path d="M162 166a14 14 0 0 1 26 0" fill="none" stroke="#e2483b" strokeWidth="3" />
-    <path d="M152 168h46l-4 18h-38z" fill="#c9472f" /><path d="M196 178l26 4" stroke="#6a331b" strokeWidth="3" strokeLinecap="round" />
-    <circle cx="160" cy="198" r="13" fill="none" stroke="#6a331b" strokeWidth="3" /><circle cx="190" cy="198" r="13" fill="none" stroke="#6a331b" strokeWidth="3" /><circle cx="226" cy="204" r="9" fill="none" stroke="#6a331b" strokeWidth="3" />
-    <path d="M160 185v26M147 198h26M190 185v26M177 198h26" stroke="#6a331b" strokeWidth="1.2" opacity=".6" />
-    <circle cx="219" cy="150" r="7" fill="#7a4330" /><path d="M213 160l4 20 10 12M217 170l8 10" stroke="#3a2a22" strokeWidth="5" strokeLinecap="round" strokeLinejoin="round" fill="none" /><path d="M211 158h14l-2 16h-10z" fill="#fff4ea" />
-  </g>
-  {/* shopper in salwar kameez with dupatta */}
-  <g className="w2-wk">
-    <circle cx="112" cy="214" r="9" fill="#a8664a" /><path d="M104 212a9 9 0 0 1 17-2l1 8c-2-8-12-10-18-6z" fill="#2b170f" />
-    <path d="M100 228c2-6 7-8 12-8s10 2 12 8l4 34h-32z" fill="#e86a4a" /><path d="M98 226c8 6 20 6 28-2l2 14c-10 6-22 6-32 0z" fill="#ffd36b" opacity=".95" />
-    <path d="M104 262l-2 30M118 262l2 30" stroke="#5a3a6a" strokeWidth="6" strokeLinecap="round" />
-    <rect x="124" y="242" width="16" height="18" rx="3" fill="#f05722" /><path d="M128 242a4 4 0 0 1 8 0" fill="none" stroke="#e04a14" strokeWidth="2" /><circle cx="132" cy="251" r="3" fill="#fff" />
-  </g>
-  {/* second shopper: man in a panjabi carrying a gadget box */}
-  <g className="w2-wk d2">
-    <circle cx="68" cy="234" r="8" fill="#7a4330" /><path d="M60 232a8 8 0 0 1 16-1c-2-3-12-4-16 1z" fill="#2b170f" /><path d="M63 240c2 2 8 2 10 0" stroke="#2b170f" strokeWidth="2" fill="none" />
-    <path d="M57 250c2-5 6-7 11-7s9 2 11 7l2 32H55z" fill="#2f6f8f" /><path d="M68 244v14" stroke="#cfe6f0" strokeWidth="1.6" />
-    <path d="M61 282l-1 14M75 282l1 14" stroke="#e9dccf" strokeWidth="5" strokeLinecap="round" />
-    <rect x="38" y="252" width="18" height="14" rx="2" fill="#f5b041" /><path d="M38 257h18M47 252v14" stroke="#c98a1c" strokeWidth="1.4" />
-  </g>
-  {/* Everymarkt rider on a scooter */}
-  <g className="w2-rd">
-    <path d="M232 268c0-8 6-12 13-12h20l6-18h6l-5 19c8 1 13 6 13 11z" fill="#ff9a5c" />
-    <rect x="234" y="232" width="22" height="20" rx="4" fill="#f05722" /><circle cx="245" cy="242" r="4" fill="#fff" />
-    <path d="M256 250c-3-12 0-22 8-23 7-1 10 5 9 13l-3 11z" fill="#c9472f" /><path d="M268 236l11-4 4-5" fill="none" stroke="#c9472f" strokeWidth="5" strokeLinecap="round" />
-    <circle cx="265" cy="220" r="7" fill="#ffcfae" /><path d="M257 221a8 8 0 0 1 16-1v2h-16z" fill="#f05722" />
-    <path d="M276 240l4-12M278 228h7" stroke="#3b2a22" strokeWidth="3.5" strokeLinecap="round" />
-    <circle cx="244" cy="272" r="8" fill="#3b2a22" /><circle cx="244" cy="272" r="3" fill="#fff" /><circle cx="284" cy="272" r="8" fill="#3b2a22" /><circle cx="284" cy="272" r="3" fill="#fff" />
-    <path className="w2-sp" d="M206 254h16M212 264h12" stroke="#f2b496" strokeWidth="3.5" strokeLinecap="round" />
-  </g>
-  {/* paper planes with dashed trails */}
-  <g className="w2-pl"><path d="M14 66c20-18 44-22 64-8" fill="none" stroke="#2b170f" strokeWidth="1.4" strokeDasharray="4 5" /><path d="M78 52l16 4-12 10-1-6z" fill="#fff" stroke="#2b170f" strokeWidth="1.4" strokeLinejoin="round" /></g>
-  <g className="w2-pl d2"><path d="M300 170c18 6 30 22 26 40" fill="none" stroke="#2b170f" strokeWidth="1.4" strokeDasharray="4 5" /><path d="M316 160l18-2-8 14-3-6z" fill="#fff" stroke="#2b170f" strokeWidth="1.4" strokeLinejoin="round" /></g>
-</svg>
-const WX_CATS = [['clothes', 'Fashion'], ['phone', 'Mobiles'], ['electronics', 'Electronics'], ['home', 'Home & living'], ['grocery', 'Groceries'], ['shoes', 'Shoes'], ['toys', 'Kids & toys'], ['beauty', 'Beauty & care'], ['sports', 'Sports'], ['books', 'Books'], ['watch', 'Watches'], ['kitchen', 'Kitchen']]
-const WX_FEAT = [['truck', 'Fast delivery', 'From ৳40 in Chattogram'], ['shield', 'Verified shops', 'Every seller is checked'], ['wallet', 'Pay your way', 'Cash, bKash or Nagad']]
-const wxHello = () => { const h = new Date().getHours(); return h < 5 ? 'Good evening' : h < 12 ? 'Good morning' : h < 17 ? 'Good afternoon' : 'Good evening' }
-// The welcome screen shows only once per device: it is marked as seen the moment it appears, so a refresh,
-// a reload or reopening the app later goes straight to the store. Saved in localStorage (stays after the browser
-// closes), with sessionStorage as a backup for browsers that block localStorage.
-const WEL_KEY = 'pk_welcome_seen'
-const welSeen = () => { try { if (localStorage.getItem(WEL_KEY)) return true } catch { /* blocked */ } try { if (sessionStorage.getItem(WEL_KEY)) return true } catch { /* blocked */ } return false }
-const markWel = () => { try { localStorage.setItem(WEL_KEY, '1') } catch { /* blocked */ } try { sessionStorage.setItem(WEL_KEY, '1') } catch { /* blocked */ } }
-function Welcome({ user, bye = false, onStart, onLogin, onSignup }) {
-  const [out, setOut] = useState(false)
-  // phone status bar takes the welcome colour, and goes back when the screen closes
-  useEffect(() => {
-    let m = document.querySelector('meta[name="theme-color"]'); const had = !!m, old = m?.getAttribute('content')
-    if (!m) { m = document.createElement('meta'); m.name = 'theme-color'; document.head.appendChild(m) }
-    m.setAttribute('content', '#fdeee4')
-    return () => { if (had) m.setAttribute('content', old || ''); else m.remove() }
-  }, [])
-  const leave = then => { if (out) return; markWel(); if (lite()) return then(); setOut(true); setTimeout(then, 220) }
-  const first = String(user?.name || '').trim().split(/\s+/)[0]
-  const chip = ([k, l]) => <span className="wx-chip" key={k + l}><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">{CAT_SVG[k]}</svg>{l}</span>
-  return <div className={'wx' + (out ? ' out' : '')}>
-    <div className="wx-bg" aria-hidden="true"><i /><i /><i /></div>
-    {!bye && <button type="button" className="wx-skip" onClick={() => leave(onStart)}>Skip</button>}
-    <header className="wx-top">
-      <span className="wx-brand" aria-label="Everymarkt"><img src="/logo-mark.webp?v=4" width="46" height="46" alt="" decoding="async" {...fp('high')} /><b><span>Every</span>markt</b></span>
-      <span className={'wx-kick' + (bye ? ' bye' : '')}>{bye ? 'Logged out safely' : user ? `${wxHello()}${first ? ', ' + first : ''}` : 'Your online haat'}</span>
-      {bye ? <h1>See you again soon.<br /><b>Your cart is still here.</b></h1> : <h1>Everything you need,<br /><b>from shops you trust.</b></h1>}
-      <p className="wx-bn" lang="bn">সবার জন্য সব কিছু, আপনার দরজায়</p>
-    </header>
-    <div className="wx-art">
-      <HaatArt />
-      <span className="wx-pill a">Cash on delivery</span>
-      <span className="wx-pill b"><i aria-hidden="true">✓</i>Verified local shops</span>
-    </div>
-    <div className="wx-cats" aria-label="Fashion, mobiles, electronics, home, groceries, shoes, kids, beauty, sports, books and more">
-      <div className="wx-track" aria-hidden="true">{WX_CATS.map(chip)}{WX_CATS.map(([k, l]) => chip([k, l + ' ']))}</div>
-    </div>
-    <ul className="wx-feat">{WX_FEAT.map(([ic, t, d]) => <li key={t}><span><Icon n={ic} /></span><b>{t}</b><small>{d}</small></li>)}</ul>
-    <div className="wx-cta">
-      {bye ? <>
-        <button type="button" className="wx-go" onClick={() => leave(onLogin)}>Log in again<i aria-hidden="true"><Icon n="chev" /></i></button>
-        <div className="wx-alt"><button type="button" onClick={() => leave(onStart)}>Keep browsing</button><button type="button" onClick={() => leave(onSignup)}>New account</button></div>
-      </> : <>
-        <button type="button" className="wx-go" onClick={() => leave(onStart)}>{user ? 'Continue shopping' : 'Start shopping'}<i aria-hidden="true"><Icon n="chev" /></i></button>
-        {user ? <p>Signed in as <b>{user.email || user.name}</b></p>
-          : <p>New here? <button type="button" onClick={() => leave(onSignup)}>Create an account</button><span aria-hidden="true"> · </span><button type="button" onClick={() => leave(onLogin)}>Log in</button><br /><a href="/privacy">Privacy Policy</a></p>}
-      </>}
-    </div>
-  </div>
-}
-
 // ---------------- Login / sign-up screen (soft wave hero + white sheet) ----------------
 // soft flowing contour lines (like silk), drawn once
 const PA_LINES = (shift, n) => Array.from({ length: n }, (_, i) => { const y = 20 + i * 11, a = 38 + i * 1.6; return `M-40 ${y + shift} C 110 ${y - a} 230 ${y + a + 30} 400 ${y + 6} S 640 ${y - a} 760 ${y + 18}` })
@@ -1618,7 +1388,7 @@ export default function App() {
   const [stack, setStack] = useState([{ s: 'splash' }])
   const [user, setUser] = useState(() => { try { return api.getUser() } catch { return null } })
   // Products are never shown from a saved copy: it could still hold ones that were deleted. The splash screen covers the first load.
-  const boot = useRef(null); if (!boot.current) { boot.current = { l: readLS('ms_loc', null) }; try { localStorage.removeItem('pk_p'); localStorage.removeItem('pk_pt') } catch { /* storage unavailable */ } } // clears the copy older versions saved
+  const boot = useRef(null); if (!boot.current) { boot.current = { l: readLS('ms_loc', null) }; try { localStorage.removeItem('pk_p'); localStorage.removeItem('pk_pt'); localStorage.removeItem('pk_welcome_seen') } catch { /* storage unavailable */ } } // clears the copy older versions saved
   const [cats, setCats] = useState(() => readLS('pk_c', [])), [prods, setProds] = useState([]), [shops, setShops] = useState(() => readLS('pk_s', {})), [loading, setLoading] = useState(true)
   const [cartAll, setCart] = useState(() => { const c = readLS('ms_cart', []); return Array.isArray(c) ? c : [] })
   const [live, setLive] = useState(false), liveR = useRef(false); liveR.current = live // true once the real catalogue has arrived
@@ -1699,13 +1469,13 @@ export default function App() {
   const openTrack = useCallback(order => go('tracking', { order }), [go])
   const like = useCallback(id => setWish(w => w.includes(id) ? w.filter(x => x !== id) : [...w, id]), [])
   // Log out: forget everything personal on this device's screen (orders, notifications, coupon, name and phone
-  // in the delivery form), then show the welcome screen in its "logged out" version. The cart and address stay.
+  // in the delivery form), then go to Home. The cart and address stay.
   const logout = useCallback(async () => {
     await safe(() => api.signOut())
     setUser(null); setOrders([]); setRets([]); setNotifs([]); setFollowing(new Set()); setLiveSt({}); setGate(null)
     setCoupon(null); setPromo(''); writeLS('pk_promo', ''); setAddr(a => ({ ...a, name: '', phone: '' }))
-    setQ(''); collapse(() => { setDir('fade'); setStack([{ s: 'ob', bye: true }]) })
-  }, [collapse])
+    tab('home'); say('You are logged out. Your cart is still here.', 2600)
+  }, [tab, say])
   const saveLoc = useCallback(v => {
     if (!v) return say('Add your area or full address')
     setLoc(v); writeLS('ms_loc', v); setAddr(a => ({ ...a, address: fullAddr(v), lat: v.lat, lng: v.lng })); say('Address saved'); back()
@@ -1770,7 +1540,8 @@ export default function App() {
     if (next) load(next === 'p' ? 'p' : undefined)
   }, [say, mergeShops, goneSince])
 
-  useEffect(() => { load() }, [load])
+  const first = useRef(null) // the first load: the splash screen leaves as soon as it is done
+  useEffect(() => { first.current = load() }, [load])
   useEffect(() => { // weak connection on the first visit: keep trying, never leave an empty store
     if (live) return
     const t = [4000, 10000, 20000, 40000].map(ms => setTimeout(() => { if (!liveR.current) load() }, ms))
@@ -1919,13 +1690,13 @@ export default function App() {
     if (cur.s !== 'splash') return
     let on = true
     // restoreUser: a user, null (no session on this device any more) or undefined (could not check, e.g. offline)
-    Promise.all([api.restoreUser().then(v => v, () => undefined), new Promise(r => setTimeout(r, user ? 250 : 450))]).then(([u]) => {
+    Promise.all([api.restoreUser().then(v => v, () => undefined), Promise.race([first.current, new Promise(r => setTimeout(r, user ? 250 : 450))])]).then(([u]) => {
       if (!on) return; if (recov.current || api.LINK_EXPIRED) return tab('auth')
       let me = user
       if (u) { setUser(u); me = u }
       // the saved session has expired or was signed out elsewhere: stop showing the cached account as logged in
       else if (u === null && api.supabase && realUid(user) && navigator.onLine !== false) { setUser(null); me = null; try { localStorage.removeItem('ms_user') } catch { /* storage unavailable */ } }
-      let r = ''; try { r = sessionStorage.getItem('pk_after') || ''; sessionStorage.removeItem('pk_after') } catch { /* storage unavailable */ } if (r === 'checkout' && me) { tab('cart'); say('You are logged in. Continue to checkout.', 3000) } else if (!DEEP && !DEEPO && !DEEPP && !api.AUTH_RETURN && !welSeen()) { markWel(); setDir('fade'); setStack([{ s: 'ob' }]) } else tab('home') })
+      let r = ''; try { r = sessionStorage.getItem('pk_after') || ''; sessionStorage.removeItem('pk_after') } catch { /* storage unavailable */ } if (r === 'checkout' && me) { tab('cart'); say('You are logged in. Continue to checkout.', 3000) } else tab('home') })
     return () => { on = false }
   }, []) // eslint-disable-line react-hooks/exhaustive-deps -- runs once, on the splash screen
   useEffect(() => { if (s === 'orders' || s === 'tracking' || s === 'profile' || (s === 'home' && user?.id)) safe(() => api.getOrders(user?.id), null).then(o => { if (o) setOrders(o) }) }, [s, user])
@@ -2252,8 +2023,6 @@ export default function App() {
   let body
   if (s === 'splash') return <div className="app"><div className="splash"><div className="lgcard sp-card" style={SPLASH.card}><div className="lk col" aria-label="Everymarkt" style={SPLASH.lk}><img className="bmk" src="/logo-mark.webp?v=4" width="76" height="76" alt="" decoding="async" {...fp('high')} style={SPLASH.img} /><span className="wm" style={SPLASH.wm}><span className="bp">Every</span><span className="bi">markt</span></span></div></div><div>Everything you need, from shops you trust</div><div className="sbar"><i /></div></div></div>
 
-  if (s === 'ob') body = <Welcome user={authed ? user : null} bye={!!cur.bye} onStart={() => tab('home')} onLogin={() => { tab('home'); goLogin() }} onSignup={() => { tab('home'); pending.current = null; setMode('signup'); go('auth') }} />
-
   if (s === 'auth') body = <AuthScreen mode={mode} setMode={setMode} form={form} setForm={setForm} showPw={showPw} setShowPw={setShowPw} shake={shake} busy={busy} onSubmit={login} onClose={closeAuth}
     onGoogle={() => { try { sessionStorage.setItem('pk_after', pending.current || '') } catch { /* storage unavailable */ } api.signInWithGoogle().catch(e => bad(e?.message || 'Google login failed')) }} />
 
@@ -2459,7 +2228,7 @@ export default function App() {
     <select className="inp" value={np.category_id} onChange={e => setNp(p => ({ ...p, category_id: e.target.value }))}><option value="">Select category</option>{cats.map(c => <option key={c.id} value={c.id}>{c.name}</option>)}</select>
     <button className="btn" onClick={() => { if (!np.name || !np.price || !np.category_id) return say('Fill all fields'); adminDo(async () => { await api.addProduct({ ...np, price: +np.price, image_url: np.image_url || null }); setNp({ name: '', price: '', category_id: '', image_url: '' }) }, 'Product added') }}>Add Product</button></div></>
 
-  return <div className="app">{!['ob', 'auth'].includes(s) && <GetApp />}{!['ob', 'auth'].includes(s) && <Nav {...{ s, count, tab, onSearch: openSearch }} />}<main className="main"><div key={s + stack.length} className={'pg ' + dir}>{body}</div></main><Toast api={toastR} />{gate && <LoginSheet why={gate} onLogin={() => openAuth('login')} onSignup={() => openAuth('signup')} onGoogle={googleGate} onClose={() => setGate(null)} />}</div>
+  return <div className="app">{s !== 'auth' && <><GetApp /><Nav {...{ s, count, tab, onSearch: openSearch }} /></>}<main className="main"><div key={s + stack.length} className={'pg ' + dir}>{body}</div></main><Toast api={toastR} />{gate && <LoginSheet why={gate} onLogin={() => openAuth('login')} onSignup={() => openAuth('signup')} onGoogle={googleGate} onClose={() => setGate(null)} />}</div>
 }
 
 
@@ -2613,6 +2382,5 @@ function ProductScreen({ p, back, addToCart, count, go, liked, like, prods = [],
 }
 /* ===== Motion system: every effect animates transform / opacity only, so the GPU does the work ===== */
 
-/* ===== Welcome screen: brand plum, doodle pattern, hand-drawn mascot ===== */
 /* ================= Home v2: modern mobile shopping layout (same Everymarkt colours) =================
    Loaded last by useLiquid(), so these rules win over the older ones without editing them. */
