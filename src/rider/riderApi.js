@@ -1,5 +1,6 @@
 import { supabase } from '../api.js'
 import { validNid, cleanNid } from '../lib/nid.js'
+import { isLost, settle } from '../lib/net.js'
 
 // Everymarkt Rider: every action goes through database functions (see supabase-launch-v7.sql).
 // Riders never read orders, customers or shops directly, so a tampered app can only do what the server allows.
@@ -12,8 +13,8 @@ const TECH = /violates|row-level|relation|column|syntax|permission denied|pgrst|
 const fail = (e, fb = 'Something went wrong. Please try again.') => {
   const m = String(e?.message || e || '')
   if (SETUP.test(m)) return new Error('The rider system is not set up yet. Ask Everymarkt to run supabase-launch-v7.sql.')
-  if (e?.name === 'AbortError' || /abort|timed? ?out/i.test(m)) return new Error('The connection is slow. Check your data and try again.')
-  if (/failed to fetch|network|load failed/i.test(m)) return new Error('No internet connection. Check your data and try again.')
+  if (e?.name === 'AbortError' || (isLost(e) && /abort|timed? ?out/i.test(m))) return new Error('The connection is slow. Check your data and try again.')
+  if (isLost(e)) return new Error('No internet connection. Check your data and try again.')
   if (/jwt|not authenticated|sign in again|refresh token/i.test(m)) return new Error('Please sign in again.')
   if (/row-level|permission denied|not allowed/i.test(m)) return new Error('You are not allowed to do that. Refresh and try again.')
   if (/too many|rate limit/i.test(m)) return new Error('Too many tries. Wait a minute and try again.')
@@ -22,6 +23,17 @@ const fail = (e, fb = 'Something went wrong. Please try again.') => {
 // Every call gets a time limit: a weak mobile signal shows a message instead of spinning forever.
 const timed = (q, ms = 20000) => { try { if (typeof AbortSignal !== 'undefined' && AbortSignal.timeout && q?.abortSignal) return q.abortSignal(AbortSignal.timeout(ms)) } catch { /* older browser */ } return q }
 const rpc = async (fn, args, fb, ms) => { need(); const { data, error } = await timed(supabase.rpc(fn, args), ms); if (error) throw fail(error, fb); return data }
+// A button on a weak signal: when the answer gets lost, look at the job list if it arrived. The rider never has to guess, and never does it twice.
+// ok(jobs) → true / the answer when it arrived, null when it did not
+const act = async (fn, args, fb, ok, ms) => {
+  need()
+  const { data, error } = await timed(supabase.rpc(fn, args), ms)
+  if (!isLost(error)) { if (error) throw fail(error, fb); return data }
+  const r = await settle(async () => { const { data: d, error: e } = await timed(supabase.rpc('rider_jobs'), 10000); if (e || !d) throw e || new Error('no answer'); return ok(d) || null })
+  if (r) return r === true ? null : r
+  throw new Error(r === null ? 'Your connection dropped and it was not saved. Please try again.' : 'No internet connection. Check your data, tap Refresh and look at the job before you try again.')
+}
+const jobIn = (d, j) => (d.active || []).find(x => String(x.id) === String(j)), pastIn = (d, j) => (d.history || []).find(x => String(x.id) === String(j))
 const isId = v => /^([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}|\d{1,18})$/i.test(String(v ?? ''))
 const id = v => { if (!isId(v)) throw new Error('This job could not be found. Refresh and try again.'); return v }
 // The user id always comes from the signed-in session, never only from the caller.
@@ -132,7 +144,7 @@ export async function pickupPoints(jid) {
   if (!supabase || !isId(jid)) return []
   try { const { data, error } = await timed(supabase.rpc('rider_pickup_points', { p_id: String(jid) }), 10000); return error || !Array.isArray(data) ? [] : data } catch { return [] }
 }
-export const setDuty = on => rpc('rider_set_duty', { p_on: !!on }, 'Could not change your status. Try again.')
+export const setDuty = on => act('rider_set_duty', { p_on: !!on }, 'Could not change your status. Try again.', d => !!d.me && !!d.me.on_duty === !!on)
 // Location: only valid coordinates inside Bangladesh (with a margin), at most every `gap` ms (12 s while a parcel is
 // on the way so the customer's map stays live, 30 s otherwise), never when offline.
 let lastPing = 0
@@ -142,14 +154,14 @@ export const ping = (lat, lng, gap = 30000) => {
   lastPing = n
   return timed(supabase.rpc('rider_ping', { p_lat: Math.round(a * 1e5) / 1e5, p_lng: Math.round(b * 1e5) / 1e5 }), 10000).then(() => {}, () => {})
 }
-export const claimJob = orderId => rpc('rider_claim', { p_order: id(orderId) }, 'Could not take this job. Someone may have taken it first.')
-export const acceptJob = jid => rpc('rider_accept', { p_id: id(jid) }, 'Could not accept the job. Try again.')
-export const declineJob = (jid, why) => rpc('rider_decline', { p_id: id(jid), p_reason: s(why, 200) }, 'Could not decline the job. Try again.')
-export const startJob = jid => rpc('rider_start', { p_id: id(jid) }, 'Could not start the delivery. Try again.')
-export const failJob = (jid, why) => rpc('rider_fail', { p_id: id(jid), p_reason: s(why, 200) }, 'Could not send the report. Try again.')
+export const claimJob = orderId => act('rider_claim', { p_order: id(orderId) }, 'Could not take this job. Someone may have taken it first.', d => (d.active || []).find(j => String(j.order_id) === String(orderId))?.id)
+export const acceptJob = jid => act('rider_accept', { p_id: id(jid) }, 'Could not accept the job. Try again.', d => ['accepted', 'out'].includes(jobIn(d, jid)?.status))
+export const declineJob = (jid, why) => act('rider_decline', { p_id: id(jid), p_reason: s(why, 200) }, 'Could not decline the job. Try again.', d => !jobIn(d, jid))
+export const startJob = jid => act('rider_start', { p_id: id(jid) }, 'Could not start the delivery. Try again.', d => jobIn(d, jid)?.status === 'out')
+export const failJob = (jid, why) => act('rider_fail', { p_id: id(jid), p_reason: s(why, 200) }, 'Could not send the report. Try again.', d => pastIn(d, jid)?.status === 'failed' || !jobIn(d, jid))
 export async function deliverJob(jid, code, cash) {
   const c = Math.max(0, Math.round(Number(cash) || 0))
-  const r = await rpc('rider_deliver', { p_id: id(jid), p_code: String(code || '').replace(/\D/g, '').slice(0, 4), p_cash: c }, 'Could not complete the delivery. Check your data and try again.', 30000)
+  const r = await act('rider_deliver', { p_id: id(jid), p_code: String(code || '').replace(/\D/g, '').slice(0, 4), p_cash: c }, 'Could not complete the delivery. Check your data and try again.', d => pastIn(d, jid)?.status === 'delivered' && 'ok', 30000)
   if (r === 'wrong') throw new Error('That code is not right. Ask the customer to check the code in their Everymarkt app or SMS.')
   if (r === 'locked') throw new Error('Too many wrong codes. Keep the parcel and call Everymarkt support.')
   if (r === 'closed') throw new Error('This order was cancelled. Do not hand over the parcel. Bring it back to Everymarkt.')

@@ -1,6 +1,7 @@
 // Google Play needs: deleting an account and reporting bad content (supabase-playstore-v14.sql).
 // The database checks who is asking and what may be removed. Nothing here is trusted by it.
 import { supabase } from '../api.js'
+import { isLost } from './net.js'
 const NOT_READY = /could not find the function|schema cache|does not exist/i
 const call = async (fn, args) => {
   if (!supabase) throw new Error('This is not available right now. Please try again later.')
@@ -8,7 +9,7 @@ const call = async (fn, args) => {
   if (!error) return data
   const m = String(error.message || '')
   if (NOT_READY.test(m)) throw new Error('This is being set up. Please email everymarkt.shop@gmail.com and we will do it for you.')
-  if (/failed to fetch|network|abort|load failed/i.test(m)) throw new Error('No connection. Check your internet and try again.')
+  if (isLost(error)) throw new Error('No connection. Check your internet and try again.')
   throw new Error(m && m.length < 200 && !/violates|column|relation|syntax|permission/i.test(m) ? m : 'Something went wrong. Please try again.')
 }
 // The files themselves (ID photo, shop pictures) are removed through storage, after the database says the account is deleted.

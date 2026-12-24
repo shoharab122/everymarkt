@@ -1,7 +1,7 @@
 import React, { memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { flushSync } from 'react-dom'
 import './rider.css'
-import { signIn, signUp, signOut, onAuthChange, resetPassword, signInWithGoogle, supabase, onNotification } from '../api.js'
+import { signIn, signUp, signOut, sessionUser, onAuthChange, resetPassword, signInWithGoogle, supabase, onNotification } from '../api.js'
 import { LiveMap } from '../lib/LiveMap.jsx'
 import { HUB, RIDER_KM, okLL, havKm, kmTxt, etaMin } from '../lib/zone.js'
 import { PolicyAgree, PolicyLink } from '../lib/Policies.jsx'
@@ -857,7 +857,10 @@ export default function Rider() {
     const tc = add('meta', { name: 'theme-color', content: '#1c1612' }), rb = add('meta', { name: 'robots', content: 'noindex,nofollow' }), rf = add('meta', { name: 'referrer', content: 'strict-origin-when-cross-origin' })
     const mf = document.querySelector('link[rel="manifest"]'), oldMf = mf?.getAttribute('href'), m2 = mf || add('link', { rel: 'manifest' })
     m2.setAttribute('href', '/rider.webmanifest')
-    supabase?.auth.getSession().then(({ data }) => setUser(toUserObj(data?.session?.user))).catch(() => setUser(null))
+    // undefined = the login could not be checked (weak signal): say so and try again, never show the login page for that
+    let on = true, tw = 0
+    const who = () => sessionUser().then(a => { if (!on) return; if (a === undefined) { setErr('No internet connection. Trying again…'); tw = setTimeout(who, 4000); return } setErr(''); setUser(p => p || toUserObj(a)) })
+    if (supabase) who()
     const off = onAuthChange((u, ev) => {
       if (ev === 'SIGNED_OUT') { dropDraft(); setUser(null); setRider(undefined) }
       else if (u && !lock.current) {
@@ -865,19 +868,19 @@ export default function Rider() {
         setUser(u)
       }
     })
-    return () => { off(); tc.remove(); rb.remove(); rf.remove(); if (mf && oldMf) mf.setAttribute('href', oldMf); else if (!mf) m2.remove() }
+    return () => { on = false; clearTimeout(tw); off(); tc.remove(); rb.remove(); rf.remove(); if (mf && oldMf) mf.setAttribute('href', oldMf); else if (!mf) m2.remove() }
   }, [])
   const loadMe = useCallback(async () => { if (!user) return; setErr(''); try { setRider(await getMe(user.id)) } catch (x) { setErr(msg(x)); setRider(null) } }, [user])
   useEffect(() => { if (user) loadMe() }, [user?.id]) // eslint-disable-line react-hooks/exhaustive-deps
   const logout = useCallback(async () => {
-    try { if (rider?.status === 'approved') await setDuty(false) } catch { /* best effort */ }
+    try { if (rider?.status === 'approved') await Promise.race([setDuty(false), new Promise(r => setTimeout(r, 4000))]) } catch { /* best effort */ }
     await signOut(); dropDraft(); setUser(null); setRider(undefined)
   }, [rider])
 
   if (FRAMED) return <div className="rx"><div className="rx-page narrow"><div className="rx-err">For your safety, Everymarkt Rider only opens in its own window. <a href="/rider" target="_top" rel="noopener">Open Everymarkt Rider</a></div></div></div>
   if (!supabase) return <div className="rx"><div className="rx-page narrow"><div className="rx-err">The app is not configured.</div></div></div>
   let body
-  if (user === undefined || (user && rider === undefined)) body = <div className="rx-page narrow center-v"><div className="rx-spin" aria-label="Loading" /></div>
+  if (user === undefined || (user && rider === undefined)) body = <div className="rx-page narrow center-v"><div className="rx-spin" aria-label="Loading" />{user === undefined && err && <p>{err}</p>}</div>
   else if (!user) body = <Auth onUser={setUser} lock={lock} />
   else if (err && !rider) body = <div className="rx-page narrow center-v"><div className="rx-card center"><p>{err}</p><button className="rx-btn" onClick={loadMe}>Try again</button><button className="rx-link" onClick={logout}>Log out</button></div></div>
   else if (!rider || rider.status === 'rejected') body = <Apply user={user} rider={rider} onDone={setRider} logout={logout} />

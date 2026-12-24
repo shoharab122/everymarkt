@@ -1,6 +1,6 @@
 import React, { memo, useEffect, useLayoutEffect, useState, useCallback, useMemo, useRef, useDeferredValue } from 'react'
 import './seller.css'
-import { signIn, signUp, signOut, onAuthChange, resetPassword, signInWithGoogle, supabase, dealLive, getFollowerCount, productUrl, onNotification } from '../api.js'
+import { signIn, signUp, signOut, sessionUser, onAuthChange, resetPassword, signInWithGoogle, supabase, dealLive, getFollowerCount, productUrl, onNotification } from '../api.js'
 import { LiveMap, PinPicker, usePoll } from '../lib/LiveMap.jsx'
 import { HUB, RIDER_KM, okLL, kmFromHub, havKm, kmTxt, etaMin, seenAgo, fresh, safeUrl } from '../lib/zone.js'
 import { TypePicker, OptionsEditor, TextEditor, DetailsEditor, usesOptions, totalStock } from '../lib/ProductFields.jsx'
@@ -981,7 +981,7 @@ function useSellerData(shop, say) {
   }
   const putProds = useCallback(fn => setProds(l => { const n = fn(l || []); PCACHE[shop.id] = n; return n }), [shop.id])
   const loadProds = useCallback(async () => {
-    try { const [p, c] = await Promise.all([myProducts(shop.id), CCACHE.v || getCategoriesList()]); CCACHE.v = c; setCats(c); PCACHE[shop.id] = p; setProds(p) } catch (x) { setErr(msg(x)); setProds(l => l || []) }
+    try { const [p, c] = await Promise.all([myProducts(shop.id), CCACHE.v || getCategoriesList()]); CCACHE.v = c?.length ? c : null; setCats(c); PCACHE[shop.id] = p; setProds(p) } catch (x) { setErr(msg(x)); setProds(l => l || []) }
     productStats().then(setSaves)
   }, [shop.id])
   useEffect(() => {
@@ -1133,7 +1133,9 @@ export default function Seller() {
     // viewport-fit=cover lets the bottom bar sit above the iPhone home indicator (safe-area insets)
     const undo = [meta('robots', 'noindex,nofollow'), meta('theme-color', '#ffffff'), meta('referrer', 'strict-origin-when-cross-origin'), meta('viewport', 'width=device-width,initial-scale=1,viewport-fit=cover')]
     // session comes straight from local storage: no extra admin/profile lookups for sellers
-    supabase?.auth.getSession().then(({ data }) => { const a = data?.session?.user; setUser(a ? { id: a.id, email: a.email, name: a.user_metadata?.full_name || a.email?.split('@')[0] || 'Seller', mobile: a.user_metadata?.phone || '' } : null) }).catch(() => setUser(null))
+    // undefined = the login could not be checked (weak signal): say so and try again, never show the login page for that
+    const who = () => sessionUser().then(a => { if (!on) return; if (a === undefined) { setErr('No internet connection. Trying again…'); tw = setTimeout(who, 4000); return } setErr(''); setUser(p => p || (a ? { id: a.id, email: a.email, name: a.user_metadata?.full_name || a.email?.split('@')[0] || 'Seller', mobile: a.user_metadata?.phone || '' } : null)) })
+    let on = true, tw = 0; if (supabase) who()
     const off = onAuthChange((u, ev) => {
       if (ev === 'SIGNED_OUT') { wipe(); clearDraft(); setUser(null); setShop(undefined) }
       else if (u && !lock.current) {
@@ -1142,15 +1144,15 @@ export default function Seller() {
         setUser(u)
       }
     })
-    return () => { off(); undo.forEach(f => f()) }
+    return () => { on = false; clearTimeout(tw); off(); undo.forEach(f => f()) }
   }, [])
   useEffect(() => { uidRef.current = user?.id || null }, [user?.id])
-  const loadShop = useCallback(async u => { setErr(''); try { setShop(await getMyShop(u.id)) } catch (x) { setErr(msg(x)); setShop(null) } }, [])
+  const loadShop = useCallback(async u => { setErr(''); try { setShop(await getMyShop(u.id)) } catch (x) { setErr(msg(x)); setShop(p => p || null) } }, [])
   useEffect(() => { if (user) loadShop(user) }, [user?.id, loadShop]) // eslint-disable-line react-hooks/exhaustive-deps
 
   if (FRAMED) return <div className="slx"><div className="sl-wrap"><div className="sl-err">For your safety, Seller Centre only opens in its own window. <a href="/merchant" target="_top" rel="noopener">Open Seller Centre</a></div></div></div>
   if (!supabase) return <div className="slx"><div className="sl-wrap"><div className="sl-err">The store is not configured.</div></div></div>
-  if (user === undefined) return <div className="slx"><div className="sl-wrap sl-mut">Loading…</div></div>
+  if (user === undefined) return <div className="slx"><div className="sl-wrap sl-mut">{err || 'Loading…'}</div></div>
   if (!user) return <div className="slx"><Auth onUser={setUser} lock={lock} /></div>
 
   const logout = () => signOut().then(() => { wipe(); clearDraft(); try { sessionStorage.removeItem('sl_tab') } catch { /* storage unavailable */ } setUser(null); setShop(undefined) })
@@ -1164,6 +1166,8 @@ export default function Seller() {
   const errBox = err && <div className="sl-wrap"><div className="sl-err">{err}</div></div>
   let body
   if (shop === undefined) body = <div className="sl-wrap sl-mut">Loading…</div>
+  // the shop could not be loaded: never show the "open a new shop" form to somebody who may already have one
+  else if (err && !shop) body = <div className="sl-wrap"><button className="sl-btn" onClick={() => { setShop(undefined); loadShop(user) }}>Try again</button></div>
   else if (!shop || shop.status === 'rejected') body = <ShopForm user={user} shop={shop} onDone={setShop} />
   else body = <Waiting shop={shop} onRefresh={() => loadShop(user)} />
   return <div className="slx">{top}{errBox}{body}</div>

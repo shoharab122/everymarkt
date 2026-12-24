@@ -1,4 +1,5 @@
 import { supabase, productsChanged } from '../api.js'
+import { isLost, settle, NOT_SAVED } from '../lib/net.js'
 
 const s = (v, m = 200) => String(v ?? '').trim().slice(0, m)
 const need = () => { if (!supabase) throw new Error('The store is not configured. Please try again later.') }
@@ -17,12 +18,20 @@ export const telHref = p => { const n = String(p || '').replace(/[^\d+]/g, '').r
 const TECH = /violates|row-level|relation|column|syntax|permission denied|pgrst|null value|duplicate key|constraint|uuid|invalid input/i
 const fail = (e, fb = 'Something went wrong. Please try again.') => {
   const m = String(e?.message || e || '')
-  if (/failed to fetch|network|load failed/i.test(m)) return new Error('No internet connection. Check your data and try again.')
+  if (isLost(e)) return new Error('No internet connection. Check your data and try again.')
   if (/jwt|not authenticated|refresh token/i.test(m)) return new Error('Please log in again.')
   if (/row-level|permission denied/i.test(m)) return new Error('You are not allowed to do that. Refresh and try again.')
   if (/must be uploaded through Seller Centre|at most 8 photos/i.test(m)) return new Error(m)
   return new Error(m && m.length < 220 && !TECH.test(m) ? m : fb)
 }
+// The answer of a save got lost: look if it arrived. found() returns the row, or null when it is not there.
+// → the row, or an error that says honestly what is known
+const arrived = async (found, where) => {
+  const r = await settle(found)
+  if (r) return r
+  throw new Error(r === null ? NOT_SAVED : `Your connection dropped. Look at ${where} first: if it is there, it was saved.`)
+}
+const row1 = async q => { const { data, error } = await q; if (error) throw error; return (Array.isArray(data) ? data[0] : data) || null }
 // Sellers sell only through Everymarkt: no phone numbers, messenger names or links in public text.
 // The same rule runs in the database (supabase-seller-ops.sql), this just gives a quick, friendly message.
 const BN = '০১২৩৪৫৬৭৮৯'
@@ -177,6 +186,7 @@ export async function createShop(uid, form, docFile) {
   const nid = nidOf(form); if (!validNid(nid)) throw new Error('Enter your NID number (10, 13 or 17 digits).')
   const id_doc_path = await uploadDoc(uid, docFile)
   const { data, error } = await supabase.from('shops').insert({ ...c, nid_number: nid, owner_id: uid, slug: slugify(c.name), id_doc_path, status: 'pending' }).select().single()
+  if (isLost(error)) return arrived(() => row1(supabase.from('shops').select('*').eq('owner_id', uid).limit(1)), 'this page again')
   if (error) throw /duplicate|unique/i.test(error.message) ? new Error('You already have a shop.') : fail(error, 'Could not create your shop. Please try again.')
   return data
 }
@@ -219,7 +229,9 @@ export async function uploadImage(shopId, file, maxDim = 1000) {
   return url
 }
 export async function getCategoriesList() {
-  need(); const { data } = await supabase.from('categories').select('id,name,icon').order('created_at'); return data || []
+  need(); const { data, error } = await supabase.from('categories').select('id,name,icon').order('created_at')
+  if (error) throw fail(error, 'Could not load the categories. Please try again.') // an empty list would look like "no categories" for the whole visit
+  return data || []
 }
 export async function myProducts(shopId) {
   need()
@@ -297,7 +309,17 @@ export async function saveProduct(shop, form, photos, existing, base = null, ext
     return data
   }
   if (!photos) throw new Error(`Add ${PHOTOS} product photos.`)
-  const { data, error } = await supabase.from('products').insert({ ...row, shop_id: shop.id, variants: opts || [{ label: 'Standard', mult: 1 }], features: extras?.features || [], ...(opts ? { stock: opts.reduce((t, v) => t + (Number(v.stock) || 0), 0) } : {}) }).select().single()
+  const t0 = Date.now()
+  let { data, error } = await supabase.from('products').insert({ ...row, shop_id: shop.id, variants: opts || [{ label: 'Standard', mult: 1 }], features: extras?.features || [], ...(opts ? { stock: opts.reduce((t, v) => t + (Number(v.stock) || 0), 0) } : {}) }).select().single()
+  if (isLost(error)) {
+    // new photos have names nobody else has: a product with the first one is this product (photos in review are in pending_images)
+    const pic = row.image_url, own = !!photos[0]
+    data = await arrived(async () => {
+      const { data: l, error: e } = await supabase.from('products').select('*').eq('shop_id', shop.id).order('created_at', { ascending: false }).limit(5)
+      if (e) throw e
+      return l.find(p => own ? [p.image_url, ...list(p.images), ...list(p.pending_images)].includes(pic) : p.id !== base?.id && p.name === row.name && new Date(p.created_at).getTime() > t0 - 120000) || null
+    }, 'your product list'); error = null
+  }
   if (error) throw saveErr(error)
   announce()
   if (opts && !optionsKept(data, opts)) throw new Error('The product was added, but its sizes and colours were not. ' + NOT_READY)
@@ -306,7 +328,9 @@ export async function saveProduct(shop, form, photos, existing, base = null, ext
 const NOT_READY = 'Sizes, colours and descriptions are not switched on yet. Ask Everymarkt to run supabase-product-options-v10.sql.'
 const saveErr = e => NEEDS_SQL.test(String(e?.message)) ? new Error(NOT_READY) : fail(e, 'Could not save the product. Please try again.')
 export async function deleteProduct(shop, id) {
-  need(); const { data, error } = await supabase.from('products').delete().eq('id', id).eq('shop_id', shop.id).select('id'); if (error) throw fail(error, /foreign key|referenced/i.test(error.message) ? 'This product has orders, so it cannot be deleted. Hide it instead.' : 'Could not delete the product.')
+  need(); const { data, error } = await supabase.from('products').delete().eq('id', id).eq('shop_id', shop.id).select('id')
+  if (isLost(error)) { await arrived(async () => await row1(supabase.from('products').select('id').eq('id', id).limit(1)) ? null : true, 'your product list'); return announce(id) }
+  if (error) throw fail(error, /foreign key|referenced/i.test(error.message) ? 'This product has orders, so it cannot be deleted. Hide it instead.' : 'Could not delete the product.')
   if (!data?.length) throw new Error('The product was not deleted. Refresh the page and try again.') // the database silently skipped it
   announce(id)
 }
@@ -334,17 +358,27 @@ export async function respondReturn(id, response, note) {
 // ---------------- Stock (quick restock from the product list) ----------------
 // `from` is the number the seller saw. The save only goes through while the database still has that number; when customers
 // bought some in the meantime, the seller's +/- is added to the real number instead of overwriting it (no overselling).
+const lostStock = new Map()
 export async function setStock(shop, id, stock, from) {
   need()
   const n = parseInt(stock, 10)
   if (!Number.isInteger(n) || n < 0 || n > 100000) throw new Error('Enter a valid stock quantity.')
   let cur = from === undefined ? undefined : from
-  const step = n - (Number(from) || 0)
+  const step = n - (Number(from) || 0), at = (c = supabase.from('products').select('*').eq('id', id).eq('shop_id', shop.id)) => row1(c.limit(1))
+  // the last save of this product got no answer, and now the same one comes again: if it did arrive, it must not be added twice
+  const lost = lostStock.get(String(id)); lostStock.delete(String(id))
+  if (lost && lost.from === from && lost.n === n) { const p = await at().catch(e => { lostStock.set(String(id), lost); throw fail(e) }); if (p && p.stock === lost.to) { announce(); return p } }
   for (let a = 0; a < 5; a++) {
     const to = cur === undefined || cur === null ? n : Math.min(100000, Math.max(0, cur + step))
     let q = supabase.from('products').update({ stock: to }).eq('id', id).eq('shop_id', shop.id)
     if (cur === null) q = q.is('stock', null); else if (cur !== undefined) q = q.eq('stock', cur)
     const { data, error } = await q.select().maybeSingle()
+    if (isLost(error)) {
+      const p = await settle(async () => { const x = await at(); return x && x.stock === to ? x : null })
+      if (p) { announce(); return p }
+      if (p === undefined) lostStock.set(String(id), { from, n, to })
+      throw new Error(p === null ? NOT_SAVED : 'Your connection dropped. Refresh to see if the stock was saved.')
+    }
     if (error) throw fail(error, 'Could not save the stock. Try again.')
     if (data) { announce(); return data }
     const r = await supabase.from('products').select('stock').eq('id', id).eq('shop_id', shop.id).maybeSingle()
@@ -373,9 +407,11 @@ export async function sellerHandovers() {
   if (error) { if (notSetUp(error)) return null; throw fail(error) } // null = feature not installed yet
   return data || []
 }
+const handover = async orderId => { const l = await sellerHandovers(); if (!l) throw new Error('not known'); return l.find(h => String(h.order_id) === String(orderId)) || null }
 export async function markPacked(orderId, packed = true) {
   need()
   const { error } = await supabase.rpc('seller_mark_packed', { p_order: orderId, p_packed: packed })
+  if (isLost(error)) return void await arrived(async () => { const h = await handover(orderId); return h && (packed ? h.status === 'packed' || h.status === 'picked' : h.status !== 'packed') ? h : null }, 'the order')
   if (error) throw new Error(notSetUp(error) ? 'Pickups are not set up yet. Ask Everymarkt to run the seller update.' : fail(error, 'Could not update the order. Try again.').message)
 }
 export async function confirmPickup(orderId, code) {
@@ -383,6 +419,11 @@ export async function confirmPickup(orderId, code) {
   const c = String(code || '').replace(/\D/g, '')
   if (c.length !== 4) throw new Error('Enter the 4-digit code the rider tells you.')
   const { data, error } = await supabase.rpc('seller_confirm_pickup', { p_order: orderId, p_code: c })
+  if (isLost(error)) {
+    const h = await settle(async () => { const x = await handover(orderId); return x?.status === 'picked' ? x : null })
+    if (h) return
+    throw new Error(h === null ? 'Your connection dropped and the handover was not saved. Keep the parcel and enter the code again.' : 'Your connection dropped. Keep the parcel until this page shows that the handover was saved.')
+  }
   if (error) throw new Error(notSetUp(error) ? 'Pickups are not set up yet. Ask Everymarkt to run the seller update.' : fail(error, 'Could not check the code. Try again.').message)
   if (data === 'wrong') throw new Error('That code is not right. Do not hand over the parcel. Ask the rider to check the code in the Everymarkt rider app.')
   if (data === 'locked') throw new Error('Too many wrong codes. Keep the parcel and contact Everymarkt support.')
@@ -454,6 +495,7 @@ export async function saveCoupon(shop, f, existing) {
   const row = { code, title: s(f.title, 60) || null, kind, value, min_order: min, max_discount: maxD, max_uses: uses, per_user: 1, ends_at: ends ? ends.toISOString() : null, is_public: f.is_public !== false, active: f.active !== false }
   const q = existing ? supabase.from('coupons').update(row).eq('id', existing.id) : supabase.from('coupons').insert({ ...row, shop_id: shop.id })
   const { data, error } = await q.select(CCOLS).single()
+  if (isLost(error) && !existing) return arrived(() => row1(supabase.from('coupons').select(CCOLS).eq('shop_id', shop.id).eq('code', code).limit(1)), 'your coupons')
   if (error) throw new Error(/duplicate|unique/i.test(error.message) ? 'That code is already used on Everymarkt. Choose another one.' : notSetUp(error) ? 'Coupons are not set up yet. Ask Everymarkt to run the v5 update.' : fail(error, 'Could not save the coupon.').message)
   return data
 }

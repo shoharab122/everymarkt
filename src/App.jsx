@@ -415,7 +415,7 @@ const BkashPay = ({ total: total0, cart: cart0, promo, addr, back, say, onDone }
     if (!/^(?:\+?88)?01[3-9]\d{8}$/.test(from.replace(/[\s-]/g, ''))) return say('Enter the bKash number you paid from (01XXXXXXXXX)', 3200)
     setBusy(true)
     try { onDone(await api.placeBkashOrder({ items: cart, promo, address: addr, amount: amt, trx: t, sender: from })) }
-    catch (e) { const m = e?.message || 'Could not submit. Please try again.'; say(/available|stock/i.test(m) ? m + ' If you already sent the money, keep your TrxID and contact us for a refund.' : m, /available|stock/i.test(m) ? 9000 : 3500); setBusy(false) }
+    catch (e) { const m = e?.message || 'Could not submit. Please try again.'; say(/available|stock/i.test(m) ? m + ' If you already sent the money, keep your TrxID and contact us for a refund.' : m, /available|stock|connection/i.test(m) ? 9000 : 3500); setBusy(false) }
   }
   return <><Hdr title="Pay with bKash" back={back} /><div className="scr narrow bk">
     <div className="bk-hero"><small>Amount to send</small><b>৳{amtTxt}</b><span>Your order is placed after you submit the TrxID</span>
@@ -1505,7 +1505,7 @@ export default function App() {
     setProds(a => a.filter(p => !g.has(String(p.id))))
   }, [])
   const goneSince = useCallback((id, t0) => (goneR.current.get(String(id)) ?? -1) >= t0, [])
-  const busyL = useRef(false), againL = useRef(null), sigs = useRef({ c: null, p: null, s: null }), shopTry = useRef(0)
+  const busyL = useRef(false), againL = useRef(null), sigs = useRef({ c: null, p: null, s: null }), shopTry = useRef(0), sinceR = useRef(null), fullR = useRef(0)
   // Seller names: a complete list (public_shops) replaces what we have; a partial one is only added.
   // Nothing ever wipes a name the screen already shows, so a product never falls back to "Marketplace seller"
   // because of a slow network, a timeout or row-level security on an older setup.
@@ -1519,25 +1519,25 @@ export default function App() {
       return next
     })
   }, [])
-  // only = 'p' reloads just the products (cheap); anything else reloads everything.
+  // only = 'p' reloads just the products, 'm' just the categories and shops; anything else reloads everything.
   // Never runs two loads at once, and skips the re-render when the data did not change.
   const load = useCallback(async only => {
-    if (busyL.current) { againL.current = againL.current === 'all' || only !== 'p' ? 'all' : 'p'; return }
+    if (busyL.current) { const w = only || 'all'; againL.current = !againL.current || againL.current === w ? w : 'all'; return }
     busyL.current = true
-    const t0 = Date.now()
+    const t0 = Date.now(), stamp = only === 'm' ? null : api.catalogSince() // the moment of this load: later only what changed after it is asked for
     try {
       if (only !== 'p') shopTry.current = Date.now()
-      const [c, p0, sh] = await Promise.all([only === 'p' ? null : safe(() => api.getCategories()), safe(() => getProducts()), only === 'p' ? null : safe(() => api.getShops())])
+      const [c, p0, sh] = await Promise.all([only === 'p' ? null : safe(() => api.getCategories()), only === 'm' ? null : safe(() => getProducts()), only === 'p' ? null : safe(() => api.getShops())])
       const p = p0 && p0.filter(x => !goneSince(x.id, t0))
       const put = (k, v, set, sg, store) => { if (!v) return; if (sigs.current[k] !== sg) { sigs.current[k] = sg; set(v); if (store) idle(() => writeLS(store, v)) } }
       put('c', c, setCats, c && JSON.stringify(c), 'pk_c')
       put('p', p, setProds, p && p.map(x => [x.id, x.name, x.price, x.old_price, x.deal_ends_at, x.stock, x.is_active, x.image_url, x.tag, x.brand, x.rating, x.reviews, x.category_id, x.shop_id, JSON.stringify(x.variants), JSON.stringify(x.features), x.description, JSON.stringify(x.attrs), (x.images || []).join(',')].join('|')).join('~'))
-      if (p) { setLive(true); setLoading(false) } // no answer yet: keep the loading cards, never an empty or an old store
+      if (p) { fullR.current = t0; stamp.then(x => { if (x) sinceR.current = x.at }); setLive(true); setLoading(false) } // no answer yet: keep the loading cards, never an empty or an old store
       mergeShops(sh)
-      if (!c && !p && only !== 'p') say('Could not load products. Check your connection.')
+      if (!c && !p && !only) say('Could not load products. Check your connection.')
     } finally { busyL.current = false }
     const next = againL.current; againL.current = null
-    if (next) load(next === 'p' ? 'p' : undefined)
+    if (next) load(next === 'all' ? undefined : next)
   }, [say, mergeShops, goneSince])
 
   const first = useRef(null) // the first load: the splash screen leaves as soon as it is done
@@ -1559,7 +1559,7 @@ export default function App() {
     for (const p of prodsR.current) { const id = String(p.id); if (ask.has(id) && (!m.has(id) || JSON.stringify(m.get(id)) !== JSON.stringify(p))) { diff = true; break } }
     if (!diff) for (const id of m.keys()) if (!have.has(id)) { diff = true; break }
     if (diff) {
-      if (busyL.current && !againL.current) againL.current = 'p' // a full load that started earlier may bring the old version back
+      if (busyL.current) againL.current = !againL.current || againL.current === 'p' ? 'p' : 'all' // a full load that started earlier may bring the old version back
       sigs.current.p = null // the next full load must compare with this, not with the older list
       setProds(a => { const out = [], got = new Set(); for (const p of a) { const id = String(p.id); if (!ask.has(id)) out.push(p); else if (m.has(id)) { out.push(m.get(id)); got.add(id) } } for (const [id, p] of m) if (!got.has(id)) out.unshift(p); return out })
     }
@@ -1656,15 +1656,27 @@ export default function App() {
       else if (s !== sig && [...now].some(id => !known.has(id))) soon(false, 1500)
       sig = s
     }
-    const vis = () => { if (!document.hidden) soon(true) }
-    const back = () => soon(true)
-    const ch = sb.channel('store-live').on('postgres_changes', { event: '*', schema: 'public', table: 'products' }, e => { if (e.eventType === 'DELETE' && e.old?.id != null) dropProds([e.old.id]); else one(e.new?.id ?? e.old?.id) }).on('postgres_changes', { event: '*', schema: 'public', table: 'categories' }, () => soon(true))
+    // Only what changed since the last look (supabase-foundation-v16.sql): a few bytes instead of the whole catalogue.
+    // → false when that is not possible (not installed, or the last full load is half an hour old): then everything is loaded as before
+    let looking = null, metaAt = Date.now(), tm = 0
+    const catchUp = () => looking || (looking = (async () => {
+      if (!liveR.current || !sinceR.current || Date.now() - fullR.current > 1800000) return false
+      const r = await api.catalogSince(sinceR.current)
+      if (!r) return !api.sinceOff() // weak signal: nothing is lost, the next look asks from the same moment
+      if (r.all || r.ids.length > 100) { soon(true, 1500); return true }
+      if (!r.ids.length || await refreshSome(r.ids)) sinceR.current = r.at
+      return true
+    })().finally(() => { looking = null }))
+    const meta = () => { clearTimeout(tm); tm = setTimeout(() => { metaAt = Date.now(); load('m') }, 800 + Math.random() * 1500) }
+    const back = async () => { if (!(await catchUp())) soon(true); else if (Date.now() - metaAt > 300000) meta() }
+    const vis = () => { if (!document.hidden) back() }
+    const ch = sb.channel('store-live').on('postgres_changes', { event: '*', schema: 'public', table: 'products' }, e => { if (e.eventType === 'DELETE' && e.old?.id != null) dropProds([e.old.id]); else one(e.new?.id ?? e.old?.id) }).on('postgres_changes', { event: '*', schema: 'public', table: 'categories' }, meta)
       // a hidden product or a paused shop: the database may not send that row to customers any more, so it rings this bell instead (supabase-store-v8.sql)
       .on('postgres_changes', { event: '*', schema: 'public', table: 'site_settings', filter: 'key=eq.catalog' }, e => { const id = e.new?.value?.id; id ? one(id) : soon(true, 1500) })
-      .subscribe(st => { up = st === 'SUBSCRIBED'; if (up) { if (was) soon(false, 3000); was = true } }) // connected again after a drop: catch up on what was missed
+      .subscribe(st => { up = st === 'SUBSCRIBED'; if (up) { if (was) setTimeout(() => catchUp().then(ok => ok || soon(false)), Math.random() * 3000); was = true } }) // connected again after a drop: catch up on what was missed
     let bc; try { bc = new BroadcastChannel('pk-products'); bc.onmessage = e => { if (e.data?.gone?.length) dropProds(e.data.gone); load('p') } } catch { /* not supported */ }
-    document.addEventListener('visibilitychange', vis); window.addEventListener('focus', back); window.addEventListener('online', back); const poll = setInterval(() => { if (document.hidden || navigator.onLine === false) return; if (!liveR.current || Date.now() - last > (up ? 600000 : 120000)) soon(false); else verify() }, 60000) // safety net: ids every minute, everything every 10 minutes (2 without a live connection)
-    return () => { clearTimeout(t); clearTimeout(ti); clearInterval(poll); try { bc && bc.close() } catch { /* closed */ } document.removeEventListener('visibilitychange', vis); window.removeEventListener('focus', back); window.removeEventListener('online', back); sb.removeChannel(ch) }
+    document.addEventListener('visibilitychange', vis); window.addEventListener('focus', back); window.addEventListener('online', back); const poll = setInterval(async () => { if (document.hidden || navigator.onLine === false || await catchUp()) return; if (!liveR.current || Date.now() - last > (up ? 600000 : 120000)) soon(false); else verify() }, 60000) // safety net: what changed, every minute (without the SQL: ids every minute, everything every 10 minutes, 2 without a live connection)
+    return () => { clearTimeout(t); clearTimeout(ti); clearTimeout(tm); clearInterval(poll); try { bc && bc.close() } catch { /* closed */ } document.removeEventListener('visibilitychange', vis); window.removeEventListener('focus', back); window.removeEventListener('online', back); sb.removeChannel(ch) }
   }, [load, refreshSome, dropProds])
   useEffect(() => { const t = setTimeout(() => writeLS('ms_cart', cartAll), 250); return () => clearTimeout(t) }, [cartAll])
   useEffect(() => { const t = setTimeout(() => writeLS('ms_wish', wish), 250); return () => clearTimeout(t) }, [wish])
@@ -1688,14 +1700,19 @@ export default function App() {
   }, [wish, user])
   useEffect(() => {
     if (cur.s !== 'splash') return
-    let on = true
+    let on = true, after = ''; try { after = sessionStorage.getItem('pk_after') || '' } catch { /* storage unavailable */ }
     // restoreUser: a user, null (no session on this device any more) or undefined (could not check, e.g. offline)
-    Promise.all([api.restoreUser().then(v => v, () => undefined), Promise.race([first.current, new Promise(r => setTimeout(r, user ? 250 : 450))])]).then(([u]) => {
+    const who = api.restoreUser().then(v => v, () => undefined), LATE = {}
+    // the saved session has expired or was signed out elsewhere: stop showing the cached account as logged in
+    const ended = () => { setUser(null); try { localStorage.removeItem('ms_user') } catch { /* storage unavailable */ } }
+    const isOut = u => u === null && api.supabase && realUid(user) && navigator.onLine !== false
+    // the shop never waits long for the login check: on a weak signal it opens first and the account follows
+    Promise.all([Promise.race([who, new Promise(r => setTimeout(r, user ? 250 : after ? 8000 : 2500, LATE))]), Promise.race([first.current, new Promise(r => setTimeout(r, user ? 250 : 450))])]).then(([u]) => {
       if (!on) return; if (recov.current || api.LINK_EXPIRED) return tab('auth')
       let me = user
-      if (u) { setUser(u); me = u }
-      // the saved session has expired or was signed out elsewhere: stop showing the cached account as logged in
-      else if (u === null && api.supabase && realUid(user) && navigator.onLine !== false) { setUser(null); me = null; try { localStorage.removeItem('ms_user') } catch { /* storage unavailable */ } }
+      if (u === LATE) who.then(v => { if (v) setUser(v); else if (isOut(v)) ended() })
+      else if (u) { setUser(u); me = u }
+      else if (isOut(u)) { ended(); me = null }
       let r = ''; try { r = sessionStorage.getItem('pk_after') || ''; sessionStorage.removeItem('pk_after') } catch { /* storage unavailable */ } if (r === 'checkout' && me) { tab('cart'); say('You are logged in. Continue to checkout.', 3000) } else tab('home') })
     return () => { on = false }
   }, []) // eslint-disable-line react-hooks/exhaustive-deps -- runs once, on the splash screen
@@ -1770,7 +1787,7 @@ export default function App() {
       if (document.hidden || navigator.onLine === false) return
       try {
         const { data, error } = await api.supabase.rpc('track_order', { p_order_no: o0.order_no, p_phone: o0.address?.phone || '' })
-        if (error) { console.warn('track_order failed:', error.message); if (!warned) { warned = true; say('Live tracking is not set up yet') } }
+        if (error) { console.warn('track_order failed:', error.message); if (!warned && error.code === 'PGRST202') { warned = true; say('Live tracking is not set up yet') } } // a weak signal is not "not set up"
         const n = Array.isArray(data) ? data[0] : data
         if (on && !error && n != null && !isNaN(+n)) setLiveSt(m => m[o0.order_no] === +n ? m : { ...m, [o0.order_no]: +n })
       } catch { /* keep last known status */ }
@@ -1996,7 +2013,7 @@ export default function App() {
       // (The old "copy the local order into the database" step sent browser-made prices and totals, so it is gone.)
       setCart([]); setCoupon(null); setPromo(''); writeLS('pk_promo', '')
       collapse(() => { depth.current = 1; try { history.pushState({ ms: 1 }, '') } catch { /* history blocked */ } setDir('fwd'); setStack([{ s: 'home' }, { s: 'done', order: o }]) })
-    } catch (e) { const m = e?.message || 'Could not place order. Please try again.'; if (/coupon/i.test(m)) setCoupon(null); say(m, 4000) }
+    } catch (e) { const m = e?.message || 'Could not place order. Please try again.'; if (/coupon/i.test(m)) setCoupon(null); say(m, /connection/i.test(m) ? 8000 : 4000) }
     finally { setBusy(false) }
   }
   // Coming back from bKash / Nagad: trust only the database (the order must really be marked paid by the server)
