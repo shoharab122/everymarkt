@@ -27,7 +27,8 @@ if (fromDel && authBack && !path.startsWith('/delete-account')) {
 } else if (fromRider && authBack && !path.startsWith('/rider') && !path.startsWith('/admin')) {
   location.replace('/rider' + location.search + location.hash)
 } else
-if (/^\/(privacy|delete-account|content-rules)/.test(path)) import('./lib/Legal.jsx').then(m => root.render(<m.default />))
+if (path === '/google-login') import('./lib/GoogleBack.jsx').then(m => root.render(<m.default />))
+else if (/^\/(privacy|delete-account|content-rules)/.test(path)) import('./lib/Legal.jsx').then(m => root.render(<m.default />))
 else if (path.startsWith('/adminmainpath')) import('./admin/Admin.jsx').then(m => root.render(<m.default />))
 else if (path.startsWith('/merchant')) import('./seller/Seller.jsx').then(m => root.render(<m.default />))
 else if (path.startsWith('/rider')) import('./rider/Rider.jsx').then(m => root.render(<m.default />))

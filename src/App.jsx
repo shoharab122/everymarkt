@@ -1516,7 +1516,7 @@ function Welcome({ user, bye = false, onStart, onLogin, onSignup }) {
       </> : <>
         <button type="button" className="wx-go" onClick={() => leave(onStart)}>{user ? 'Continue shopping' : 'Start shopping'}<i aria-hidden="true"><Icon n="chev" /></i></button>
         {user ? <p>Signed in as <b>{user.email || user.name}</b></p>
-          : <p>New here? <button type="button" onClick={() => leave(onSignup)}>Create an account</button><span aria-hidden="true"> · </span><button type="button" onClick={() => leave(onLogin)}>Log in</button></p>}
+          : <p>New here? <button type="button" onClick={() => leave(onSignup)}>Create an account</button><span aria-hidden="true"> · </span><button type="button" onClick={() => leave(onLogin)}>Log in</button><br /><a href="/privacy">Privacy Policy</a></p>}
       </>}
     </div>
   </div>

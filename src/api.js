@@ -1,4 +1,5 @@
 import { createClient } from '@supabase/supabase-js'
+import { goGoogle } from './lib/googleLogin.js'
 // Read the email-link state before supabase-js strips it from the URL
 const hashq = typeof location !== 'undefined' ? location.hash + location.search : ''
 export const RECOVERY_LINK = /type=recovery/.test(hashq)
@@ -214,6 +215,7 @@ export async function updatePassword(password) {
 }
 export async function signInWithGoogle(redirectTo) {
   if (!supabase) throw new Error('Google login is unavailable right now.')
+  if (await goGoogle(redirectTo)) return // shows everymarkt.com at Google
   const { error } = await supabase.auth.signInWithOAuth({ provider: 'google', options: { redirectTo: redirectTo || window.location.origin } })
   if (error) throw new Error(friendly(error))
 }
