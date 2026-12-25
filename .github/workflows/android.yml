@@ -39,6 +39,17 @@ jobs:
           jarsigner -verify out/*.aab | grep -q "jar verified" || { echo "::error::The app file is not signed"; exit 1; }
           echo "### Ready: everymarkt-1.0.$VERSION_CODE.aab" >> "$GITHUB_STEP_SUMMARY"
           echo "Download it below under **Artifacts** and upload the .aab file in Google Play Console." >> "$GITHUB_STEP_SUMMARY"
+      - name: Open the app on a virtual phone
+        continue-on-error: true
+        timeout-minutes: 14
+        run: rm -f "$RUNNER_TEMP/upload.p12"; bash playstore/open-test.sh
+      - name: Did it open?
+        run: |
+          case "$(cat result.txt 2>/dev/null)" in
+            OK) echo "The app opens."; echo "Tested: the app opens on a virtual Android phone." >> "$GITHUB_STEP_SUMMARY";;
+            CRASH) head -40 crash.txt; echo "::error::The app closes when it starts. Do not upload it. Send a screenshot of this page."; exit 1;;
+            *) echo "::warning::The app could not be opened on a virtual phone here. Try it with Internal testing first.";;
+          esac
       - uses: actions/upload-artifact@v7
         with:
           name: everymarkt-android
