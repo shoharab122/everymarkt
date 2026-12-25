@@ -10,7 +10,7 @@ import './policies.css'
 import './legal.css'
 
 export const CONTACT = 'everymarkt.shop@gmail.com'
-const UPDATED = 'Last updated: 23 December 2026'
+const UPDATED = 'Last updated: 25 December 2026'
 const Mail = ({ s }) => <a href={'mailto:' + CONTACT + (s ? '?subject=' + encodeURIComponent(s) : '')}>{CONTACT}</a>
 
 const PRIVACY = [
@@ -19,7 +19,7 @@ const PRIVACY = [
     <li><b>Your account:</b> name, email address and mobile number. If you use “Continue with Google”, we receive your name and email from Google. Passwords are stored only in scrambled (hashed) form, so we cannot read them.</li>
     <li><b>Your orders:</b> products, amounts, delivery name, phone number, address, map pin and any note you write.</li>
     <li><b>Your payments:</b> the payment method. If you pay with bKash by hand, also the transaction ID and the number you paid from. We never ask for your PIN, and we never see or store card details.</li>
-    <li><b>What you do in the store:</b> your wishlist, shops you follow, questions you ask about products, return requests and reports.</li>
+    <li><b>What you do in the store:</b> your wishlist, shops you follow, questions you ask about products, return requests and reports. The app also makes a random number for your device and saves it with your wishlist, so the wishlist works without an account.</li>
     <li><b>Sellers, also:</b> shop name and pictures, business phone, pickup address and map pin, NID number and a photo of your NID.</li>
     <li><b>Riders, also:</b> delivery area, vehicle, NID number and a photo of your NID, your deliveries and the cash you collected, and your location while you are on duty.</li>
     <li><b>On your device:</b> we save your login, your cart, your recent searches and your settings in the app’s own storage, so the store works and remembers you.</li>

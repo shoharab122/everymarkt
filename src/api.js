@@ -421,7 +421,7 @@ export async function placeBkashOrder(o) {
 const NOT_INSTALLED = /does not exist|schema cache|could not find the function/i
 const shopMap = (rows, complete) => {
   const m = {}
-  for (const x of Array.isArray(rows) ? rows : []) if (x && x.id && x.name) m[x.id] = { id: x.id, name: x.name, logo_url: x.logo_url || null, cover_url: x.cover_url || null, slug: x.slug || null, city: x.city || null }
+  for (const x of Array.isArray(rows) ? rows : []) if (x && x.id && x.name && x.name !== 'Everymarkt Test Shop') m[x.id] = { id: x.id, name: x.name, logo_url: x.logo_url || null, cover_url: x.cover_url || null, slug: x.slug || null, city: x.city || null }
   Object.defineProperty(m, 'complete', { value: complete, enumerable: false })
   return m
 }

@@ -36,7 +36,7 @@ const feeTxt = d => d.fee == null ? 'Not available' : d.free ? 'Free' : '৳' + 
 const NAV = [['home', 'home', 'Home'], ['categories', 'grid', 'Categories'], ['cart', 'bag', 'Cart'], ['orders', 'receipt', 'Orders'], ['profile', 'user', 'Profile']]
 const TABS = NAV.map(n => n[0])
 const STEPS = ['Order Placed', 'Processing', 'Out for Delivery', 'Delivered']
-const PAYS = [['Cash on Delivery', 'Pay when you receive', '💵'], ['bKash', 'Send money, then enter your TrxID', '🌸'], ['Nagad', 'Pay with Nagad', '🟠'], ['Debit/Credit Card', 'Visa, Mastercard', '💳']]
+const PAYS = [['Cash on Delivery', 'Pay when you receive', '💵'], ['bKash', 'Send money, then enter your TrxID', '🌸']] // Nagad and card come back here when they really work: ['Nagad', 'Pay with Nagad', '🟠'], ['Debit/Credit Card', 'Visa, Mastercard', '💳']
 const OFFERS = [['A marketplace for everyone', 'Fashion. Gadgets.|Home. Groceries.', '🛡️'], ['Delivery from ৳40', 'Fast delivery|across Bangladesh', '🚚'], ['Use code SHIELD10', 'Get 10% off|your first order', '🎁']]
 const SORTS = { pop: ['Popular', (a, b) => (b.reviews || 0) - (a.reviews || 0)], new: ['Newest', (a, b) => new Date(b.created_at || 0) - new Date(a.created_at || 0)], lo: ['Price: Low → High', (a, b) => a.price - b.price], hi: ['Price: High → Low', (a, b) => b.price - a.price], rate: ['Top rated', (a, b) => (+b.rating || 0) - (+a.rating || 0) || (+b.reviews || 0) - (+a.reviews || 0)] }
 const RIPPLE = '.enav .en-tabs button,.oc,.nt-i,.store.link,.wl-skip,.wl-bars button,.bshop,.cc,.btn,.fab,.add,.cat,.card,.pay,.menu,.ib,.tabs button,.chips button,.var button,.heart,.qty button,.promo button,.social'
@@ -2387,7 +2387,7 @@ function ProductScreen({ p, back, addToCart, count, go, liked, like, prods = [],
         {!out && <div className="bbx-q"><span>Quantity</span>{qtyBox}</div>}
         <button type="button" className={'btn' + (out ? '' : ' o') + (added ? ' done' : '')} disabled={out} onClick={add}>{addLbl}</button>
         {!out && <button type="button" className="btn" onClick={buyNow}>Buy Now</button>}
-        <dl><div><dt>Delivered by</dt><dd>Everymarkt</dd></div><div><dt>Sold by</dt><dd>{shop ? shop.name || 'Marketplace seller' : 'Everymarkt Store'}</dd></div><div><dt>Returns</dt><dd><PolicyLink topics={['check', 'change', 'refunds']}>Check at the door, changes within 1 day</PolicyLink></dd></div><div><dt>Payment</dt><dd>Cash on delivery, bKash, Nagad</dd></div></dl>
+        <dl><div><dt>Delivered by</dt><dd>Everymarkt</dd></div><div><dt>Sold by</dt><dd>{shop ? shop.name || 'Marketplace seller' : 'Everymarkt Store'}</dd></div><div><dt>Returns</dt><dd><PolicyLink topics={['check', 'change', 'refunds']}>Check at the door, changes within 1 day</PolicyLink></dd></div><div><dt>Payment</dt><dd>Cash on delivery, bKash</dd></div></dl>
       </aside>}</div>
       {also.length > 0 && <Rail title="Customers also bought" list={also} add={addToCart} open={open} wish={wish} like={like} />}
       {p.shop_id && <QA p={p} user={user} say={say} login={login} />}
