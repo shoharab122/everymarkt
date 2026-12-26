@@ -1,6 +1,6 @@
-import React, { memo, useEffect, useLayoutEffect, useState, useCallback, useMemo, useRef, useDeferredValue } from 'react'
+import React, { lazy, memo, Suspense, useEffect, useLayoutEffect, useState, useCallback, useMemo, useRef, useDeferredValue } from 'react'
 import './seller.css'
-import { signIn, signUp, signOut, sessionUser, onAuthChange, resetPassword, signInWithGoogle, supabase, dealLive, getFollowerCount, productUrl, onNotification } from '../api.js'
+import { signIn, signUp, signOut, sessionUser, onAuthChange, resetPassword, signInWithGoogle, supabase, dealLive, getFollowerCount, productUrl, onNotification, productsChanged } from '../api.js'
 import { LiveMap, PinPicker, usePoll } from '../lib/LiveMap.jsx'
 import { HUB, RIDER_KM, okLL, kmFromHub, havKm, kmTxt, etaMin, seenAgo, fresh, safeUrl } from '../lib/zone.js'
 import { TypePicker, OptionsEditor, TextEditor, DetailsEditor, usesOptions, totalStock } from '../lib/ProductFields.jsx'
@@ -8,7 +8,10 @@ import { startExtras, packExtras, guessType, axesFor } from '../lib/catalog.js'
 import { tracked, variantsOf, optStock } from '../lib/options.js'
 import { PolicyAgree, PolicyFacts, PolicyLink } from '../lib/Policies.jsx'
 import '../lib/legal.css'
-import { photoState, inStore, getMyShop, createShop, resubmitShop, updateShop, removeCover, getCategoriesList, myProducts, saveProduct, deleteProduct, sellerOrders, validPhone, validNid, PHOTOS, existingImages, sellerQuestions, answerQuestion, preparePhoto, sellerReturns, respondReturn, hasContact, setStock, setProductActive, sellerHandovers, markPacked, confirmPickup, getSellerOps, productStats, OPS0, telHref, setShopLocation, riderLocation, sellerExtras, courierHanded, myCoupons, saveCoupon, setCouponActive, deleteCoupon } from './sellerApi.js'
+import { photoState, inStore, getMyShop, createShop, resubmitShop, updateShop, removeCover, getCategoriesList, myProducts, saveProduct, deleteProduct, sellerOrders, validPhone, validNid, PHOTOS, existingImages, sellerQuestions, answerQuestion, preparePhoto, sellerReturns, respondReturn, hasContact, setStock, setProductActive, sellerHandovers, markPacked, confirmPickup, getSellerOps, productStats, OPS0, telHref, setShopLocation, riderLocation, sellerExtras, courierHanded, myCoupons, saveCoupon, setCouponActive, deleteCoupon, uploadImage, productById } from './sellerApi.js'
+// "Add many products" downloads only when it is opened. Right after an update of Everymarkt the old file can be gone: then a refresh helps
+const LBulk = lazy(() => import('../lib/BulkAdd.jsx').catch(() => ({ default: () => <div className="sl-card"><p>Everymarkt was just updated, or your internet dropped. Refresh the page and open it again.</p><button className="sl-btn sm" onClick={() => location.reload()}>Refresh</button></div> })))
+const NONE4 = [null, null, null, null]
 
 const taka = n => '৳' + Number(n || 0).toLocaleString('en-BD')
 const when = d => { try { return new Date(d).toLocaleString('en-BD', { dateStyle: 'medium', timeStyle: 'short' }) } catch { return '' } }
@@ -445,7 +448,8 @@ const PTile = memo(function PTile({ p, sold, saved, act, restock }) {
 const PF = [['all', 'All'], ['live', 'Live'], ['hidden', 'Hidden'], ['low', 'Low stock'], ['deal', 'On deal']]
 const PS = { new: ['Newest', (a, b) => new Date(b.created_at) - new Date(a.created_at)], sold: ['Best selling', null], stock: ['Lowest stock', (a, b) => (a.stock ?? 0) - (b.stock ?? 0)], price: ['Price', (a, b) => a.price - b.price] }
 function Products({ shop, list, put, cats, reload, sold, saves, say }) {
-  const [edit, setEdit] = useState(null), [err, setErr] = useState(''), [q, setQ] = useState(''), [pf, setPf] = useState('all'), [ps, setPs] = useState('new'), [lim, setLim] = useState(24)
+  const [edit, setEdit] = useState(null), [many, setMany] = useState(false), [err, setErr] = useState(''), [q, setQ] = useState(''), [pf, setPf] = useState('all'), [ps, setPs] = useState('new'), [lim, setLim] = useState(24)
+  const names = useMemo(() => (list || []).map(p => p.name), [list])
   const dq = useDeferredValue(q)
   useEffect(() => { setLim(24) }, [dq, pf, ps])
   const del = async p => { if (!confirm(`Delete "${p.name}"? This cannot be undone.`)) return; try { await deleteProduct(shop, p.id); put(l => l.filter(x => x.id !== p.id)); say('Product deleted') } catch (x) { setErr(msg(x)) } }
@@ -461,6 +465,11 @@ function Products({ shop, list, put, cats, reload, sold, saves, say }) {
     return [...r].sort(ps === 'sold' ? (a, b) => (sold[b.name] || 0) - (sold[a.name] || 0) : PS[ps][1])
   }, [list, dq, pf, ps, sold])
   if (edit) return <ProductForm shop={shop} cats={cats} product={edit.p || null} copy={edit.copy || null} onCancel={() => setEdit(null)} onSaved={saved} />
+  // the same rules, the same upload and the same saving as one product: only many of them after each other
+  if (many) return <Suspense fallback={<div className="sl-skel" />}><LBulk cats={cats} shop={shop} names={names} min={PHOTOS} strict stockNeeded contact={hasContact} draftKey={'shop-' + shop.id} say={say} prepare={preparePhoto} upload={f => uploadImage(shop.id, f)}
+    save={(p, urls, id) => saveProduct(shop, p.form, NONE4, null, { images: urls, id }, p.extras)} find={productById}
+    onAdded={n => put(l => (l.some(x => x.id === n.id) ? l : [n, ...l]))} onFinish={n => { if (n) { productsChanged(); reload() } }} onClose={() => { setMany(false); setErr('') }}
+    doneText={r => (r.live === r.n ? 'They are live in the store now.' : 'They go live after Everymarkt checks the photos.')} /></Suspense>
   return (
     <>
       <div className="sl-stats">
@@ -469,13 +478,13 @@ function Products({ shop, list, put, cats, reload, sold, saves, say }) {
         <div className="sl-stat warn" role="button" tabIndex={0} onClick={() => setPf('low')} onKeyDown={e => e.key === 'Enter' && setPf('low')}><span className="ic" aria-hidden="true"><Ico n="alert" s={22} /></span><div><b>{list ? cnt.low : '–'}</b><span className="sl-mut">Low stock</span></div></div>
       </div>
       {err && <div className="sl-err" role="alert">{err}</div>}
-      <div className="sl-head"><div><h2>Your products</h2><p className="sl-mut">Tap − / + to restock. Changes go live straight away.</p></div><button className="sl-btn" onClick={() => setEdit({})}>+ Add product</button></div>
+      <div className="sl-head"><div><h2>Your products</h2><p className="sl-mut">Tap − / + to restock. Changes go live straight away.</p></div><div className="sl-acts"><button className="sl-btn ghost" onClick={() => setMany(true)}>Add many</button><button className="sl-btn" onClick={() => setEdit({})}>+ Add product</button></div></div>
       {list?.length > 0 && <div className="sl-tools">
         <label className="sl-search"><Ico n="search" s={18} /><input type="search" inputMode="search" enterKeyHint="search" placeholder="Search your products" aria-label="Search products" value={q} onChange={e => setQ(e.target.value)} /></label>
         <select className="sl-sel" aria-label="Sort" value={ps} onChange={e => setPs(e.target.value)}>{Object.entries(PS).map(([k, [l]]) => <option key={k} value={k}>{l}</option>)}</select>
       </div>}
       {list?.length > 0 && <div className="sl-seg" role="tablist" aria-label="Filter products">{PF.map(([k, l]) => <button key={k} role="tab" aria-selected={pf === k} className={pf === k ? 'on' : ''} onClick={() => setPf(k)}>{l}<em>{cnt[k]}</em></button>)}</div>}
-      {list === null ? <div className="sl-grid">{[0, 1, 2].map(i => <div key={i} className="sl-skel" />)}</div> : !list.length ? <div className="sl-empty"><i><Ico n="bag" s={34} /></i><b>No products yet</b><p>Add your first product and it appears in the store instantly.</p><button className="sl-btn sm" onClick={() => setEdit({})}>+ Add product</button></div> : !shown.length ? <p className="sl-mut">No products match.</p> : (
+      {list === null ? <div className="sl-grid">{[0, 1, 2].map(i => <div key={i} className="sl-skel" />)}</div> : !list.length ? <div className="sl-empty"><i><Ico n="bag" s={34} /></i><b>No products yet</b><p>Add your first product and it appears in the store instantly.</p><div className="sl-acts"><button className="sl-btn sm" onClick={() => setEdit({})}>+ Add product</button><button className="sl-btn ghost sm" onClick={() => setMany(true)}>Add many at once</button></div></div> : !shown.length ? <p className="sl-mut">No products match.</p> : (
         <><div className="sl-grid">{shown.slice(0, lim).map(p => <PTile key={p.id} p={p} sold={sold[p.name] || 0} saved={saves[String(p.id)] || 0} act={act} restock={restock} />)}</div>
         {shown.length > lim && <button className="sl-btn ghost" onClick={() => setLim(l => l + 24)}>Show more · {shown.length - lim} left</button>}</>
       )}

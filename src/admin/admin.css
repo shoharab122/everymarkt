@@ -171,7 +171,7 @@ button.rw{cursor:pointer}
 .img div{display:flex;gap:8px;flex-wrap:wrap}
 
 /* ---------- toast ---------- */
-.toast{position:fixed;left:50%;bottom:calc(28px + env(safe-area-inset-bottom));transform:translateX(-50%);background:linear-gradient(120deg,#1c1612ee,#2a211bee);color:#fff;font-weight:600;
+.toast{position:fixed;left:50%;bottom:calc(28px + env(safe-area-inset-bottom));translate:-50% 0;width:max-content;background:linear-gradient(120deg,#1c1612ee,#2a211bee);color:#fff;font-weight:600;
   padding:12px 20px;border-radius:99px;z-index:30;max-width:90vw;text-align:center;box-shadow:0 16px 32px -10px #2a120699,inset 0 1px 0 #ffffff33;
   -webkit-backdrop-filter:blur(14px);backdrop-filter:blur(14px);animation:aup .3s var(--ease) both}
 
@@ -388,7 +388,14 @@ html.adm-on body{position:fixed;inset:0;width:100%}
 .sr{position:relative;flex:1 1 220px;min-width:0;display:block}
 .sr svg{position:absolute;left:14px;top:50%;transform:translateY(-50%);color:var(--mut);pointer-events:none}
 .sr .in{padding-left:42px;min-width:0}
-.tl .bt.add{flex:none}
+.tl .bt.add,.tl .bt.addm{flex:none}
+/* photos of a new product in a seller's shop */
+.im4{display:grid;grid-template-columns:repeat(4,minmax(0,92px));gap:8px}
+.im4>span,.im4>label{position:relative;aspect-ratio:1;border-radius:14px;overflow:hidden;display:grid;place-items:center;place-content:center;gap:2px;background:#f6f3f1;border:1.5px solid #ebe5e1}
+.im4>label{border-style:dashed;border-color:#cfc4bc;background:#fff;color:#c2410c;cursor:pointer;justify-items:center}.im4 small{font-size:.68rem;font-weight:600;text-align:center}
+.im4 img{width:100%;height:100%;object-fit:cover;display:block}
+.im4 em{position:absolute;left:0;right:0;bottom:0;background:#16120fb8;color:#fff;font-style:normal;font-weight:700;font-size:.62rem;text-align:center;padding:1px 0 2px}
+.im4 button{all:unset;cursor:pointer;position:absolute;right:4px;top:4px;width:26px;height:26px;border-radius:50%;background:#16120fd9;color:#fff;display:grid;place-items:center}
 .vchip{all:unset;cursor:pointer;box-sizing:border-box;display:inline-flex;align-items:center;gap:6px;min-height:48px;padding:0 14px;border-radius:99px;border:1.5px solid #f0cab4;background:#fffaf7;color:var(--p3);font-weight:700;font-size:.85rem}
 .vchip.on{background:var(--grad);color:#fff;border-color:#ffffff55}
 .vchip em{font-style:normal;background:var(--p3);color:#fff;border-radius:99px;min-width:18px;height:18px;line-height:18px;text-align:center;font-size:.68rem;padding:0 5px}

@@ -85,6 +85,7 @@ export async function preparePhoto(file) {
   READY.add(out)
   return out
 }
+export const SAME_ID = /products_pkey|duplicate key/i
 // Tells any open store tab (same browser) to refresh its product list right now.
 // gone = the id of a product that was deleted or hidden: it disappears there immediately.
 const announce = gone => productsChanged(gone ? [gone] : [])
@@ -146,7 +147,7 @@ async function putFile(bucket, o, { what = 'picture', cacheControl } = {}) {
     if (!error) return cur.path
     const t = errText(error)
     try { console.warn('[Everymarkt] upload to', bucket, 'failed:', t) } catch { /* no console */ }
-    if (a > 0 && UP_DONE.test(t)) return cur.path
+    if (UP_DONE.test(t)) return cur.path // also on the first try: a browser may send it again by itself
     if (UP_AUTH.test(t)) {
       if (refreshed) throw new Error('Your login has expired. Please log out and log in again.')
       refreshed = true; freshP = freshP || supabase.auth.refreshSession().catch(() => {}).finally(() => { freshP = null }); await freshP; continue
@@ -220,10 +221,10 @@ export async function removeCover(shop) {
   if (error) throw fail(error, 'Could not remove the cover picture.')
   return data
 }
-export async function uploadImage(shopId, file, maxDim = 1000) {
+export async function uploadImage(shopId, file, maxDim = 1000, folder = 'shops/' + shopId) {
   need(); checkFile(file)
   const o = READY.has(file) ? { blob: file, type: file.type } : await prepareImage(file, maxDim)
-  const path = await putFile('media', { blob: o.blob, type: o.type, path: `shops/${shopId}/${Date.now()}-${rand()}.${extOf(o.type)}` }, { what: 'picture', cacheControl: '31536000' })
+  const path = await putFile('media', { blob: o.blob, type: o.type, path: `${folder}/${Date.now()}-${rand()}.${extOf(o.type)}` }, { what: 'picture', cacheControl: '31536000' })
   const url = supabase.storage.from('media').getPublicUrl(path).data.publicUrl
   if (!url) throw new Error('Could not upload the picture. Please try again.')
   return url
@@ -235,9 +236,21 @@ export async function getCategoriesList() {
 }
 export async function myProducts(shopId) {
   need()
-  const { data, error } = await supabase.from('products').select('*').eq('shop_id', shopId).order('created_at', { ascending: false })
-  if (error) throw fail(error, 'Could not load your products. Please try again.')
-  return data || []
+  const all = new Map()
+  // the database never gives more than 1,000 rows at once: a big shop is read page by page
+  for (let at = 0; at < 50000; at += 1000) {
+    const { data, error } = await supabase.from('products').select('*').eq('shop_id', shopId).order('created_at', { ascending: false }).order('id').range(at, at + 999)
+    if (error) throw fail(error, 'Could not load your products. Please try again.')
+    data?.forEach(p => all.set(p.id, p))
+    if (!(data?.length >= 1000)) break
+  }
+  return [...all.values()]
+}
+export async function productById(id) {
+  need()
+  const { data, error } = await supabase.from('products').select('*').eq('id', id).maybeSingle()
+  if (error) throw fail(error)
+  return data
 }
 export const PHOTOS = 4
 // Photos already saved on a product (older products only have the single cover image_url).
@@ -257,6 +270,8 @@ export const photoState = p => (p?.photo_status === 'pending' ? 'pending' : p?.p
 export const inStore = p => p?.is_active !== false && !!p?.image_url
 // photos: array of 4 slots (File or null). Pass null to leave a product's photos untouched (e.g. hide/show toggle).
 // base: a product whose saved photos fill empty slots of a NEW product (used by "Duplicate").
+//       "Add many products" gives { images, id }: photos that were just uploaded, and the id this product will have. When a
+//       weak connection (or the browser itself) sends it a second time, the database refuses the second one: never twice.
 // extras: description, highlights, details, sizes and colours, already checked by packExtras() (src/lib/catalog.js)
 export async function saveProduct(shop, form, photos, existing, base = null, extras = null) {
   need()
@@ -310,7 +325,9 @@ export async function saveProduct(shop, form, photos, existing, base = null, ext
   }
   if (!photos) throw new Error(`Add ${PHOTOS} product photos.`)
   const t0 = Date.now()
-  let { data, error } = await supabase.from('products').insert({ ...row, shop_id: shop.id, variants: opts || [{ label: 'Standard', mult: 1 }], features: extras?.features || [], ...(opts ? { stock: opts.reduce((t, v) => t + (Number(v.stock) || 0), 0) } : {}) }).select().single()
+  const fresh = !base?.created_at && base?.id
+  let { data, error } = await supabase.from('products').insert({ ...(fresh ? { id: fresh } : {}), ...row, shop_id: shop.id, variants: opts || [{ label: 'Standard', mult: 1 }], features: extras?.features || [], ...(opts ? { stock: opts.reduce((t, v) => t + (Number(v.stock) || 0), 0) } : {}) }).select().single()
+  if (fresh && (isLost(error) || SAME_ID.test(error?.message))) { data = await arrived(() => productById(fresh), 'your product list'); error = null }
   if (isLost(error)) {
     // new photos have names nobody else has: a product with the first one is this product (photos in review are in pending_images)
     const pic = row.image_url, own = !!photos[0]
@@ -321,7 +338,7 @@ export async function saveProduct(shop, form, photos, existing, base = null, ext
     }, 'your product list'); error = null
   }
   if (error) throw saveErr(error)
-  announce()
+  if (!fresh) announce() // many at once: the screen tells the store one time, at the end
   if (opts && !optionsKept(data, opts)) throw new Error('The product was added, but its sizes and colours were not. ' + NOT_READY)
   return data
 }

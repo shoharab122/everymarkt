@@ -24,6 +24,8 @@ const LTrace = lazy(loadTrace)
 const LScan = lazy(() => loadTrace().then(m => ({ default: m.ScanFlow })))
 const LRisk = lazy(() => loadTrace().then(m => ({ default: m.RiskCard })))
 const LProdTrace = lazy(() => loadTrace().then(m => ({ default: m.ProductTraceModal })))
+// adding many products at once: also only when it is opened. Right after an update the old file can be gone: then a refresh helps
+const LBulk = lazy(() => import('./AdminBulk.jsx').catch(() => ({ default: () => <div className="cd"><p className="a-p">Everymarkt was just updated, or your internet dropped. Refresh the page and open it again.</p><button className="bt sm" onClick={() => location.reload()}>Refresh</button></div> })))
 import { ApproveCard, PathaoOrder, PathaoPage } from './Pathao.jsx'
 import Safety, { SafetyCount } from './Safety.jsx'
 import { usePathao, needsYou, pathaoSoon } from './pathaoStore.js'
@@ -131,6 +133,24 @@ async function upload(file, folder) {
   const { error } = await sb.storage.from('media').upload(path, blob, { contentType: blob.type, cacheControl: '31536000' })
   if (error) throw error
   return sb.storage.from('media').getPublicUrl(path).data.publicUrl
+}
+
+// Photos of a new product in a seller's shop: up to 4, the first is the cover. They go in the seller's own folder, so the seller can edit the product later.
+async function uploadFor(shop, file) {
+  try { return await upload(file, 'shops/' + shop) } catch (e) { if (!/row-level|policy|unauthori|not allowed|permission/i.test(e.message || '')) throw e }
+  return upload(file, 'products')
+}
+function Img4({ value, onChange, shop, say, onBusy }) {
+  const [b, setB] = useState(0), cur = useRef(value); cur.current = value
+  const pick = async ev => {
+    const l = [...ev.target.files].slice(0, 4 - value.length); ev.target.value = ''; if (!l.length) return
+    setB(l.length); onBusy(true)
+    for (const f of l) { try { const u = await uploadFor(shop, f); onChange([...cur.current, u].slice(0, 4)); cur.current = [...cur.current, u].slice(0, 4) } catch (x) { say(x.message || 'Upload failed') } setB(n => n - 1) }
+    onBusy(false)
+  }
+  return <div className="im4">{value.map((u, i) => <span key={u}><img src={u} alt={'Photo ' + (i + 1)} />{i === 0 && <em>Cover</em>}<button type="button" aria-label={'Remove photo ' + (i + 1)} onClick={() => onChange(value.filter(x => x !== u))}><Ic n="close" s={13} /></button></span>)}
+    {Array.from({ length: b }, (_, i) => <span key={'b' + i}><i className="spin" /></span>)}
+    {value.length + b < 4 && <label><Ic n="plus" s={20} /><small>{value.length ? value.length + '/4' : 'Add photos'}</small><input type="file" accept="image/*" multiple hidden disabled={b > 0} onChange={pick} /></label>}</div>
 }
 
 const F = ({ l, err, children }) => <label className={'f' + (err ? ' bad' : '')}><span>{l}</span>{children}{err && <em className="fe">{err}</em>}</label>
@@ -284,6 +304,17 @@ function Notifs({ orders, shops, rets = [], ho = [], onShop, onReturn, notes, on
 
 const FW0 = { blocked: {}, ok: {} }
 // a table that is not set up (show the "run this SQL" card) is not the same as a request that got lost on weak internet
+// The database never gives more than 1,000 rows at once. More products than that are read page by page (one request while there are fewer).
+async function allProducts() {
+  const all = new Map()
+  for (let at = 0; at < 50000; at += 1000) {
+    const { data, error } = await sb.from('products').select('*').order('created_at', { ascending: false }).order('id').range(at, at + 999)
+    if (error) return { data: null, error }
+    data.forEach(p => all.set(p.id, p))
+    if (data.length < 1000) break
+  }
+  return { data: [...all.values()], error: null }
+}
 const gone = r => !!r.error && !/fetch|network|abort|timed? ?out|load failed/i.test(r.error.message || '')
 const readNotes = () => { try { const a = JSON.parse(localStorage.getItem('adm-notes') || '[]'); return Array.isArray(a) ? a.slice(0, 40) : [] } catch { return [] } }
 // Unchanged rows keep their old object (memoised cards skip redrawing). The cache is rebuilt each load, so deleted rows do not pile up.
@@ -301,7 +332,8 @@ function Shell({ user }) {
   // the toast owns its own state: a message redraws only the bubble, not the whole panel
   const say = useCallback(m => { const o = toastR.current; if (o.fn) o.fn(m); else o.pend = m }, [])
   const ridersRef = useRef([]); ridersRef.current = d.riders || []
-  const push = useCallback(n => { setNotes(a => [{ id: Date.now() + Math.random(), t: Date.now(), read: false, ...n }, ...a].slice(0, 40)); if (n.k !== 'wish') navigator.vibrate?.(60) }, [])
+  // g: notices of the same kind shortly after each other become one line ("12 products to review"), so 50 new products never push orders off the list
+  const push = useCallback(n => { setNotes(a => { const p = n.g && a.find(x => x.g === n.g && !x.read && Date.now() - x.t < 9e5); return p ? [{ ...p, t: Date.now(), c: (p.c || 1) + 1, title: `Photos of ${(p.c || 1) + 1} products to review`, sub: 'Newest: ' + n.sub }, ...a.filter(x => x !== p)] : [{ id: Date.now() + Math.random(), t: Date.now(), read: false, ...n }, ...a].slice(0, 40) }); if (n.k !== 'wish') navigator.vibrate?.(60) }, [])
   const readAll = useCallback(() => setNotes(a => a.some(n => !n.read) ? a.map(n => n.read ? n : { ...n, read: true }) : a), [])
   const openOrder = useCallback(id => { setFocus(id); setNOpen(false); setTab('orders'); history.replaceState(null, '', '#orders') }, [])
   const clearFocus = useCallback(() => setFocus(null), [])
@@ -310,11 +342,13 @@ function Shell({ user }) {
   const clearPre = useCallback(() => setOpre(null), [])
   const openReturn = useCallback(id => { setRfocus(id); setNOpen(false); setTab('returns'); history.replaceState(null, '', '#returns') }, [])
   const clearRfocus = useCallback(() => setRfocus(null), [])
+  // Merchants → a shop → "Add products": opens Products with this shop already chosen. { shop, many }
+  const [addTo, setAddTo] = useState(null), addProducts = useCallback((shop, many) => { setAddTo({ shop, many }); setTab('products'); history.replaceState(null, '', '#products') }, []), clearAddTo = useCallback(() => setAddTo(null), [])
   useEffect(() => { try { localStorage.setItem('adm-notes', JSON.stringify(notes)) } catch { /* storage unavailable */ } }, [notes])
   const go = useCallback(t => { setTab(t); history.replaceState(null, '', '#' + t); document.querySelector('.scr')?.scrollTo?.(0, 0) }, [])
   const load = useCallback(async () => {
     const turn = ++asked.current
-    let [o, p, c, w, sp, rr, hv, so, rd, dv, ro, chq, pq, fwq] = await Promise.all([sb.from('orders').select('*').in('payment_status', ['unpaid', 'verifying', 'paid']).order('created_at', { ascending: false }).limit(500), sb.from('products').select('*').order('created_at', { ascending: false }), sb.from('categories').select('*').order('created_at'), sb.from('wishlists').select('*').order('created_at', { ascending: false }).limit(1000), sb.from('shops').select('*').order('created_at', { ascending: false }), sb.from('return_requests').select('*').order('created_at', { ascending: false }).limit(500), sb.from('seller_handovers').select('*').order('created_at', { ascending: false }).limit(1000), sb.from('site_settings').select('value').eq('key', 'seller_ops').maybeSingle(), sb.from('riders').select('*').order('created_at', { ascending: false }), sb.from('deliveries').select('*').order('created_at', { ascending: false }).limit(1000), sb.from('site_settings').select('value').eq('key', 'rider_ops').maybeSingle(), sb.from('courier_handoffs').select('*').order('booked_at', { ascending: false }).limit(1000), sb.rpc('admin_photo_queue').then(r => r, () => ({ data: null })), sb.from('site_settings').select('value').eq('key', 'fraud_watch').maybeSingle()])
+    let [o, p, c, w, sp, rr, hv, so, rd, dv, ro, chq, pq, fwq] = await Promise.all([sb.from('orders').select('*').in('payment_status', ['unpaid', 'verifying', 'paid']).order('created_at', { ascending: false }).limit(500), allProducts(), sb.from('categories').select('*').order('created_at'), sb.from('wishlists').select('*').order('created_at', { ascending: false }).limit(1000), sb.from('shops').select('*').order('created_at', { ascending: false }), sb.from('return_requests').select('*').order('created_at', { ascending: false }).limit(500), sb.from('seller_handovers').select('*').order('created_at', { ascending: false }).limit(1000), sb.from('site_settings').select('value').eq('key', 'seller_ops').maybeSingle(), sb.from('riders').select('*').order('created_at', { ascending: false }), sb.from('deliveries').select('*').order('created_at', { ascending: false }).limit(1000), sb.from('site_settings').select('value').eq('key', 'rider_ops').maybeSingle(), sb.from('courier_handoffs').select('*').order('booked_at', { ascending: false }).limit(1000), sb.rpc('admin_photo_queue').then(r => r, () => ({ data: null })), sb.from('site_settings').select('value').eq('key', 'fraud_watch').maybeSingle()])
     if (turn < shown.current) return // a newer refresh is already on screen: a slow old answer must not undo it
     shown.current = turn
     const er = o.error || p.error || c.error; if (er) say(/fetch|network|abort|timed? ?out/i.test(er.message || '') ? 'No connection. Showing the last update.' : er.message)
@@ -341,7 +375,7 @@ function Shell({ user }) {
       .on('postgres_changes', { event: 'INSERT', schema: 'public', table: 'shops' }, p => { const r = p.new || {}; say('🏪 New merchant: ' + (r.name || 'shop')); push({ k: 'shop', title: 'New merchant to verify', sub: (r.name || 'Shop') + (r.city ? ' · ' + r.city : '') }); later() })
       .on('postgres_changes', { event: 'UPDATE', schema: 'public', table: 'shops' }, p => { const r = p.new || {}; if (r.id && r.photo_status === 'pending' && r.photo_sent_at && photoSeen.current.get(r.id) !== r.photo_sent_at) { photoSeen.current.set(r.id, r.photo_sent_at); push({ k: 'shop', title: 'Shop picture to review', sub: r.name || 'Shop' }) } later() })
       .on('postgres_changes', { event: 'INSERT', schema: 'public', table: 'seller_handovers' }, later)
-      .on('postgres_changes', { event: '*', schema: 'public', table: 'products' }, p => { const r = p.new || {}; if (r.id && r.photo_status === 'pending' && r.photo_sent_at && photoSeen.current.get(r.id) !== r.photo_sent_at) { photoSeen.current.set(r.id, r.photo_sent_at); say('🖼️ A seller sent new photos'); push({ k: 'shop', title: 'Photos to review', sub: r.name || 'Product' }) } later() })
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'products' }, p => { const r = p.new || {}; if (r.id && r.photo_status === 'pending' && r.photo_sent_at && photoSeen.current.get(r.id) !== r.photo_sent_at) { photoSeen.current.set(r.id, r.photo_sent_at); say('🖼️ A seller sent new photos'); push({ k: 'shop', g: 'photos', title: 'Photos to review', sub: r.name || 'Product' }) } later() })
       .on('postgres_changes', { event: 'UPDATE', schema: 'public', table: 'seller_handovers' }, p => { const r = p.new || {}, was = hoSeen.current.get(r.id); hoSeen.current.set(r.id, r.status); if (was !== r.status) { if (r.status === 'packed') { say('📦 A seller packed an order'); push({ k: 'shop', title: 'Seller packed an order', sub: r.rider_name ? 'Rider ' + r.rider_name + ' can collect it' : 'Assign a rider to collect it', oid: r.order_id }) } else if (r.status === 'picked') push({ k: 'order', title: 'Parcel handed to rider', sub: 'Seller confirmed with the pickup code', oid: r.order_id }) } later() })
       .on('postgres_changes', { event: 'INSERT', schema: 'public', table: 'return_requests' }, p => { const r = p.new || {}; say('↩ Return requested #' + r.order_no); push({ k: 'ret', title: 'Return requested #' + r.order_no, sub: (r.reason || 'Return') + ' · ' + taka(r.amount), rid: r.id }); later() })
       .on('postgres_changes', { event: 'UPDATE', schema: 'public', table: 'return_requests' }, p => { const r = p.new || {}, was = retSeen.current.get(r.id); retSeen.current.set(r.id, r.seller_response); if (r.seller_response && r.seller_response !== was) push({ k: 'ret', title: (r.seller_response === 'dispute' ? 'Seller disputed return #' : 'Seller agreed to return #') + r.order_no, sub: r.seller_note || r.reason || '', rid: r.id }); later() })
@@ -404,7 +438,7 @@ function Shell({ user }) {
     }
     addEventListener('keydown', h, true); return () => removeEventListener('keydown', h, true)
   }, [])
-  const p = useMemo(() => ({ d, reload: load, say, go, focus, clearFocus, openOrder, openReturn, openPickups, setRow, risk, setFw, openScan }), [d, load, say, go, focus, clearFocus, openOrder, openReturn, openPickups, setRow, risk, setFw, openScan])
+  const p = useMemo(() => ({ d, reload: load, say, go, focus, clearFocus, openOrder, openReturn, openPickups, setRow, risk, setFw, openScan, addTo, addProducts, clearAddTo }), [d, load, say, go, focus, clearFocus, openOrder, openReturn, openPickups, setRow, risk, setFw, openScan, addTo, addProducts, clearAddTo])
   return <div className="adm"><div className="shell"><nav className="sb" aria-label="Admin sections"><div className="brand"><span className="bm"><img src="/logo-mark.webp?v=4" width="26" height="26" alt="" decoding="async" /></span><span className="bp">Every</span><span className="bi">markt</span></div>
     <div className="me"><span className="mav" aria-hidden="true">{ini(nm)}</span><b>{nm}</b><small>Store admin</small></div>
     <div className="nv">{NAV.map(([k, l]) => <button key={k} className={tab === k ? 'on' : ''} aria-current={tab === k ? 'page' : undefined} onClick={() => go(k)}><span className="ic" aria-hidden="true"><Ic n={k === 'notify' ? 'bell' : k === 'pathao' ? 'truck' : k === 'safety' ? 'lock' : k} /></span><span className="lb">{l}</span>{k === 'safety' && <SafetyCount />}{k === 'pathao' && ptN > 0 && <em>{ptN}</em>}{k === 'orders' && pend > 0 && <em>{pend}</em>}{k === 'trace' && riskN > 0 && <em>{riskN}</em>}{k === 'shops' && pshop > 0 && <em>{pshop}</em>}{k === 'photos' && pphoto > 0 && <em>{pphoto}</em>}{k === 'returns' && pret > 0 && <em>{pret}</em>}{k === 'riders' && pridr + fdl > 0 && <em>{pridr + fdl}</em>}</button>)}</div>
@@ -968,6 +1002,12 @@ async function decidePhotos(it, ok, note) {
   const patch = ok ? { images: imgs, image_url: imgs[0] || it.row.image_url || null, pending_images: null, photo_status: 'live', photo_note: null } : { photo_status: 'rejected', photo_note: note, pending_images: null }
   return sb.from('products').update(patch).eq('id', it.id)
 }
+// A product that an admin adds to a seller's shop does not wait for review: the admin has just seen the photos.
+export async function publishNow(p) {
+  if (p?.photo_status !== 'pending') return p
+  const imgs = pendImgs(p).length ? pendImgs(p) : liveImgs(p), { error } = await decidePhotos({ kind: 'new', id: p.id, row: p, next: imgs.map(u => ['', u]) }, true)
+  return error ? p : { ...p, images: imgs, image_url: imgs[0] || p.image_url, pending_images: null, photo_status: 'live' }
+}
 function Lightbox({ list, at, onClose }) {
   const [i, setI] = useState(at), n = list.length, host = useMemo(() => document.querySelector('.adm') || document.body, [])
   useEffect(() => { const h = e => { if (e.key === 'Escape') onClose(); if (e.key === 'ArrowRight') setI(x => (x + 1) % n); if (e.key === 'ArrowLeft') setI(x => (x - 1 + n) % n) }; addEventListener('keydown', h); return () => removeEventListener('keydown', h) }, [n, onClose])
@@ -1117,7 +1157,7 @@ async function saveShopStatus(s, status, reason) {
   return { row: q.data[0] }
 }
 
-function Shops({ d: { shops = [], products, orders, shopsErr, ho = [], hoErr, ops = OPS0 }, reload, say, setRow, go }) {
+function Shops({ d: { shops = [], products, orders, shopsErr, ho = [], hoErr, ops = OPS0 }, reload, say, setRow, go, addProducts }) {
   const [f, setF] = useState(() => shops.some(s => s.status === 'pending') ? 'pending' : ''), [q, setQ] = useState(''), [sel, setSel] = useState(null), [busy, setBusy] = useState(false), [rej, setRej] = useState(null), [doc, setDoc] = useState(null), bz = useRef(false)
   const dq = useDeferredValue(q)
   useEffect(() => { setRej(null); setDoc(null) }, [sel])
@@ -1179,6 +1219,7 @@ function Shops({ d: { shops = [], products, orders, shopsErr, ho = [], hoErr, op
       {cur.status === 'rejected' && cur.reject_reason && <div className="cd sd-note"><small>Rejection reason</small><div className="a-p">{cur.reject_reason}</div></div>}
       {ph && <div className="qa"><a className="bt g sm" href={'tel:' + ph}><Ic n="phone" s={16} />Call</a><a className="bt sm wa" href={wa(ph, `Hi, this is Everymarkt about your shop "${cur.name}".`)} target="_blank" rel="noopener noreferrer"><Ic n="chat" s={16} />WhatsApp</a></div>}
       <div className="sd-stats"><div><b>{n.p}</b><small>Products</small></div><div><b>{n.live}</b><small>Live</small></div><div><b>{n.sold}</b><small>Sold</small></div><div><b>{taka(n.rev)}</b><small>Sales</small></div></div>
+      <div className="qa"><button className="bt g sm" onClick={() => addProducts(cur.id, false)}><Ic n="plus" s={16} />Add a product</button><button className="bt g sm" onClick={() => addProducts(cur.id, true)}><Ic n="products" s={16} />Add many</button></div>
       {(n.pend > 0 || n.timed > 0) && <div className="a-p sum">Pickups: <b>{n.pend}</b> waiting{n.timed > 0 && <> · <b className={n.onTime / n.timed < 0.8 ? 'wn' : ''}>{Math.round(n.onTime / n.timed * 100)}%</b> packed within {ops.pack_hours || 24}h</>}</div>}
       <h3>Business details</h3>
       <div className="cd sd-info"><div><span>Phone</span><b>{cur.phone || '—'}</b></div><div><span>City</span><b>{cur.city || '—'}</b></div><div><span>Address</span><b>{cur.address || '—'}</b></div><div><span>NID number</span><b>{cur.nid_number || '—'}</b></div><div><span>Applied</span><b>{fmt(cur.created_at)}</b></div>{cur.verified_at && <div><span>Verified</span><b>{fmt(cur.verified_at)}</b></div>}<div><span>Shop link</span><b>{cur.slug}</b></div></div>
@@ -1368,8 +1409,8 @@ const ProdRow = memo(function ProdRow({ p, cat, shop, onToggle, onEdit, onDup, o
   </div>
 })
 
-function Products({ d, reload, say, openOrder }) {
-  const [q, setQ] = useState(''), [cf, setCf] = useState(''), [sf, setSf] = useState(''), [e, setE] = useState(null), [busy, setBusy] = useState(false), [up, setUp] = useState(false), [lim, setLim] = useState(PAGE), [er, setEr] = useState({}), orig = useRef(''), [code, setCode] = useState(null)
+function Products({ d, reload, say, openOrder, addTo, clearAddTo }) {
+  const [q, setQ] = useState(''), [cf, setCf] = useState(''), [sf, setSf] = useState(''), [e, setE] = useState(null), [busy, setBusy] = useState(false), [up, setUp] = useState(false), [lim, setLim] = useState(PAGE), [er, setEr] = useState({}), orig = useRef(''), [code, setCode] = useState(null), [many, setMany] = useState(null)
   const dq = useDeferredValue(q)
   const cn = useMemo(() => Object.fromEntries(d.cats.map(c => [c.id, c.name])), [d.cats])
   const sn = useMemo(() => Object.fromEntries((d.shops || []).map(s => [s.id, s.name])), [d.shops])
@@ -1379,12 +1420,16 @@ function Products({ d, reload, say, openOrder }) {
   const stats = useMemo(() => ({ live: list.filter(p => p.is_active !== false).length, low: list.filter(p => p.stock != null && p.stock <= 5).length }), [list])
   useEffect(() => { setLim(PAGE) }, [cf, dq, sf])
   const dirty = !!e && JSON.stringify(e) !== orig.current
-  const open = useCallback((p, dup) => {
-    const v = p ? { ...blank, ...p, stock: p.stock ?? '', emoji: p.emoji || '', brand: p.brand || '', tag: p.tag || '', image_url: p.image_url || '', is_active: p.is_active !== false, variants: (p.variants?.length ? p.variants : blank.variants).map(x => ({ ...x })), features: '' } : { ...blank, variants: blank.variants.map(x => ({ ...x })), category_id: cf || d.cats[0]?.id || '' }
+  const open = useCallback((p, dup, forShop) => {
+    const v = p ? { ...blank, ...p, stock: p.stock ?? '', emoji: p.emoji || '', brand: p.brand || '', tag: p.tag || '', image_url: p.image_url || '', is_active: p.is_active !== false, variants: (p.variants?.length ? p.variants : blank.variants).map(x => ({ ...x })), features: '' } : { ...blank, variants: blank.variants.map(x => ({ ...x })), category_id: cf || d.cats[0]?.id || '', shop_id: forShop ?? (sf && sf !== 'own' ? sf : null) }
+    // a new product in a seller's shop can have 4 photos. A copy keeps the photos of the product it was made from
+    if ((!p || dup) && v.shop_id) v.images = p ? liveImgs(p).slice(0, 4) : []
     v.x = startExtras(p, guessType(d.cats.find(c => c.id === v.category_id)?.name, v.name), { copy: !!dup, base: p ? p.price : 0 })
     if (dup) { delete v.id; v.name = v.name + ' (copy)' }
     orig.current = JSON.stringify(v); setE(v); setEr({}); setUp(false)
-  }, [cf, d.cats])
+  }, [cf, d.cats, sf])
+  useEffect(() => { if (!addTo) return; if (addTo.many) setMany({ shop: addTo.shop }); else if (d.cats.length) open(null, false, addTo.shop); clearAddTo() }, [addTo]) // eslint-disable-line react-hooks/exhaustive-deps
+  const setShop = id => setE(o => { const s = id || null, had = o.images || (o.image_url ? [o.image_url] : []); return s ? { ...o, shop_id: s, images: had, image_url: had[0] || '' } : { ...o, shop_id: null, images: undefined, image_url: had[0] || '' } })
   const edit = useCallback(p => open(p, false), [open])
   const dup = useCallback(p => open(p, true), [open])
   const close = () => { if (dirty && !window.confirm('Discard your unsaved changes?')) return; setE(null) }
@@ -1405,19 +1450,22 @@ function Products({ d, reload, say, openOrder }) {
       // send only what was changed: stock sold, a deal that ended or photos approved while this form was open are not undone
       const was = toRow(JSON.parse(orig.current)); if (tr) delete row.stock; row = Object.fromEntries(Object.entries(row).filter(([k, v]) => JSON.stringify(v) !== JSON.stringify(was[k])))
       if (!Object.keys(row).length) { say('Nothing changed'); return setE(null) }
-    } else row = { ...row, rating: null, reviews: 0, ...(e.shop_id ? { shop_id: e.shop_id } : {}) } // no invented rating; a copy stays with its own shop
+    } else row = { ...row, rating: null, reviews: 0, ...(e.shop_id ? { shop_id: e.shop_id, ...(e.images?.length ? { images: e.images, image_url: e.images[0] } : {}) } : {}) } // no invented rating; a copy stays with its own shop
     setBusy(true); const { data, error } = await (e.id ? opts && row.variants ? updateWithOptions(sb, JSON.parse(orig.current), row).then(r => ({ ...r, data: r.data ? [r.data] : [] })) : sb.from('products').update(row).eq('id', e.id).select() : sb.from('products').insert(row).select()); setBusy(false)
     if (error) return say(NEEDS_SQL.test(error.message) ? 'Run supabase-product-options-v10.sql in the Supabase SQL editor first.' : error.message); if (data?.length && !optionsKept(data[0], row.variants && opts)) return say('Sizes and colours were not saved. Run supabase-product-options-v10.sql first.'); if (!data?.length) return say('Not saved. This account may not have permission to change products.')
-    productsChanged(row.is_active === false && e.id ? [e.id] : []); say(e.id ? 'Product saved' : 'Product added. It is live in the store.'); setE(null); reload()
+    const sh = !e.id && e.shop_id && (d.shops || []).find(s => s.id === e.shop_id), done = sh ? await publishNow(data[0]) : null
+    productsChanged(row.is_active === false && e.id ? [e.id] : []); say(e.id ? 'Product saved' : !sh ? 'Product added. It is live in the store.' : done.photo_status === 'pending' ? `Added to ${sh.name}. The photos wait in Photo review.` : row.is_active === false ? `Added to ${sh.name}. It is hidden.` : sh.status === 'approved' ? `Added to ${sh.name}. It is live in the store.` : `Added to ${sh.name}. Customers see it when the shop is open.`); setE(null); reload()
   }
   const s = (k, v) => { setE(x => ({ ...x, [k]: v })); if (er[k]) setEr(r => ({ ...r, [k]: undefined })) }
   const setX = fn => setE(o => o && ({ ...o, x: typeof fn === 'function' ? fn(o.x) : fn })), opt = !!e && usesOptions(e.x)
   const sv = (i, k, v) => setE(x => ({ ...x, variants: x.variants.map((y, j) => j === i ? { ...y, [k]: v } : y) }))
   const step = n => s('stock', String(Math.max(0, (+e.stock || 0) + n)))
   const preset = l => setE(x => x.variants.some(v => v.label === l) ? x : { ...x, variants: [...x.variants.filter(v => v.label.trim()), { label: l, mult: parseFloat(l) || 1 }] })
+  if (many) return <Suspense fallback={<div className="ctr"><i className="spin" /></div>}><LBulk d={d} shop0={many.shop} say={say} reload={reload} onClose={() => setMany(null)} /></Suspense>
   return <div className="pg">
     <div className="tl"><label className="sr"><Ic n="search" s={18} /><input className="in" type="search" inputMode="search" enterKeyHint="search" placeholder="Search products, brand or code (EM-…)" aria-label="Search products" value={q} onChange={x => setQ(x.target.value)} /></label>
       {(d.shops || []).length > 0 && <select className="in rg" aria-label="Filter by shop" value={sf} onChange={x => setSf(x.target.value)}><option value="">All shops</option><option value="own">Everymarkt (own)</option>{d.shops.map(s => <option key={s.id} value={s.id}>{s.name}</option>)}</select>}
+      <button className="bt g addm" onClick={() => setMany({ shop: sf })} disabled={!d.cats.length}>Add many</button>
       <button className="bt add" onClick={() => open()} disabled={!d.cats.length} title={d.cats.length ? '' : 'Add a category first'}><Ic n="plus" s={18} />Add product</button></div>
     <div className="chips"><button className={!cf ? 'on' : ''} onClick={() => setCf('')}>All ({d.products.length})</button>{d.cats.map(c => <button key={c.id} className={cf === c.id ? 'on' : ''} onClick={() => setCf(cf === c.id ? '' : c.id)}>{c.icon} {c.name} ({cc[c.id] || 0})</button>)}</div>
     <div className="a-p sum"><b>{list.length}</b> product{list.length === 1 ? '' : 's'} · <b>{stats.live}</b> live · <b className={stats.low ? 'wn' : ''}>{stats.low}</b> low stock</div>
@@ -1427,6 +1475,7 @@ function Products({ d, reload, say, openOrder }) {
     {!e && d.cats.length > 0 && <button className="fab" aria-label="Add product" onClick={() => open()}><Ic n="plus" s={26} /></button>}
     {e && <Modal cls="pm" title={e.id ? 'Edit product' : 'Add product'} onClose={close} footer={<><button className="bt" disabled={busy || up} onClick={save}>{busy ? 'Saving…' : up ? 'Uploading image…' : e.id ? 'Save changes' : 'Add product'}</button><button className="bt g" onClick={close}>Cancel</button></>}>
       <div className="pp"><span className="th lg">{e.image_url ? <img src={e.image_url} alt="" /> : e.emoji || '🛍️'}</span><span className="g1"><b>{e.name.trim() || 'New product'}</b><small>{cn[e.category_id] || 'No category'}{e.tag ? ' · ' + e.tag : ''} · {shopOf(e)}</small></span><span className="pr"><b>{+e.price > 0 ? taka(e.price) : '৳—'}</b><small>{stockTxt(e.stock)}</small></span></div>
+      {!e.id && (d.shops || []).length > 0 && <section className="fs"><F l="Shop"><select className="in" value={e.shop_id || ''} onChange={x => setShop(x.target.value)}><option value="">Everymarkt (own product)</option>{d.shops.map(s => <option key={s.id} value={s.id}>{s.name}{s.status === 'approved' ? '' : ' (not open)'}</option>)}</select></F></section>}
       <section className="fs"><h3>Basics</h3>
         <F l="Name *" err={er.name}><input className="in" autoComplete="off" enterKeyHint="next" value={e.name} onChange={x => s('name', x.target.value)} /></F>
         <div className="fg"><F l="Category *" err={er.category_id}><select className="in" value={e.category_id} onChange={x => { const id = x.target.value; s('category_id', id); if (!e.x.picked) setX(o => { const k = guessType(cn[id], e.name); return { ...o, type: k, axes: axesFor(k, o.axes) } }) }}><option value="" disabled>Choose…</option>{d.cats.map(c => <option key={c.id} value={c.id}>{c.icon} {c.name}</option>)}</select></F>
@@ -1436,7 +1485,7 @@ function Products({ d, reload, say, openOrder }) {
       <section className="fs"><h3>Price & stock</h3>
         <div className="fg"><F l="Base price (৳) *" err={er.price}><span className="pf"><i>৳</i><input className="in" type="number" min="0" inputMode="decimal" enterKeyHint="next" value={e.price} onChange={x => s('price', x.target.value)} /></span></F>
           {opt && e.x.axes.some(a => a.v.length) && Object.values(e.x.rows).some(r => !r.off && String(r.s).trim() !== '') ? <F l="Stock"><input className="in" disabled value={totalStock(e.x) + ' in total (from the options)'} /></F> : <F l="Stock (blank = unlimited)"><span className="st"><button type="button" className="ib3" aria-label="Decrease stock" onClick={() => step(-1)}><Ic n="minus" s={18} /></button><input className="in" type="number" min="0" inputMode="numeric" placeholder="Unlimited" value={e.stock} onChange={x => s('stock', x.target.value)} /><button type="button" className="ib3" aria-label="Increase stock" onClick={() => step(1)}><Ic n="plus" s={18} /></button></span></F>}</div></section>
-      <section className="fs"><h3>Image</h3><Img value={e.image_url} folder="products" say={say} onBusy={setUp} onChange={v => s('image_url', v)} /><F l="Emoji shown when there is no image"><input className="in sm" maxLength={8} value={e.emoji} onChange={x => s('emoji', x.target.value)} /></F></section>
+      <section className="fs"><h3>{!e.id && e.shop_id ? 'Photos' : 'Image'}</h3>{!e.id && e.shop_id ? <Img4 value={e.images || []} shop={e.shop_id} say={say} onBusy={setUp} onChange={v => setE(o => o && ({ ...o, images: v, image_url: v[0] || '' }))} /> : <Img value={e.image_url} folder="products" say={say} onBusy={setUp} onChange={v => s('image_url', v)} />}<F l="Emoji shown when there is no image"><input className="in sm" maxLength={8} value={e.emoji} onChange={x => s('emoji', x.target.value)} /></F></section>
       <section className="fs"><h3>Sizes and colours</h3><OptionsEditor x={e.x} set={setX} price={e.price} photos={(e.images?.length ? e.images : [e.image_url]).filter(Boolean)} stockOptional /></section>
       {!opt && !hasOpts(e) && <section className="fs"><h3>Simple options (packs)</h3>
         {e.variants.map((v, i) => <div className="vr" key={i}><input className="in" aria-label="Variant name" placeholder="e.g. 10 pcs" value={v.label} onChange={x => sv(i, 'label', x.target.value)} /><input className="in" aria-label="Price multiplier" type="number" step="0.05" min="0" inputMode="decimal" value={v.mult} onChange={x => sv(i, 'mult', x.target.value)} /><b>{taka(+e.price * (+v.mult || 1))}</b><button type="button" className="ib3 dg" aria-label="Remove variant" onClick={() => setE(x => ({ ...x, variants: x.variants.filter((_, j) => j !== i) }))}><Ic n="close" s={16} /></button></div>)}

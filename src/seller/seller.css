@@ -384,7 +384,7 @@ input:-webkit-autofill{-webkit-box-shadow:0 0 0 40px #fff inset;-webkit-text-fil
    Seller Centre v4: handover to rider, action centre, health, insights
    ========================================================= */
 /* toast */
-.sl-toast{position:fixed;left:50%;bottom:calc(28px + env(safe-area-inset-bottom));transform:translateX(-50%);z-index:40;max-width:min(92vw,460px);padding:12px 20px;border-radius:99px;background:linear-gradient(120deg,#1c1612ee,#2a211bee);color:#fff;font-weight:600;font-size:.9rem;text-align:center;box-shadow:0 16px 32px -10px #2a120699,inset 0 1px 0 #ffffff33;-webkit-backdrop-filter:blur(14px);backdrop-filter:blur(14px);animation:saup .3s var(--ease) both}
+.sl-toast{position:fixed;left:50%;bottom:calc(28px + env(safe-area-inset-bottom));translate:-50% 0;width:max-content;z-index:40;max-width:min(92vw,460px);padding:12px 20px;border-radius:99px;background:linear-gradient(120deg,#1c1612ee,#2a211bee);color:#fff;font-weight:600;font-size:.9rem;text-align:center;box-shadow:0 16px 32px -10px #2a120699,inset 0 1px 0 #ffffff33;-webkit-backdrop-filter:blur(14px);backdrop-filter:blur(14px);animation:saup .3s var(--ease) both}
 /* skeletons */
 .sl-skel{height:280px;border-radius:24px;background:linear-gradient(90deg,#f9efea,#fff,#f9efea);background-size:200% 100%;animation:sskel 1.2s linear infinite}
 .sl-skel.tall{height:420px}
