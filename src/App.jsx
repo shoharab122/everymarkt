@@ -15,7 +15,7 @@ import { OptionPicker, ProductInfo } from './lib/ProductOptions.jsx'
 import { PolicyAgree, PolicyDoc, PolicyLink, SiteFooter } from './lib/Policies.jsx'
 import { ReportLink, visible } from './lib/Report.jsx'
 import { GetApp, GetAppBar, appLink } from './lib/GetApp.jsx'
-import { createMixer } from './lib/mix.js'
+import { blend, createMixer, kindOf } from './lib/mix.js'
 
 const taka = n => '৳' + Math.round(n).toLocaleString()
 // image download priority: React 19 knows fetchPriority, older React passes the lowercase HTML attribute through
@@ -834,6 +834,8 @@ function AddressScreen({ loc, back, onSave }) {
 }
 
 // one pass to score, then a partial pick of the best n (no full sort of the whole catalogue)
+// related products and other kinds in turn, so a wallet page does not end with seven more wallets in a row
+const alsoLike = (prods, refs, skip, n = 8) => blend(suggest(prods, refs, skip, n).filter(x => refs.some(r => r.category_id === x.category_id || (r.brand && r.brand === x.brand) || (r.tag && r.tag === x.tag))), mix('more', prods.slice(0, 300)).filter(p => !skip.has(p.id) && p.is_active !== false && stockOf(p) !== 0), new Set(refs.map(kindOf)), n)
 const suggest = (prods, refs, skip, n = 8) => {
   if (n <= 0) return []
   const top = []
@@ -1929,7 +1931,7 @@ export default function App() {
   const dropLine = useCallback(key => setCart(c => c.filter(x => x.key !== key)), [])
   const dropGone = () => { const k = new Set(goneL.map(g => g[0].key)); setCart(c => c.filter(x => !k.has(x.key))) }
   const openLine = useCallback(i => { const p = byIdR.current.get(String(i.id)); if (p) open(p) }, [open])
-  const cartSugg = useMemo(() => { if (s !== 'cart' || !cart.length) return NONE; const inCart = new Set(cart.map(i => i.id)); return suggest(prods, prods.filter(p => inCart.has(p.id)), inCart, 8) }, [s, cart, prods])
+  const cartSugg = useMemo(() => { if (s !== 'cart' || !cart.length) return NONE; const inCart = new Set(cart.map(i => i.id)); return alsoLike(prods, prods.filter(p => inCart.has(p.id)), inCart, 8) }, [s, cart, prods])
 
   const login = async e => {
     e?.preventDefault?.()
@@ -2352,13 +2354,14 @@ function ProductScreen({ p, back, addToCart, count, go, liked, like, prods = [],
   const buyNow = () => { if (out || choose()) return; addToCart(p, v, n); go('cart') } // already all in the cart: the cart opens anyway
   const more = () => { if (n >= maxQ) { if (st != null) say(`Only ${st} in stock`); return } setN(n + 1) }
   const multi = !opts && (p.variants || []).length > 1
-  const sugg = useMemo(() => suggest(prods, [p], new Set([p.id]), 8), [prods, p])
   const deal = api.dealLive(p), [alsoIds, setAlsoIds] = useState([])
   useEffect(() => { let on = true; api.getAlsoBought(p.id, 8).then(r => on && setAlsoIds(r)); return () => { on = false } }, [p.id])
   // the shared id lookup from the app is reused instead of building a new one for the whole catalogue
   const also = useMemo(() => { const m = byId || new Map(prods.map(x => [String(x.id), x])); return alsoIds.map(id => m.get(String(id))).filter(Boolean) }, [alsoIds, prods, byId])
   // More from this shop: in stock first, then best rated / most reviewed, never the product itself or "also bought" repeats
   const moreShop = useMemo(() => { if (!p.shop_id) return NONE; const skip = new Set([p.id, ...also.map(x => x.id)]); return prods.filter(x => x.shop_id === p.shop_id && !skip.has(x.id) && x.is_active !== false).sort((a, b) => (stockOf(a) === 0) - (stockOf(b) === 0) || (+b.rating || 0) - (+a.rating || 0) || (+b.reviews || 0) - (+a.reviews || 0)).slice(0, 10) }, [prods, p.id, p.shop_id, also])
+  // not again what the shop's own row above already shows
+  const sugg = useMemo(() => alsoLike(prods, [p], new Set([p.id, ...moreShop.map(x => x.id)]), 8), [prods, p, moreShop])
   const seenHere = useMemo(() => seen.filter(x => x.id !== p.id).slice(0, 10), [seen, p.id])
   const shopObj = shop?.id ? shop : p.shop_id ? { id: p.shop_id, name: 'this shop' } : null
   const ship = wide ? deliveryFor(loc, { subtotal: price * n, cod: true }) : null

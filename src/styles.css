@@ -1505,7 +1505,7 @@ html.lite .os-ride,html.lite .os-sp path,html.lite .os-fl,html.lite .sp2>i{anima
 .pf2-b2{background:#f5efeb;color:#1f1b18}
 .pf2-cap{margin:4px 6px -6px;font-size:12px;font-weight:700;letter-spacing:.04em;text-transform:uppercase;color:#9a918a}
 .pf2-pay{flex-wrap:wrap;cursor:default}
-.pf2-seg{flex:1 1 100%;display:grid;grid-template-columns:repeat(4,1fr);gap:4px;padding:4px;margin:2px 0 2px;border-radius:14px;background:#f6f2ef}
+.pf2-seg{flex:1 1 100%;display:grid;grid-auto-flow:column;grid-auto-columns:minmax(0,1fr);gap:4px;padding:4px;margin:2px 0 2px;border-radius:14px;background:#f6f2ef}
 .pf2-seg button{min-height:36px;border:0;border-radius:11px;background:none;font:inherit;font-size:12.5px;font-weight:600;color:#6f6660;cursor:pointer;white-space:nowrap;-webkit-tap-highlight-color:transparent}
 .pf2-seg button.on{background:#fff;color:#d9480f;box-shadow:0 2px 8px #1f1b1814}
 .pr.ro .pr-l small,.pr .pr-l small{display:block}

@@ -100,12 +100,12 @@ const GoogleG = () => <svg width="18" height="18" viewBox="0 0 48 48" aria-hidde
 /* Onboarding picture: drawn in code, Everymarkt colours */
 const Hero = () => <svg className="rx-ill" viewBox="0 0 320 210" aria-hidden="true">
   <defs><linearGradient id="rxg" x1="0" x2="1" y1="0" y2="1"><stop offset="0" stopColor="#d9480f" /><stop offset="1" stopColor="#f05722" /></linearGradient><linearGradient id="rxb" x1="0" x2="0" y1="0" y2="1"><stop offset="0" stopColor="#f3c9a3" /><stop offset="1" stopColor="#d99a66" /></linearGradient></defs>
-  <g fill="#f2e4dc">{[[20, 120, 26, 60], [52, 95, 22, 85], [80, 110, 30, 70], [236, 100, 24, 80], [266, 80, 30, 100], [300, 115, 18, 65]].map(([x, y, w, h], i) => <rect key={i} x={x} y={y} width={w} height={h} rx="3" />)}</g>
+  <g fill="#fff" opacity=".3">{[[20, 120, 26, 60], [52, 95, 22, 85], [80, 110, 30, 70], [236, 100, 24, 80], [266, 80, 30, 100], [300, 115, 18, 65]].map(([x, y, w, h], i) => <rect key={i} x={x} y={y} width={w} height={h} rx="3" />)}</g>
   <ellipse cx="160" cy="196" rx="130" ry="9" fill="#f2e4dc" />
   <circle cx="160" cy="98" r="78" fill="url(#rxg)" opacity=".14" />
-  <g transform="translate(92 92)"><rect x="6" y="38" width="96" height="44" rx="12" fill="url(#rxg)" /><rect x="58" y="10" width="54" height="40" rx="8" fill="url(#rxb)" /><path d="M58 24h54M85 10v40" stroke="#b9804f" strokeWidth="3" /><circle cx="24" cy="88" r="15" fill="#1c1612" /><circle cx="24" cy="88" r="6" fill="#fff" /><circle cx="96" cy="88" r="15" fill="#1c1612" /><circle cx="96" cy="88" r="6" fill="#fff" /><path d="M6 48L-6 18" stroke="#1c1612" strokeWidth="6" strokeLinecap="round" /><circle cx="-8" cy="14" r="6" fill="#1c1612" /></g>
-  <g transform="translate(232 30)"><path d="M14 0a14 14 0 0 1 14 14c0 11-14 24-14 24S0 25 0 14A14 14 0 0 1 14 0z" fill="#f05722" /><circle cx="14" cy="14" r="5" fill="#fff" /></g>
-  <path d="M60 60c40-30 90-36 170-10" fill="none" stroke="#f05722" strokeWidth="2.5" strokeDasharray="5 7" strokeLinecap="round" />
+  <g transform="translate(92 92)"><rect x="6" y="38" width="96" height="44" rx="12" fill="#fff" /><rect x="58" y="10" width="54" height="40" rx="8" fill="url(#rxb)" /><path d="M58 24h54M85 10v40" stroke="#b9804f" strokeWidth="3" /><circle cx="24" cy="88" r="15" fill="#1c1612" /><circle cx="24" cy="88" r="6" fill="#fff" /><circle cx="96" cy="88" r="15" fill="#1c1612" /><circle cx="96" cy="88" r="6" fill="#fff" /><path d="M6 48L-6 18" stroke="#1c1612" strokeWidth="6" strokeLinecap="round" /><circle cx="-8" cy="14" r="6" fill="#1c1612" /></g>
+  <g transform="translate(232 30)"><path d="M14 0a14 14 0 0 1 14 14c0 11-14 24-14 24S0 25 0 14A14 14 0 0 1 14 0z" fill="#fff" /><circle cx="14" cy="14" r="5" fill="#f05722" /></g>
+  <path d="M60 60c40-30 90-36 170-10" fill="none" stroke="#fff" strokeWidth="2.5" strokeDasharray="5 7" strokeLinecap="round" />
 </svg>
 
 /* ---------- small hooks ---------- */

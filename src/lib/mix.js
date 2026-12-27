@@ -29,6 +29,18 @@ export function kindOf(p) {
   if (type === 'shoes') return 'shoes'
   return hit(what) || (WEAK.has(type) && (hit(name) || (FOOD.test(what + ' ' + name) && 'food'))) || (type && type !== 'other' ? type : 'c:' + (p?.category_id ?? ''))
 }
+// "You may also like" and "Add more to your order": one related product, then another kind of product, and so on.
+// near: the most related products first · far: the store's mix · avoid: the kinds the customer is already looking at
+export function blend(near, far, avoid, n = 8) {
+  const out = [], used = new Set(), a = near.slice(), b = far.filter(p => !avoid.has(kindOf(p))); let last = null, turn = 0
+  const take = l => { let i = l.findIndex(p => !used.has(p.id) && kindOf(p) !== last); if (i < 0) return null; return l.splice(i, 1)[0] }
+  while (out.length < n) {
+    const p = turn++ % 2 ? take(b) || take(a) : take(a) || take(b); if (!p) break // nothing left that differs from the one before it: a shorter list is better than a row of the same
+    out.push(p); used.add(p.id); last = kindOf(p)
+  }
+  if (out.length < 4) for (const p of a) if (out.length < n && !used.has(p.id)) { out.push(p); used.add(p.id) } // a store with only one kind of product
+  return out
+}
 // the last word of "Heel Slide Sandals" or "Himalayan Pink Salt": sneakers and sandals are both shoes, but not the same thing
 const wordOf = p => { const t = (answer(p, 'Product') || String(p?.name || '').toLowerCase().split(/ [-–|(]/)[0]).trim().split(/\s+/).pop() || ''; return t.replace(/s$/, '') }
 

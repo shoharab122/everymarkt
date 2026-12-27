@@ -10,7 +10,7 @@
 .pox-l button.on{border-color:var(--em,#f05722);background:var(--em-50,#fff5f0);color:var(--em-600,#d9480f);box-shadow:inset 0 0 0 1px var(--em,#f05722)}
 .pox-l button:focus-visible,.pox-h button:focus-visible,.pox-m:focus-visible{outline:3px solid #f0572266;outline-offset:2px}
 .pox-l i{flex:none;width:20px;height:20px;border-radius:50%;box-shadow:inset 0 0 0 1px #0000002b}
-.pox-l .pic{flex-direction:column;gap:3px;padding:4px 4px 6px;width:72px;font-size:11.5px;line-height:1.15;text-align:center}.pox-l .pic img{width:100%;height:58px;object-fit:contain;border-radius:8px;background:#fff}.pox-l .pic span{overflow-wrap:anywhere}
+.pox-l .pic{flex-direction:column;gap:3px;padding:4px 4px 6px;width:72px;font-size:11.5px;line-height:1.15;text-align:center}.pox .pox-l .pic>img{position:static;width:100%;height:58px;object-fit:contain;border-radius:8px;background:#fff}.pox-l .pic span{overflow-wrap:anywhere}
 .pox-l .out,.pox-l .no{color:var(--em-mute2,#9b938d);background:#faf8f6}.pox-l .no{border-style:dashed}.pox-l .out span{text-decoration:line-through}.pox-l .out img,.pox-l .no img,.pox-l .out i,.pox-l .no i{opacity:.45}
 .pox-s{margin:-4px 0 0;font-size:13px;font-weight:700;color:var(--em-600,#d9480f)}.pox-s.out{color:var(--em-red,#d62d3a)}
 .pox-g{margin-top:10px}
