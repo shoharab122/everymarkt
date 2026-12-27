@@ -15,6 +15,7 @@ import { OptionPicker, ProductInfo } from './lib/ProductOptions.jsx'
 import { PolicyAgree, PolicyDoc, PolicyLink, SiteFooter } from './lib/Policies.jsx'
 import { ReportLink, visible } from './lib/Report.jsx'
 import { GetApp, GetAppBar, appLink } from './lib/GetApp.jsx'
+import { createMixer } from './lib/mix.js'
 
 const taka = n => '৳' + Math.round(n).toLocaleString()
 // image download priority: React 19 knows fetchPriority, older React passes the lowercase HTML attribute through
@@ -689,6 +690,9 @@ const ProductCard = memo(({ p, i, add, open, liked, like, eager }) => {
     <div className="cinfo"><small className="cbr">{p.brand || p.tag || shopLabel(p) || 'Everymarkt'}</small><h4>{p.name}</h4>{+p.rating > 0 && +p.reviews > 0 && <Stars v={p.rating} n={+p.reviews} />}<div className="cfoot"><b>{taka(p.price)}{deal && <s>{taka(p.old_price)}</s>}</b><button className="add" aria-label={so ? 'Sold out' : needsPick(p) ? 'Choose options' : 'Add to cart'} onClick={e => { e.stopPropagation(); add(p) }}><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" aria-hidden="true"><path d="M12 5v14M5 12h14" /></svg></button></div>{deal && <span className="csave">Limited-time deal</span>}</div></div>
 })
 
+// Different kinds of products next to each other, a new mix on every visit (see src/lib/mix.js). Used wherever the customer has not chosen an order.
+const mix = createMixer(p => stockOf(p) === 0)
+
 const CHUNK = 24
 const Grid = memo(({ list, loading, add, open, wish, like }) => {
   const [n, setN] = useState(CHUNK), end = useRef(null), first = list[0]?.id
@@ -1081,7 +1085,7 @@ function SearchScreen({ q0 = '', f0 = F0, idx, prods, cats, shops, loading, back
   const dq = useDeferredValue(q)
   useEffect(() => { if (!q0 && !fCount(f0)) inp.current?.focus() }, []) // eslint-disable-line react-hooks/exhaustive-deps
   const base = useMemo(() => (dq.trim() ? searchIn(idx, dq) : prods), [idx, dq, prods])
-  const list = useMemo(() => { const r = applyF(base, f); return sort === 'rel' ? (dq.trim() ? r : [...r].sort(SORTS.pop[1])) : [...r].sort(SORTS[sort][1]) }, [base, f, sort, dq])
+  const list = useMemo(() => { const r = applyF(base, f), m = dq.trim() ? r : mix('all:' + JSON.stringify(f), r); return sort === 'rel' ? m : [...m].sort(SORTS[sort][1]) }, [base, f, sort, dq])
   const submit = e => { e.preventDefault(); if (q.trim()) addRecent(q); inp.current?.blur() }
   const pick = ({ k, v }) => {
     if (k === 'q') { setQ(v); addRecent(v); inp.current?.blur() }
@@ -1809,7 +1813,8 @@ export default function App() {
   const idx = useMemo(() => (idxOn.current ? makeIndex(prods, cats, shops) : null), [prods, cats, shops, idxOn.current]) // eslint-disable-line react-hooks/exhaustive-deps
   const hits = useMemo(() => (dq.trim() ? searchIn(idx, dq) : prods), [idx, prods, dq])
   const rvList = useMemo(() => (rv.length ? rv.map(id => byId.get(String(id))).filter(Boolean).slice(0, 12) : []), [rv, byId])
-  const deals = useMemo(() => prods.filter(api.dealLive).sort((a, b) => new Date(a.deal_ends_at) - new Date(b.deal_ends_at)).slice(0, 12), [prods])
+  const dealSoon = useMemo(() => prods.filter(api.dealLive).sort((a, b) => new Date(a.deal_ends_at) - new Date(b.deal_ends_at)).slice(0, 12), [prods])
+  const deals = useMemo(() => mix('deals', dealSoon), [dealSoon])
   const bestList = useMemo(() => best.map(id => byId.get(String(id))).filter(Boolean).slice(0, 10), [best, byId])
   // home v2: category chips above Popular products, shops row, quick actions
   const [hc, setHc] = useState('all')
@@ -1820,14 +1825,14 @@ export default function App() {
   const homePop = useMemo(() => {
     if (dq) return hits
     const base = hc === 'all' ? prods : hc === 'deal' ? prods.filter(api.dealLive) : prods.filter(p => String(p.category_id) === hc)
-    return base.slice(0, 12) // 12 fills whole rows with 2, 3, 4 or 6 products per row
+    return mix('home:' + hc, base).slice(0, 24) // 24 fills whole rows with 2, 3, 4 or 6 products per row
   }, [dq, hits, hc, prods])
-  // "Top in Fashion" panels: categories with at least four pictured products, best stocked first
+  // "Top in Fashion" panels: categories with at least four pictured products; the four shown are as different as possible, in stock first
   const panels = useMemo(() => {
     const m = new Map()
     for (const p of prods) if (p.category_id != null && (p.image_url || p.images?.length)) { const k = String(p.category_id), a = m.get(k); a ? a.push(p) : m.set(k, [p]) }
     const out = cats.map(c => [c, m.get(String(c.id)) || NONE]).filter(x => x[1].length >= 4).sort((a, b) => b[1].length - a[1].length).slice(0, 4)
-    return out.length > 1 ? out.map(([c, l]) => [c, [...l].sort((a, b) => (stockOf(a) === 0) - (stockOf(b) === 0) || (+b.reviews || 0) - (+a.reviews || 0)).slice(0, 4)]) : NONE
+    return out.length > 1 ? out.map(([c, l]) => [c, mix('top:' + c.id, l).slice(0, 4)]) : NONE
   }, [cats, prods])
   const openCat = useCallback(c => go('category', { c }), [go])
   const shopList = useMemo(() => Object.values(shops || {}).filter(x => x && x.id && x.name).sort((a, b) => (b.logo_url ? 1 : 0) - (a.logo_url ? 1 : 0)).slice(0, 12), [shops])
@@ -1859,7 +1864,8 @@ export default function App() {
   const shown = useMemo(() => {
     if (!catList) return []
     const k = dq.toLowerCase(), nk = k && norm(k) // the query is normalised once, not once per product
-    return applyF(catList.filter(p => (chip === 'All' || p.tag === chip) && (!k || norm(p.name + ' ' + (p.brand || '')).includes(nk))), cf).sort(SORTS[sort][1])
+    const r = applyF(catList.filter(p => (chip === 'All' || p.tag === chip) && (!k || norm(p.name + ' ' + (p.brand || '')).includes(nk))), cf), m = mix('cat:' + cur.c.id + ':' + chip + JSON.stringify(cf) + k, r)
+    return sort === 'pop' ? m : [...m].sort(SORTS[sort][1])
   }, [catList, chip, dq, sort, cf])
   const closeCsheet = useCallback(() => setCsheet(false), [])
   const wishList = useMemo(() => (s === 'wishlist' ? prods.filter(p => wishSet.has(p.id)) : NONE), [s, prods, wishSet])
@@ -1871,7 +1877,7 @@ export default function App() {
   }, [s, orders, liveSt])
 
   // stable titles and handlers for the home screen, so the memoised rails and the bell skip redraws while typing
-  const dealEnd = deals[0]?.deal_ends_at
+  const dealEnd = dealSoon[0]?.deal_ends_at
   const dealT = useMemo(() => <RailT k="bolt">Flash deals <Countdown end={dealEnd} /></RailT>, [dealEnd])
   const bestT = useMemo(() => <RailT k="hot">Best sellers</RailT>, [])
   const rvAct = useMemo(() => <button type="button" className="rv-x" onClick={() => setRv([])}>Clear</button>, [])
