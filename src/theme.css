@@ -161,7 +161,6 @@ body{font-family:'Inter',system-ui,-apple-system,'Segoe UI',Roboto,'Noto Sans Be
 @media(min-width:900px){
   /* home scroller spans the full width and centres its content with padding, so the orange header is edge to edge */
   .app .scr.hm2{--sx:max(32px,calc((100vw - 1256px) / 2));max-width:none}
-  .app .hc-grid,.app .hc-grid.two,.app .hc-grid.fit{grid-auto-flow:row;grid-template-rows:none;grid-template-columns:repeat(auto-fill,minmax(100px,1fr));overflow:visible}
   .eh.eh2{padding-bottom:16px}
   .eh-top-w{display:none}
   /* the orange band runs edge to edge (same negative margin + padding trick as the header), the box stays 820px wide, and it stays pinned while scrolling */
@@ -188,23 +187,8 @@ body{font-family:'Inter',system-ui,-apple-system,'Segoe UI',Roboto,'Noto Sans Be
 @media(hover:hover){.app .sec a:hover{text-decoration:underline}}
 
 /* "Shop by category": white panel of tinted tiles */
-.app .hcat{margin-top:14px;padding:4px 14px 14px;border-radius:var(--em-r2);background:#fff;box-shadow:var(--em-sh1)}
-.app .hcat .sec{margin:12px 0 10px;font-size:16px}
-.app .hc span{width:58px;height:58px;border-radius:16px;background:var(--em-50);border:0;color:var(--em)}
-.app .hc span img,.app .hc span svg{width:26px;height:26px}
-.app .hc b{font-size:11.5px;font-weight:600;color:var(--em-ink2)}
-.app .hc:active span{transform:scale(.9);background:var(--em-100)}
-@media(hover:hover){.app .hc:hover span{background:var(--em-100);transform:translateY(-2px)}}
-.app .hc-grid{grid-auto-columns:calc((100% - 36px)/4.4);gap:12px 10px}
-@media(min-width:600px){.app .hc-grid{grid-auto-columns:88px}}
 
 /* quick actions */
-.app .hq{margin:14px 0;padding:14px 8px;border-radius:var(--em-r2);background:#fff;box-shadow:var(--em-sh1)}
-.app .hq-b span{width:48px;height:48px;border-radius:50%;background:var(--em-50);color:var(--em);box-shadow:none}
-.app .hq-b span::after{display:none}
-.app .hq-b span svg{filter:none;width:22px;height:22px}
-.app .hq-b b{font-size:11.5px;font-weight:600;color:var(--em-ink2)}
-.app .hq-b em{background:var(--em)}
 .app .q-flash span{background:#fff1e8}.app .q-wish span{background:#fff0f1;color:var(--em-red)}
 
 /* delivery / orders cards + trust strip */
@@ -213,7 +197,7 @@ body{font-family:'Inter',system-ui,-apple-system,'Segoe UI',Roboto,'Noto Sans Be
 .app .hs span{border-radius:50%;border:2px solid #fff;box-shadow:0 0 0 1.5px var(--em-200)}
 .app .hm-chips button{background:#fff;border-color:var(--em-line);color:var(--em-ink2);font-weight:600}
 .app .hm-chips button.on{background:var(--em-ink);border-color:var(--em-ink);color:#fff;box-shadow:none}
-@media(min-width:900px){.app .hst,.app .htr{max-width:none}.app .hq{grid-template-columns:repeat(5,1fr);justify-content:stretch}}
+@media(min-width:900px){.app .hst,.app .htr{max-width:none}}
 
 /* =====================================================================
    Product cards · white tile, price first, stars, round add button
@@ -798,13 +782,6 @@ html.lite .app .card,html.lite .app .rise{animation:none;transition:none}
   .app .hdr .ib,.app .topbar .ib{width:36px;height:36px}
   .app .sec,.app .hm2 .sec{font-size:16px;margin:18px 2px 10px}
   .app .sec a,.app .hm2 .sec a{font-size:12.5px}
-  .app .hcat .sec{font-size:15px}
-  .app .hc span{width:52px;height:52px;border-radius:14px}
-  .app .hc span img,.app .hc span svg{width:23px;height:23px}
-  .app .hc b{font-size:11px}
-  .app .hq-b span{width:44px;height:44px}
-  .app .hq-b span svg{width:20px;height:20px}
-  .app .hq-b b{font-size:11px}
   /* banner */
   .bw .bs .bt h3,.bw .bs.pic .bt h3{font-size:clamp(15px,4.4vw,18px)}
   .bsub{font-size:11.5px}
@@ -896,7 +873,7 @@ html.lite .app .card,html.lite .app .rise{animation:none;transition:none}
    The photo is now pinned to the box, and the tint sits behind it so white backgrounds blend in. */
 .app .pic{position:relative}
 .app .pic>img{position:absolute;inset:0;width:100%;height:100%;object-fit:contain}
-.app .card .pic,.app .cp .pic,.app .ci2-p .pic,.app .sg-p .pic{background:#f7f5f3}
+.app .card .pic,.app .ci2-p .pic,.app .sg-p .pic{background:#f7f5f3}
 .app .oc2-p .pic>img,.app .os-pic .pic>img,.app .sg-p .pic>img,.app .rti .pic>img{padding:6%;mix-blend-mode:multiply}
 
 /* ---------- product cards: prices and buttons line up across a row ---------- */
@@ -915,7 +892,6 @@ html.lite .app .card,html.lite .app .rise{animation:none;transition:none}
 /* ---------- section rhythm ---------- */
 .app .sec,.app .hm2 .sec{align-items:center;margin:24px 0 12px}
 .app .sec a,.app .hm2 .sec a,.app .rv-x{display:inline-flex;align-items:center;min-height:32px;padding:0 2px;margin-block:-6px}
-.app .hcat .sec{margin:8px 0 10px}
 .app .rv-x{color:var(--em-600);font-size:13px;font-weight:600}
 .app .rail{margin-block:0}
 .app .rail+.rail{margin-top:0}
@@ -930,31 +906,10 @@ html.lite .app .card,html.lite .app .rise{animation:none;transition:none}
 }
 @media(min-width:1100px){.app .rail .rail-s{grid-auto-columns:calc((100% - 5 * var(--gap)) / 6)}}
 
-/* ---------- "Top in …" panels ---------- */
-.cpn-row{display:grid;grid-auto-flow:column;grid-auto-columns:min(78%,320px);gap:var(--gap);margin:18px calc(-1 * var(--sx)) 0;padding:2px var(--sx) 6px;overflow-x:auto;scroll-snap-type:x mandatory;scroll-padding-inline:var(--sx);scrollbar-width:none;overscroll-behavior-x:contain}
-.cpn-row::-webkit-scrollbar{display:none}
-.cp{scroll-snap-align:start;display:flex;flex-direction:column;gap:12px;min-width:0;padding:14px;border-radius:var(--em-r2);background:#fff;box-shadow:var(--em-sh1)}
-.app .cp h3{margin:0;font-size:16px;font-weight:800;letter-spacing:-.3px;color:var(--em-ink);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.cp-g{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px 10px;flex:1;align-content:start}
-.cp-i{display:grid;align-content:start;gap:2px;min-width:0;padding:0;text-align:left;color:inherit;cursor:pointer}
-.app .cp .pic{height:auto;aspect-ratio:1/1;border-radius:10px;box-shadow:none;font-size:40px;margin-bottom:4px}
-.app .cp .pic>img{padding:9%;mix-blend-mode:multiply;transition:transform .4s var(--em-out)}
-.cp-i small{font-size:12px;line-height:1.35;color:var(--em-ink2);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.cp-i b{font-size:14px;font-weight:800;letter-spacing:-.2px}
-.cp-m{display:inline-flex;align-items:center;gap:2px;align-self:flex-start;min-height:32px;color:var(--em-600);font-size:13px;font-weight:700;cursor:pointer}
-.cp-m .ico{width:15px;height:15px}
-@media(hover:hover){.cp-i:hover .pic>img{transform:scale(1.05)}.cp-i:hover small,.cp-m:hover{text-decoration:underline}}
-@media(min-width:600px){.cpn-row{grid-auto-flow:row;grid-template-columns:repeat(2,minmax(0,1fr));margin:20px 0 0;padding:0;overflow:visible}}
-@media(min-width:600px) and (max-width:1099px){.cp:nth-child(3):last-child{display:none}}
-@media(min-width:1100px){.cpn-row{grid-template-columns:repeat(var(--n),minmax(0,1fr))}.cpn-row[style*="--n: 2"] .cp-g,.cpn-row[style*="--n:2"] .cp-g{grid-template-columns:repeat(4,minmax(0,1fr))}.cp{padding:18px}.app .cp h3{font-size:18px}}
-
 /* ---------- home ---------- */
 .eh-loc{min-height:32px}
 .app .scr.hm2{overflow-x:hidden}
 .app .hm2 .hm-chips{margin:0 calc(-1 * var(--sx)) 12px;padding:2px var(--sx);scroll-padding-inline:var(--sx)}
-.app .hc-grid{margin:0;padding:2px 0 0}
-.app .hq{margin:var(--gap) 0}
-.app .hcat{margin-top:var(--gap)}
 .app .hm2 .bw .bd{margin-top:8px}
 .app .htr{margin:var(--gap) 0 0;padding:12px 14px}
 .app .hsr{margin-top:0}
@@ -982,15 +937,11 @@ html.lite .app .card,html.lite .app .rise{animation:none;transition:none}
   .app .hm2 .eh-chips button:hover{background:#ffffff26}
   .hm-hi2{margin:16px 0 0}
   .app .hm2 .bw{margin-top:14px}
-  .app .hm2 .hcat{padding:12px 18px 18px}
-  .app .hc-grid,.app .hc-grid.two,.app .hc-grid.fit,.app .hc-grid.fit.two{grid-auto-flow:row;grid-template-rows:none;grid-template-columns:repeat(var(--ct),minmax(0,1fr));gap:16px 8px}
   /* the links at the top already cover these on a big screen */
-  .app .hq{display:none}
   .app .htr{justify-content:center;gap:56px;padding:14px 18px;margin-bottom:0}
   .app .htr span{font-size:13.5px;gap:8px}.app .htr .ico{width:18px;height:18px}
   .hact{margin-top:var(--gap)}
 }
-@media(min-width:1200px){.app .hc-grid,.app .hc-grid.two,.app .hc-grid.fit,.app .hc-grid.fit.two{grid-template-columns:repeat(var(--cd),minmax(0,1fr))}}
 @media(min-width:900px){
   .app .bw .banner.hb>.bs{min-height:clamp(230px,21vw,300px);padding:28px 56px}
   .app .bw .bs .be{right:56px}
@@ -1175,9 +1126,9 @@ html.lite .app .card,html.lite .app .rise{animation:none;transition:none}
 .gt-bg{-webkit-backdrop-filter:none;backdrop-filter:none;background:#16120f8c}
 /* text never smaller than 10.5px */
 @media(max-width:899px){.app .card .cinfo .cbr,.app .card .dl,.app .card .stk{font-size:10.5px}}
-.app .ib .cb,.app .ib .bdg,.en-ic em,.app .hq-b em{font-size:11px}
+.app .ib .cb,.app .ib .bdg,.en-ic em{font-size:11px}
 /* ---------- small corrections ---------- */
-.app .cp-m,.app .crumb button,.app .cp-i{padding:0;border:0;background:none}
+.app .crumb button{padding:0;border:0;background:none}
 .app .card .heart{width:34px;height:34px;padding:0}
 .app .ci2-a button{font-size:13px;font-weight:600;min-height:34px}
 .app .c2-main>.c2-hd:first-child h2{display:none}
@@ -1198,10 +1149,8 @@ html.lite .app .card,html.lite .app .rise{animation:none;transition:none}
 @media(min-width:600px) and (max-width:899px){
   .app .htr{justify-content:center;gap:36px}.app .htr span{font-size:12.5px}
   .app .ci2-f{justify-content:flex-start;gap:8px 20px}
-  .app .hc-grid,.app .hc-grid.two,.app .hc-grid.fit,.app .hc-grid.fit.two{grid-auto-flow:row;grid-template-rows:none;grid-template-columns:repeat(var(--ct),minmax(0,1fr));gap:14px 8px;overflow:visible}
 }
 @media(min-width:700px) and (max-width:899px){.app .pdp{grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:22px;align-items:start}.app .pdp-info .store,.app .pdp-info .ffb{padding:12px}}
-@media(min-width:900px) and (max-width:1099px){.cp-g{grid-template-columns:repeat(4,minmax(0,1fr))}}
 /* the chips' margin must not open a gap in the orange header */
 .eh.eh2{display:flow-root}
 /* phones held sideways: less chrome, more products */

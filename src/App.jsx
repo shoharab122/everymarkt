@@ -16,6 +16,10 @@ import { PolicyAgree, PolicyDoc, PolicyLink, SiteFooter } from './lib/Policies.j
 import { ReportLink, visible } from './lib/Report.jsx'
 import { GetApp, GetAppBar, appLink } from './lib/GetApp.jsx'
 import { blend, createMixer, kindOf } from './lib/mix.js'
+import { inLook, looks } from './lib/looks.js'
+import { BigCard, SmallCard, WaitCards } from './lib/LookCards.jsx'
+import { HeroMix, useHeroMix } from './lib/HeroMix.jsx'
+import './lib/hero.css'
 
 const taka = n => '৳' + Math.round(n).toLocaleString()
 // image download priority: React 19 knows fetchPriority, older React passes the lowercase HTML attribute through
@@ -468,11 +472,17 @@ const heroBg = x => {
 // (no default banner flashing first) and going back to Home never downloads them again.
 const HERO0 = { slides: OFFERS.map(o => ({ chip: o[0], lines: o[1], emoji: o[2] })), auto: true, speed: 4 }
 let heroMem = null, heroAt = 0
-const ARS = {} // picture shape cache: width / height, shared across visits to Home
+const ARS = { '/banner-0-commission-phone.webp': 1.6875 } // picture shape cache: width / height, shared across visits to Home
 // a saved banner from an older version (or a broken save) must never crash Home: no slides → default banner
 const okHero = h => (h && Array.isArray(h.slides) && h.slides.length && h.slides.every(x => x && typeof x === 'object') ? { ...h, slides: h.slides.map(x => ({ ...x, lines: String(x.lines ?? '') })), speed: Math.min(10, Math.max(2, +h.speed || 4)) } : null)
+// A wide banner is tiny on a phone. A slide can have its own phone picture (Admin → Home banner); the banner of December has one built in.
+const PHONE = { '75570f74-99a3-4594-8310-b87379536a3e.webp': '/banner-0-commission-phone.webp' }
+const phonePic = x => x.imageM || PHONE[String(x.image).split('/').pop()] || x.image
+const MIX = { mix: 1, lines: '' }
+// very first visit: a calm orange space in the banner's shape until the settings are here (no other banner flashing first, no jump)
+const WAIT = { slides: [{ wait: 1, lines: '', cta: '' }], auto: false, speed: 4, mix: false }
 function BannerImpl({ shop, go, open, cats, prods }) {
-  const [cfg, setCfg] = useState(() => okHero(heroMem) || okHero(readLS('pk_hero', null)) || HERO0)
+  const [cfg, setCfg] = useState(() => okHero(heroMem) || okHero(readLS('pk_hero', null)) || WAIT)
   const [i, setI] = useState(0), [hold, setHold] = useState(false), [inView, setInView] = useState(true), sw = useRef(null), box = useRef(null)
   const cfgR = useRef(cfg); cfgR.current = cfg
   useEffect(() => {
@@ -482,10 +492,12 @@ function BannerImpl({ shop, go, open, cats, prods }) {
       heroAt = Date.now(); const v = okHero(h) || HERO0; heroMem = v
       if (h) writeLS('pk_hero', h); else try { localStorage.removeItem('pk_hero') } catch { /* storage unavailable */ }
       if (on && JSON.stringify(cfgR.current) !== JSON.stringify(v)) { setCfg(v); setI(0) }
-    }).catch(() => {})
+    }).catch(() => { if (on) setCfg(c => (c === WAIT ? HERO0 : c)) })
     return () => { on = false }
   }, [])
-  const list = cfg.slides, n = list.length, cur = i % n
+  const small = !useWide('(min-width:600px)'), mixed = useHeroMix(prods, cfg.mix === false), ready = !!mixed
+  const list = useMemo(() => { const l = small ? cfg.slides.map(x => (x.image ? { ...x, image: phonePic(x) } : x)) : cfg.slides; return !ready ? l : cfg === HERO0 ? [MIX, ...l] : [...l, MIX] }, [cfg, small, ready])
+  const n = list.length, cur = i % n
   // Only the slides that have been on screen (and the next one) load their pictures: hidden slides cost no mobile data.
   const [seen, setSeen] = useState(() => new Set([0, 1]))
   useEffect(() => { const nx = (cur + 1) % n; setSeen(s => (s.has(cur) && s.has(nx) ? s : new Set([...s, cur, nx]))) }, [cur, n])
@@ -522,6 +534,7 @@ function BannerImpl({ shop, go, open, cats, prods }) {
   }, [i, n, cfg.auto, cfg.speed, hold, reduce, inView])
   const live = x => x.cta !== '' || !!x.link
   const act = x => {
+    if (x.mix) return go('search', { q: '', sort: 'rel', quiet: 1 })
     const l = String(x.link || '')
     if (l.startsWith('cat:')) { const c = (cats || []).find(c => String(c.id) === l.slice(4)); if (c) return go('category', { c }) }
     else if (l.startsWith('prod:')) { const p = (prods || []).find(p => String(p.id) === l.slice(5)); if (p) return open(p) }
@@ -536,10 +549,12 @@ function BannerImpl({ shop, go, open, cats, prods }) {
     if (s.m && n > 1 && Math.abs(dx) > 40 && Math.abs(dx) > Math.abs(dy) * 1.3) setI(k => (k % n + (dx < 0 ? 1 : -1) + n) % n)
   }
   const x0 = list[cur]
-  const arOf = x => { const a = x.image ? ars[x.image] : 0; return a ? { '--ar': Math.min(4, Math.max(.8, a)).toFixed(3) } : undefined }
+  const arOf = x => { const a = x.image ? ars[x.image] || (small ? 1.6875 : 3.3256) : 0; return a ? { '--ar': Math.min(4, Math.max(.8, a)).toFixed(3) } : undefined }
   return <div className="bw" ref={box} role="region" aria-roledescription="carousel" aria-label="Offers">
     <div className={'banner hb' + (live(x0) ? ' lk' : '')} onPointerDown={down} onPointerMove={move} onPointerUp={up} onPointerCancel={e => { if (sw.current) sw.current.m = true; setHold(false) }} onClick={() => { if (!sw.current?.m && live(x0)) act(x0) }}>
       {list.map((x, k) => {
+        if (x.wait) return <div key="wait" className="bs full on wt" aria-hidden="true" />
+        if (x.mix) return <div key="mix" className={'bs mx' + (k === cur ? ' on' : '')} aria-hidden={k !== cur} aria-label={`Slide ${k + 1} of ${n}`}><HeroMix items={mixed} on={k === cur} go={() => act(x)} /></div>
         const cov = x.layout === 'cover' && !!x.image, art = x.image || x.emoji || '🛡️', btn = x.cta === undefined ? 'Shop Now' : x.cta
         // "Picture only": the whole picture is always visible (never cropped); a blurred copy fills any spare space
         const wide = !!x.image && x.layout !== 'cover' && (x.layout === 'full' || ars[x.image] >= 1.25)
@@ -557,6 +572,7 @@ function BannerImpl({ shop, go, open, cats, prods }) {
       })}
     </div>
     {n > 1 && <div className="bd">{list.map((_, k) => <button key={k} type="button" aria-label={`Show slide ${k + 1}`} aria-current={k === cur} className={k === cur ? 'on' : ''} onClick={() => setI(k)} />)}</div>}
+    {n > 1 && <><button type="button" className="hx-a l" aria-label="Previous slide" onClick={() => setI((cur - 1 + n) % n)}><Icon n="back" /></button><button type="button" className="hx-a r" aria-label="Next slide" onClick={() => setI((cur + 1) % n)}><Icon n="chev" /></button></>}
   </div>
 }
 
@@ -1082,10 +1098,10 @@ function VisualSearch({ file: f0, prods, cats, gp, back, loading }) {
   </div></>
 }
 
-function SearchScreen({ q0 = '', f0 = F0, idx, prods, cats, shops, loading, back, gp, go, recent, addRecent, clearRecent, seen = NONE }) {
-  const [q, setQ] = useState(q0), [f, setF] = useState(f0), [sort, setSort] = useState('rel'), [sheet, setSheet] = useState(false), [foc, setFoc] = useState(false), inp = useRef(null), wide = useWide()
+function SearchScreen({ q0 = '', f0 = F0, s0 = 'rel', still, idx, prods, cats, shops, loading, back, gp, go, recent, addRecent, clearRecent, seen = NONE }) {
+  const [q, setQ] = useState(q0), [f, setF] = useState(f0), [sort, setSort] = useState(s0), [sheet, setSheet] = useState(false), [foc, setFoc] = useState(false), inp = useRef(null), wide = useWide()
   const dq = useDeferredValue(q)
-  useEffect(() => { if (!q0 && !fCount(f0)) inp.current?.focus() }, []) // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => { if (!q0 && !fCount(f0) && s0 === 'rel' && !still) inp.current?.focus() }, []) // eslint-disable-line react-hooks/exhaustive-deps
   const base = useMemo(() => (dq.trim() ? searchIn(idx, dq) : prods), [idx, dq, prods])
   const list = useMemo(() => { const r = applyF(base, f), m = dq.trim() ? r : mix('all:' + JSON.stringify(f), r); return sort === 'rel' ? m : [...m].sort(SORTS[sort][1]) }, [base, f, sort, dq])
   const submit = e => { e.preventDefault(); if (q.trim()) addRecent(q); inp.current?.blur() }
@@ -1372,21 +1388,24 @@ function AuthScreen({ mode, setMode, form, setForm, showPw, setShowPw, shake, bu
 const greet = () => { const h = new Date().getHours(); return h < 5 ? 'Good night' : h < 12 ? 'Good morning' : h < 17 ? 'Good afternoon' : 'Good evening' }
 const isNew = p => !!p?.created_at && Date.now() - new Date(p.created_at).getTime() < 14 * 864e5
 const shopLabel = p => (p.shop_id ? '' : 'Everymarkt')
-const QIc = ({ d }) => <svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">{d}</svg>
-const QA_IC = {
-  flash: <path d="M13 2.5L4.8 13.2h6.1L10 21.5l8.2-10.7h-6.1L13 2.5z" fill="currentColor" stroke="none" />,
-  grid: <><rect x="4" y="4" width="7" height="7" rx="2" fill="currentColor" stroke="none" /><rect x="13" y="4" width="7" height="7" rx="3.5" /><rect x="4" y="13" width="7" height="7" rx="2" /><rect x="13" y="13" width="7" height="7" rx="2" fill="currentColor" stroke="none" /></>,
-  heart: <path d="M12 20s-7-4.4-7-10a4 4 0 0 1 7-2.6A4 4 0 0 1 19 10c0 5.6-7 10-7 10z" fill="currentColor" stroke="none" />,
-  box: <><path d="M12 3l8 4.2v9.6L12 21l-8-4.2V7.2L12 3z" /><path d="M4 7.2l8 4.3 8-4.3M12 11.5V21" /></>,
-  store: <><path d="M4 9l1.5-5h13L20 9" /><path d="M4 9a2.7 2.7 0 0 0 5.3 0 2.7 2.7 0 0 0 5.4 0 2.7 2.7 0 0 0 5.3 0" /><path d="M5 12v8h14v-8" /><path d="M10 20v-5h4v5" /></>,
-}
-const QuickRow = memo(({ items }) => <div className="hq">{items.map(([k, l, ic, fn, n]) => <button key={k} type="button" className={'hq-b q-' + k} onClick={fn}><span><QIc d={QA_IC[ic]} />{n > 0 && <em>{n > 99 ? '99+' : n}</em>}</span><b>{l}</b></button>)}</div>)
 const ShopMark = ({ s }) => s.logo_url ? <img src={s.logo_url} alt="" loading="lazy" decoding="async" /> : <i>{String(s.name || 'S').trim().charAt(0).toUpperCase()}</i>
-// Marketplace panels: four products of one category in a card, with a link to the rest
-const CatPanels = memo(({ list, open, openCat }) => list.length ? <div className="cpn-row" style={{ '--n': list.length }}>{list.map(([c, l]) => <section className="cp" key={c.id}><h3>Top in {c.name}</h3>
-  <div className="cp-g">{l.map(p => <button type="button" key={p.id} className="cp-i" aria-label={`${p.name}, ${taka(p.price)}`} onClick={() => open(p)}><Pic p={p.image_url ? p : { ...p, image_url: imgsOf(p)[0] }} /><small>{p.name}</small><b>{taka(p.price)}</b></button>)}</div>
-  <button type="button" className="cp-m" onClick={() => openCat(c)}>See more<Icon n="chev" /></button></section>)}</div> : null)
+// The coloured cards on the home page: big ones in a row that can be swiped, then white ones with four pictures (lib/looks.js, lib/LookCards.jsx)
+const BigCards = memo(({ list, go }) => list.length ? <section className={'lkb-r n' + Math.min(list.length, 4)} aria-label="Shop by kind"><RailS n={list.length}>{list.map(c => <BigCard key={c.id} c={c} go={go} />)}</RailS></section> : null)
+const SmallCards = memo(({ rows, r, go }) => rows[r] ? <div className={'lkq-r n' + rows[r].length} style={{ '--n': rows[r].length }}>{rows[r].map((c, i) => <SmallCard key={c.id} c={c} go={go} i={r * 4 + i} />)}</div> : null)
 const ShopRow = memo(({ list, openShop }) => list.length ? <section className="hsr" id="hm-shops"><div className="sec"><span>Shops to explore</span></div><div className="hs-row">{list.map(s => <button key={s.id} type="button" className="hs" onClick={() => openShop(s)}><span><ShopMark s={s} /></span><b>{s.name}</b></button>)}</div></section> : null)
+
+// where the customer is on this page: how far down, and how far every row was swiped
+const ROWS = '.main .rail-s,.main .lkq-r'
+const whereNow = () => { const y = document.querySelector('.main .scr')?.scrollTop || 0, x = [...document.querySelectorAll(ROWS)].map(e => e.scrollLeft); return y || x.some(Boolean) ? { y, x } : null }
+const backTo = ({ y, x }) => {
+  let n = 0, f = 0
+  const set = () => {
+    const el = document.querySelector('.main .scr'), rows = document.querySelectorAll(ROWS); if (!el) return
+    el.scrollTop = y; if (rows.length === x.length) x.forEach((v, i) => { if (v) rows[i].scrollLeft = v })
+    if (el.scrollTop < y - 2 && n++ < 12) f = requestAnimationFrame(set) // the page is still growing
+  }
+  set(); return () => cancelAnimationFrame(f)
+}
 
 export default function App() {
   const [oflt, setOflt] = useState('all')
@@ -1449,8 +1468,11 @@ export default function App() {
     if (s === 'category') { setQ(''); setCf(F0); setChip('All') }
     setDir('fwd'); depth.current++
     try { history.pushState({ ms: depth.current }, '') } catch { /* history blocked */ }
-    setStack(a => [...a, { s, ...p }])
+    const at = whereNow(); setStack(a => [...a.slice(0, -1), { ...a[a.length - 1], at }, { s, ...p }])
   }, [])
+  // going back: the page opens where the customer left it, also the rows that were swiped
+  const level = stack.length
+  useLayoutEffect(() => { if (dir === 'back' && cur.at) return backTo(cur.at) }, [level]) // eslint-disable-line react-hooks/exhaustive-deps
   const tab = useCallback(s => { setQ(''); setDir('fade'); setStack([{ s }]); collapse(() => {}) }, [collapse])
   const popOne = useCallback(() => { if (depth.current > 0) { depth.current--; setDir('back'); setStack(a => (a.length > 1 ? a.slice(0, -1) : a)) } }, [])
   const back = useCallback(() => {
@@ -1829,14 +1851,9 @@ export default function App() {
     const base = hc === 'all' ? prods : hc === 'deal' ? prods.filter(api.dealLive) : prods.filter(p => String(p.category_id) === hc)
     return mix('home:' + hc, base).slice(0, 24) // 24 fills whole rows with 2, 3, 4 or 6 products per row
   }, [dq, hits, hc, prods])
-  // "Top in Fashion" panels: categories with at least four pictured products; the four shown are as different as possible, in stock first
-  const panels = useMemo(() => {
-    const m = new Map()
-    for (const p of prods) if (p.category_id != null && (p.image_url || p.images?.length)) { const k = String(p.category_id), a = m.get(k); a ? a.push(p) : m.set(k, [p]) }
-    const out = cats.map(c => [c, m.get(String(c.id)) || NONE]).filter(x => x[1].length >= 4).sort((a, b) => b[1].length - a[1].length).slice(0, 4)
-    return out.length > 1 ? out.map(([c, l]) => [c, mix('top:' + c.id, l).slice(0, 4)]) : NONE
-  }, [cats, prods])
-  const openCat = useCallback(c => go('category', { c }), [go])
+  // the coloured cards: what the products are decides, not the category a seller picked; the photos follow the mix, so every visit shows others
+  const look = useMemo(() => looks(mix('home:all', prods), { isOut: p => stockOf(p) === 0, isDeal: api.dealLive, off: api.dealPct }), [prods])
+  const goLook = useCallback(to => (to.p ? open(to.p) : to.c ? go('category', { c: to.c }) : to.cats ? tab('categories') : go('search', { q: '', ...(to.fresh ? { sort: 'new' } : { f: to.deal ? { ...F0, deal: true } : { ...F0, max: String(to.max) } }) })), [go, open, tab])
   const shopList = useMemo(() => Object.values(shops || {}).filter(x => x && x.id && x.name).sort((a, b) => (b.logo_url ? 1 : 0) - (a.logo_url ? 1 : 0)).slice(0, 12), [shops])
   const actN = useMemo(() => orders.filter(o => (liveSt[o.order_no] ?? (o.status || 0)) < 3).length, [orders, liveSt])
   const openShop = useCallback(shop => go('shop', { shop }), [go])
@@ -1854,14 +1871,7 @@ export default function App() {
     setUser(u); writeLS('ms_user', u)
   }, [user])
   const wishN = useMemo(() => (live ? wish.filter(id => byId.has(String(id))).length : wish.length), [live, wish, byId]) // removed products are not counted
-  const quick = useMemo(() => [
-    ['flash', 'Flash deals', 'flash', () => go('search', { q: '', f: { ...F0, deal: true } }), 0],
-    ['cats', 'Categories', 'grid', () => tab('categories'), 0],
-    ['wish', 'Wishlist', 'heart', () => go('wishlist'), wishN],
-    ['ord', 'My orders', 'box', () => tab('orders'), actN],
-    ['shops', 'Shops', 'store', toShops, 0],
-  ], [go, tab, wishN, actN, toShops])
-  const catList = useMemo(() => s === 'category' ? prods.filter(p => String(p.category_id) === String(cur.c.id)) : null, [s, prods, cur])
+  const catList = useMemo(() => s === 'category' ? prods.filter(cur.c.look ? p => inLook(p, cur.c.look) && (!cur.c.look.sale || api.dealLive(p)) : p => String(p.category_id) === String(cur.c.id)) : null, [s, prods, cur])
   const tags = useMemo(() => catList ? ['All', ...new Set(catList.map(p => p.tag).filter(Boolean))] : [], [catList])
   const shown = useMemo(() => {
     if (!catList) return []
@@ -2078,14 +2088,14 @@ export default function App() {
     {!dq && authed && <p className="hm-hi2">{greet()}, <b>{String(user?.name || 'there').trim().split(/\s+/)[0]}</b></p>}
     {!dq && <>
       <div className="hm-hero"><Banner shop={tab} go={go} open={open} cats={cats} prods={prods} /></div>
-      {cats.length > 0 && <section className="hcat"><div className="sec"><span>Shop by category</span><a onClick={() => tab('categories')}>See all</a></div>
-        <div className={'hc-grid' + (cats.length > 5 ? ' two' : '') + (cats.length <= 10 ? ' fit' : '')} style={{ '--ct': cats.length <= 7 ? cats.length : Math.ceil(cats.length / 2), '--cd': cats.length <= 12 ? cats.length : Math.ceil(cats.length / 2) }}>{cats.map(c => <button key={c.id} type="button" className="hc" onClick={() => go('category', { c })}><span><CatIcon c={c} /></span><b>{c.name}</b></button>)}</div></section>}
-      <QuickRow items={quick} />
       {authed && actN > 0 && <button type="button" className="hact" onClick={() => tab('orders')}><i><Icon n="truck" /></i><span><b>{actN} active order{actN === 1 ? '' : 's'}</b><small>See where {actN === 1 ? 'it is' : 'they are'}</small></span><Icon n="chev" /></button>}
+      {loading && !prods.length ? <WaitCards /> : <SmallCards rows={look.rows} r={0} go={goLook} />}
       <div className="htr"><span><Icon n="card" />Cash on delivery</span><span><Icon n="box" />Check on delivery</span><span><Icon n="shield" />Verified shops</span></div>
+      <BigCards list={look.tall} go={goLook} />
       {deals.length > 0 && <Rail title={dealT} list={deals} {...gp} />}
-      <CatPanels list={panels} open={open} openCat={openCat} />
+      <SmallCards rows={look.rows} r={1} go={goLook} />
       <ShopRow list={shopList} openShop={openShop} />
+      <SmallCards rows={look.rows} r={2} go={goLook} />
     </>}
     <div className="sec">{dq ? `Results (${hits.length})` : 'Popular products'} {dq ? <a onClick={() => go('search', { q: dq.trim() })}>Filter &amp; sort</a> : <a onClick={() => go('search', { q: '' })}>Show all</a>}</div>
     {!dq && homeChips.length > 1 && <div className="chips hm-chips" role="tablist" aria-label="Filter popular products">{homeChips.map(([k, l]) => <button key={k} type="button" role="tab" aria-selected={hc === k} className={hc === k ? 'on' : ''} onClick={() => setHc(k)}>{l}</button>)}</div>}
@@ -2115,7 +2125,7 @@ export default function App() {
     </div></div>
     {csheet && !wide && <FilterSheet base={catList} shops={shops} f={cf} onApply={v => { setCf(v); setCsheet(false) }} onClose={closeCsheet} />}</div></>
 
-  if (s === 'search') body = <SearchScreen key={'srch' + stack.length} q0={cur.q || ''} f0={cur.f || F0} {...{ idx, prods, cats, shops, loading, back, gp, go, recent, addRecent, clearRecent }} seen={rvList} />
+  if (s === 'search') body = <SearchScreen key={'srch' + stack.length} q0={cur.q || ''} f0={cur.f || F0} s0={cur.sort} still={dir === 'back' || !!cur.quiet} {...{ idx, prods, cats, shops, loading, back, gp, go, recent, addRecent, clearRecent }} seen={cur.at && !cur.at.x.length ? NONE : rvList} />
 
   if (s === 'vsearch') body = <VisualSearch key={'vs' + stack.length} file={cur.file} prods={prods} cats={cats} gp={gp} back={back} loading={loading} />
 

@@ -1,0 +1,57 @@
+/* Everymarkt store · home banner: the header colour flows behind it, arrows and dots on it, and the slide with real products */
+.app .hm-hero{position:relative;isolation:isolate;padding-top:4px}
+.app .hm-hero::before{content:'';position:absolute;z-index:-1;inset:0 calc(-1 * var(--sx)) auto;height:74%;background:linear-gradient(180deg,var(--em) 0,var(--em) 22%,#f0572294 58%,#f0572200 100%);pointer-events:none}
+.app .hm2 .hm-hero .bw{position:relative;margin:0}
+.app .hm-hero .banner{box-shadow:0 0 0 1px #ffffff38,0 18px 36px -20px #7a2606a6}
+/* first visit: the space of the banner while its settings load */
+.app .bw .banner.hb>.bs.wt{--ar:1.6875;background:linear-gradient(112deg,#e84d10,#f97338 60%,#ff8f57)}@media(min-width:600px){.app .bw .banner.hb>.bs.wt{--ar:3.3256}}
+/* a signed-in customer: the greeting belongs to the orange header */
+.app .hm2 .hm-hi2{margin:0 calc(-1 * var(--sx));padding:0 var(--sx) 10px;background:var(--em);color:#ffffffe6}.app .hm2 .hm-hi2 b{color:#fff}
+
+/* dots on the picture, arrows on a computer */
+.app .hm2 .hm-hero .bw .bd{position:absolute;z-index:2;left:50%;bottom:8px;transform:translateX(-50%);margin:0;padding:0 5px;border-radius:99px;background:#1c0f0847}
+.app .hm-hero .bw .bd button{width:16px;height:16px}
+.app .hm-hero .bw .bd button::before{width:6px;height:6px;background:#ffffff9c}
+.app .hm-hero .bw .bd button.on{width:26px}.app .hm-hero .bw .bd button.on::before{width:18px;background:#fff}
+.app .hx-a{display:none}
+@media(min-width:900px) and (hover:hover){
+  .app .hx-a{position:absolute;z-index:2;top:50%;display:grid;place-items:center;width:38px;height:76px;padding:0;border:0;border-radius:0 14px 14px 0;background:#fff;color:var(--em-ink);box-shadow:var(--em-sh2);opacity:0;transform:translateY(-50%);transition:opacity .2s;cursor:pointer}
+  .app .hx-a.l{left:0}.app .hx-a.r{right:0;border-radius:14px 0 0 14px}.bw:hover .hx-a,.app .hx-a:focus-visible{opacity:1}.app .hx-a:hover{color:var(--em)}
+}
+
+/* "beside text" slides: the picture stands at the right again (a rule for product photos had pushed it over the words) */
+.app .bw .banner.hb>.bs.pic{display:flex;place-items:normal;align-items:center;height:auto;border-radius:0;box-shadow:none;font-size:inherit}
+.app .bw .banner.hb>.bs.pic>.bart{position:absolute;inset:14px 14px 14px auto;width:auto;height:calc(100% - 28px);max-width:36%;padding:0;object-fit:contain;object-position:100% 50%;border-radius:14px;mix-blend-mode:normal;transform:none}
+.app .bw .bs.pic .bt{max-width:58%}
+@media(min-width:720px){.app .bw .banner.hb>.bs.pic>.bart{inset:24px 72px 24px auto;height:calc(100% - 48px);max-width:38%;border-radius:20px}}
+
+/* ---------- the slide with real products ---------- */
+.app .bw .banner.hb>.bs.mx{position:absolute;inset:0;height:auto;min-height:0;padding:0;color:#2a130a;background:radial-gradient(circle at 72% 62%,#ffd9bc 0,#ffd9bc 24cqw,#ffd9bc00 24.2cqw),radial-gradient(60% 90% at 74% 40%,#fff 0,#fff0 100%),linear-gradient(112deg,#fff4ea 0,#ffe3cd 48%,#ffbf95 100%)}
+.app .bw .banner.hb>.bs.mx .hx-t{position:absolute;z-index:2;left:5.6cqw;top:50%;max-width:46%;gap:1.7cqw;transform:translateY(-54%);animation:none}
+.app .bw .bs.mx .bt h3{margin:0;font-size:clamp(18px,5.9cqw,27px);line-height:1.05;font-weight:850;letter-spacing:-.042em;color:#2a130a;text-wrap:balance}
+.app .bw .bs.mx .bsub{display:none}
+.app .bw .bs.mx .bshop{display:inline-flex;align-items:center;justify-self:start;margin-top:5px;padding:4px 4px 4px 13px;gap:8px;font-size:12.5px;background:#2a130a;color:#fff;font-weight:700}
+.app .bw .bs.mx .bshop i{width:24px;height:24px;font-size:12px}
+.hx-s{position:absolute;inset:0 0 0 44%}
+.hx-i{position:absolute;bottom:0;display:flex;flex-direction:column;justify-content:flex-end;align-items:center}
+.hx-i img{position:relative;z-index:1;flex:0 1 auto;min-height:0;width:auto;max-width:100%;height:var(--h);object-fit:contain;object-position:50% 100%;filter:drop-shadow(0 5px 5px #6b2b0a2e)}
+.hx-i>i{position:relative;flex:none;width:112%;height:var(--p);margin-top:calc(var(--e) * -.62);background:linear-gradient(90deg,var(--c1),var(--c2) 38%,var(--c3))}
+.hx-i>i::before{content:'';position:absolute;inset:calc(var(--e) / -2) 0 auto;height:var(--e);border-radius:50%;background:var(--c0)}
+.hx-i{--e:5.2cqw}
+.hx-i.i0{left:-1%;width:33%;height:92%;--h:27cqw;--p:9.5cqw;--c0:#ffcfae;--c1:#ffb98d;--c2:#ffa56f;--c3:#f48f55;z-index:1}
+.hx-i.i1{left:32%;width:34%;height:97%;--h:35cqw;--p:12cqw;--c0:#ff8a52;--c1:#f7743a;--c2:#f05722;--c3:#d64a18;z-index:0}
+.hx-i.i2{left:65%;width:33%;height:86%;--h:27cqw;--p:6.6cqw;--c0:#fff;--c1:#fff3ea;--c2:#ffe7d7;--c3:#ffd3b8;z-index:2}
+.hx-i.i3{display:none}
+@media(min-width:600px){
+  .app .hm-hero{padding-top:6px}
+  .app .hm-hero::before{height:66%}
+  .app .bw .bs.mx .bt h3{font-size:clamp(27px,4.05cqw,52px)}
+  .app .bw .banner.hb>.bs.mx .hx-t{max-width:42%;gap:1.2cqw}
+  .app .bw .bs.mx .bsub{display:block;margin:0;font-size:clamp(13px,1.5cqw,18px);color:#5b3626;opacity:1}
+  .app .bw .bs.mx .bshop{margin-top:.4cqw;padding:7px 7px 7px 20px;font-size:clamp(14px,1.35cqw,17px);gap:12px}.app .bw .bs.mx .bshop i{width:32px;height:32px;font-size:14px}
+  .hx-s{inset:0 1% 0 45.5%}.hx-i{--e:2.5cqw}
+  .hx-i.i0{left:1%;width:23%;--h:17cqw;--p:5cqw}.hx-i.i1{left:26%;width:24%;--h:21.5cqw;--p:7cqw}.hx-i.i2{left:51%;width:24%;--h:17.5cqw;--p:4cqw}
+  .hx-s.n4 .hx-i.i3{display:flex;left:76%;width:23%;height:92%;--h:15.5cqw;--p:6cqw;--c0:#ffcfae;--c1:#ffb98d;--c2:#ffa56f;--c3:#f48f55;z-index:1}
+  .hx-s.n3 .hx-i.i0{left:4.6%;width:28%}.hx-s.n3 .hx-i.i1{left:35.6%;width:29%}.hx-s.n3 .hx-i.i2{left:68%;width:29%}
+}
+@media(min-width:900px){.app .hm-hero::before{background:linear-gradient(180deg,var(--em-600) 0,#d9480fd9 24%,#f0572270 58%,#f0572200 100%)}.app .hm2 .hm-hi2{background:var(--em-600)}}

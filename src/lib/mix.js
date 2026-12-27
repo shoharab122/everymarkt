@@ -23,7 +23,9 @@ const WEAK = new Set(['other', 'sports', 'jewellery', 'health', '']), FOOD = /\b
 const hit = t => WORDS.find(w => w[1].test(t))?.[0]
 const answer = (p, k) => { const d = p?.attrs?.d; if (!Array.isArray(d)) return ''; const r = d.find(x => x && x[0] === k); return r ? String(r[1] || '').toLowerCase() : '' }
 
-export function kindOf(p) {
+const known = new WeakMap() // the answer per product, because the words are looked up only once
+export const kindOf = p => { let k = p && known.get(p); if (k === undefined) { k = findKind(p); if (p) known.set(p, k) } return k }
+function findKind(p) {
   const type = String(p?.attrs?.type || ''), name = String(p?.name || '').toLowerCase(), what = answer(p, 'Product')
   if (type === 'bags') return hit(what) === 'wallet' || hit(name) === 'wallet' ? 'wallet' : 'bag'
   if (type === 'shoes') return 'shoes'

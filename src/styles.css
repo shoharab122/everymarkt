@@ -1157,14 +1157,6 @@ html.lite .toast{background:#1f1b18;color:#fff}
 .hm2 .search{border-radius:16px;min-height:50px;background:#fff;border:1px solid #fff;box-shadow:0 6px 18px #f057220f}
 .hm2 .sf{border-radius:12px;background:#fff4ed}
 /* quick actions: soft glossy icons in light orange tones */
-.hq{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:4px;margin:18px 0 18px}
-.hq-b{display:grid;justify-items:center;gap:7px;background:none;border:0;padding:0;cursor:pointer;font:inherit;min-width:0}
-.hq-b span{position:relative;width:50px;height:50px;border-radius:17px;display:grid;place-items:center;color:#fff;background:var(--qg);box-shadow:0 8px 16px -8px var(--qs),inset 0 1.5px 0 #ffffffa0,inset 0 -5px 9px #0000000f;transition:transform .35s var(--spring)}
-.hq-b span::after{content:'';position:absolute;left:7px;right:7px;top:4px;height:42%;border-radius:12px 12px 20px 20px;background:linear-gradient(#ffffff73,#fff0);pointer-events:none}
-.hq-b span svg{position:relative;z-index:1;width:23px;height:23px;filter:drop-shadow(0 1px 2px #0000001a)}
-.hq-b:active span{transform:scale(.88)}
-.hq-b b{font-size:11.5px;font-weight:500;color:#3d3632;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:100%}
-.hq-b em{position:absolute;z-index:2;top:-5px;right:-7px;min-width:19px;height:19px;padding:0 5px;border-radius:99px;background:#ff5a5f;color:#fff;font:700 10px/19px system-ui,sans-serif;font-style:normal;box-shadow:0 0 0 2px #fff}
 .q-flash{--qg:linear-gradient(145deg,#ffb27e,#ff7a3d);--qs:#ff7a3d}
 .q-cats{--qg:linear-gradient(145deg,#ffd590,#ffa63d);--qs:#ffa63d}
 .q-wish{--qg:linear-gradient(145deg,#ffaab9,#ff6f8a);--qs:#ff6f8a}
@@ -1177,15 +1169,6 @@ html.lite .toast{background:#1f1b18;color:#fff}
 .hm2 .sec a{color:#9a918a;font-weight:500;font-size:13px}
 .hm2 .rail .sec{margin-top:22px}
 /* every category, two swipeable rows */
-.hcat .sec{font-size:15px;margin:16px 2px 10px}.hcat .sec a{font-size:12.5px}
-.hc-grid{display:grid;grid-auto-flow:column;grid-template-rows:auto;grid-auto-columns:calc((100% - 40px)/5.5);gap:12px 8px;overflow-x:auto;overscroll-behavior-x:contain;-webkit-overflow-scrolling:touch;padding:2px 2px 4px;margin:0 -2px;scrollbar-width:none;scroll-snap-type:x proximity;contain:layout paint}
-.hc-grid.two{grid-template-rows:auto auto}
-.hc-grid::-webkit-scrollbar{display:none}
-.hc{display:grid;justify-items:center;align-content:start;gap:5px;background:none;border:0;padding:0;cursor:pointer;font:inherit;min-width:0;scroll-snap-align:start;touch-action:manipulation;-webkit-tap-highlight-color:transparent}
-.hc span{width:46px;height:46px;border-radius:15px;display:grid;place-items:center;background:#fff6f0;border:1px solid #ffe8dc;color:#f05722;font-size:20px;transition:transform .3s var(--spring),background .2s}
-.hc span img,.hc span svg{width:22px;height:22px;object-fit:contain}
-.hc b{font-size:10.5px;line-height:1.2;font-weight:500;color:#3d3632;max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;letter-spacing:-.1px}
-.hc:active span{transform:scale(.9);background:#ffe9dc}
 /* trust strip */
 .htr{display:flex;justify-content:space-between;gap:6px;margin:16px 0 4px;padding:10px 12px;border-radius:14px;background:#fff6f0;border:1px solid #ffeadf}
 .htr span{display:flex;align-items:center;gap:5px;font-size:11px;font-weight:600;color:#7a5a48;white-space:nowrap;min-width:0}
@@ -1244,14 +1227,12 @@ html.lite .toast{background:#1f1b18;color:#fff}
  .nav.lq button:not(.on):hover::before{opacity:0}
  .nav em,.nav .on em{top:2px;right:calc(50% - 26px);z-index:2;background:#ff5a5f;color:#fff;box-shadow:0 0 0 2px #fff}
 }
-@media(max-width:360px){.hq-b span{width:44px;height:44px;border-radius:15px}.hq-b b{font-size:10.5px}.htr span{font-size:10px}.hc span{width:42px;height:42px;border-radius:14px}.hc span img,.hc span svg{width:20px;height:20px}.hc b{font-size:10px}.hc-grid{grid-auto-columns:calc((100% - 32px)/5.3);gap:10px 6px}}
+@media(max-width:360px){.htr span{font-size:10px}}
 @media(min-width:900px){
  .scr.hm2{background:none}
- .hq{grid-template-columns:repeat(5,minmax(0,112px));justify-content:start;gap:18px}
  .hst,.htr{max-width:640px}
- .hc-grid{grid-auto-columns:76px}
 }
-@media(prefers-reduced-motion:reduce){.hq-b span,.hs span,.hc span,.hst-c{transition:none}}
+@media(prefers-reduced-motion:reduce){.hs span,.hst-c{transition:none}}
 /* ================= Profile v2 (clean list layout) ================= */
 .scr.pf2{background:#f6f4f2;display:grid;grid-auto-rows:max-content;gap:14px;align-content:start;max-width:560px}
 .scr.pf2>*{min-width:0;min-height:max-content;flex-shrink:0}
@@ -1515,11 +1496,6 @@ html.lite .os-ride,html.lite .os-sp path,html.lite .os-fl,html.lite .sp2>i{anima
 /* ================= Home: hero first, categories under it ================= */
 .hm-hero{min-width:0}
 .hm-hero>*{margin-bottom:0}
-@media(min-width:700px){
- .hc-grid,.hc-grid.two{grid-auto-flow:row;grid-template-rows:none;grid-template-columns:repeat(auto-fill,76px);justify-content:start;grid-auto-columns:auto;gap:14px 10px;overflow:visible;scroll-snap-type:none;margin:0}
- .hc span{width:50px;height:50px;border-radius:16px}.hc span img,.hc span svg{width:24px;height:24px}.hc b{font-size:11px}
-}
-@media(hover:hover){.hc:hover span{background:#ffeee4;transform:translateY(-2px)}}
 @media(max-width:340px){.pf2-seg button{font-size:11.5px}.pf2-stats b{font-size:16px}}
 /* small phones: two columns that can shrink, never wider than the screen */
 .grid>*,.rail-s>*{min-width:0}
@@ -1550,10 +1526,6 @@ html.lite .os-ride,html.lite .os-sp path,html.lite .os-fl,html.lite .sp2>i{anima
 .rail-s{scroll-padding-inline:18px}
 @media(min-width:900px){.rail-s{scroll-padding-inline:36px}}
 /* home categories: a short list fills the whole width in even columns instead of leaving a gap on the right */
-.hc-grid.fit,.hc-grid.fit.two{grid-auto-flow:row;grid-template-rows:none;grid-auto-columns:auto;grid-template-columns:repeat(auto-fill,minmax(74px,1fr));justify-content:stretch;overflow:visible;scroll-snap-type:none;gap:14px 8px;margin:0}
-.hc-grid.fit .hc span{width:54px;height:54px;border-radius:18px}
-.hc-grid.fit .hc b{font-size:11.5px}
-@media(min-width:700px){.hc-grid.fit,.hc-grid.fit.two{grid-template-columns:repeat(auto-fill,minmax(88px,1fr))}}
 /* welcome after log-out */
 
 /* ---------- phone tab bar: compact floating pill + round search button (Dec 2026, slim) ----------

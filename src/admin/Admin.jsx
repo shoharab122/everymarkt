@@ -1574,8 +1574,8 @@ const issueOf = x => {
   if ((x.link || '').startsWith('url:') && !/^https?:\/\/\S+\.\S+/i.test(x.link.slice(4).trim())) return 'Check the web link'
   return ''
 }
-const clean = x => ({ chip: (x.chip || '').trim(), lines: (x.lines || '').split('\n').map(l => l.trim()).filter(Boolean).join('\n'), sub: (x.sub || '').trim().slice(0, 90), emoji: (x.emoji || '').trim(), image: x.image || '', on: x.on !== false, cta: (x.cta || '').trim().slice(0, 24), link: (x.link || '').startsWith('url:') ? 'url:' + x.link.slice(4).trim() : x.link || '', bg: x.bg || 'purple', c1: x.c1 || '#1c1612', c2: x.c2 || '#ff7a3d', layout: layoutOf(x), tone: x.tone === 'dark' ? 'dark' : 'light' })
-const snap = (s, cfg) => JSON.stringify([s.map(clean), cfg.auto, cfg.speed])
+const clean = x => ({ chip: (x.chip || '').trim(), lines: (x.lines || '').split('\n').map(l => l.trim()).filter(Boolean).join('\n'), sub: (x.sub || '').trim().slice(0, 90), emoji: (x.emoji || '').trim(), image: x.image || '', imageM: x.imageM || '', on: x.on !== false, cta: (x.cta || '').trim().slice(0, 24), link: (x.link || '').startsWith('url:') ? 'url:' + x.link.slice(4).trim() : x.link || '', bg: x.bg || 'purple', c1: x.c1 || '#1c1612', c2: x.c2 || '#ff7a3d', layout: layoutOf(x), tone: x.tone === 'dark' ? 'dark' : 'light' })
+const snap = (s, cfg) => JSON.stringify([s.map(clean), cfg.auto, cfg.speed, cfg.mix !== false])
 
 const HI = {
   up: <path d="M6 15l6-6 6 6" />, down: <path d="M6 9l6 6 6-6" />, chev: <path d="M9 6l6 6-6 6" />,
@@ -1629,6 +1629,7 @@ const SlideEditor = memo(function SlideEditor({ x, i, n, ar, open, cats, prods, 
           {x.image ? <><Pick label="Picture style" value={lay} opts={LAYOUTS} onChange={v => set('layout', v)} />
             <div className={'a-p ' + (autoWide ? 'hnote' : 'mut hhint')}>{autoWide ? 'This picture is wide, so the store shows it whole and hides the text. Choose “Behind text” to keep the headline.' : lay === 'full' ? 'The whole picture is shown, nothing is cut. Put any text inside the picture.' : lay === 'cover' ? 'The picture fills the banner behind the text. Keep the subject on the right.' : 'Square or tall pictures sit beside the text.'}</div></>
             : <><div className="a-p mut hhint">Best size: 2400 × 1000 px. No picture? An emoji is shown instead.</div><F l="Emoji"><input className="in sm" maxLength={8} value={x.emoji} onChange={e => set('emoji', e.target.value)} /></F></>}
+          {x.image && <><div className="a-p mut hhint"><b>Phone picture (optional).</b> A wide picture is tiny on a phone. Best size: 1080 × 640 px with big words.</div><Img wide value={x.imageM} folder="hero" say={say} onChange={v => set('imageM', v)} /></>}
         </fieldset>
         {showText && <fieldset className="hfs"><legend><Hi n="text" s={16} />Text</legend>
           <F l="Headline · one line per row" err={!x.lines?.trim() && x.on !== false ? 'Add a headline or hide this slide' : ''}><textarea className="in" rows="2" value={x.lines} onChange={e => set('lines', e.target.value)} placeholder={'Fast delivery\nacross Chattogram'} /></F>
@@ -1676,7 +1677,7 @@ function Hero({ say, d }) {
       if (!live) return
       if (error) say(error.message)
       const v = data?.value || {}
-      reset(Array.isArray(v.slides) && v.slides.length ? v.slides : DEF, { auto: v.auto !== false, speed: SPEEDS.includes(+v.speed) ? +v.speed : 4 })
+      reset(Array.isArray(v.slides) && v.slides.length ? v.slides : DEF, { auto: v.auto !== false, speed: SPEEDS.includes(+v.speed) ? +v.speed : 4, mix: v.mix !== false })
     })
     return () => { live = false }
   }, [say, reset])
@@ -1703,7 +1704,7 @@ function Hero({ say, d }) {
     if (s.length && !s.some(x => x.on !== false)) return say('Show at least one slide, or delete them all to use the default banner.')
     const slides = s.map(clean)
     setBusy(true)
-    const { error } = await sb.from('site_settings').upsert({ key: 'hero', value: { slides, auto: cfg.auto, speed: cfg.speed }, updated_at: new Date().toISOString() }, { onConflict: 'key' })
+    const { error } = await sb.from('site_settings').upsert({ key: 'hero', value: { slides, auto: cfg.auto, speed: cfg.speed, mix: cfg.mix !== false }, updated_at: new Date().toISOString() }, { onConflict: 'key' })
     setBusy(false)
     if (error) return say(error.message)
     setSaved(snap(s, cfg)); say('Banner saved. It is live on the storefront.')
@@ -1716,13 +1717,14 @@ function Hero({ say, d }) {
 
   if (!s) return <div className="ctr"><i className="spin" /></div>
   const shown = s.filter(x => x.on !== false).length, issues = s.filter(issueOf).length
-  const discard = () => { const v = JSON.parse(saved); reset(v[0], { auto: v[1], speed: v[2] }); setOpen(null) }
+  const discard = () => { const v = JSON.parse(saved); reset(v[0], { auto: v[1], speed: v[2], mix: v[3] !== false }); setOpen(null) }
 
   return <div className="pg hx">
     <div className="cd hx-top">
       <div className="hx-sum"><b>Home banner</b><small className="mut">{s.length} slide{s.length === 1 ? '' : 's'} · {shown} shown{issues ? <> · <span className="er">{issues} to fix</span></> : ''}</small></div>
       <div className="hx-auto">
         <span className="ck"><button type="button" role="switch" aria-checked={cfg.auto} aria-label="Slide automatically" className={'tg' + (cfg.auto ? ' on' : '')} onClick={() => setCfg(c => ({ ...c, auto: !c.auto }))}><i /></button>Auto-slide</span>
+        <span className="ck"><button type="button" role="switch" aria-checked={cfg.mix !== false} aria-label="Slide with your products" title="A last slide with real products from your store. It makes itself." className={'tg' + (cfg.mix !== false ? ' on' : '')} onClick={() => setCfg(c => ({ ...c, mix: c.mix === false }))}><i /></button>Products slide</span>
         {cfg.auto && <div className="seg" role="radiogroup" aria-label="Seconds per slide">{SPEEDS.map(v => <button key={v} type="button" role="radio" aria-checked={cfg.speed === v} className={cfg.speed === v ? 'on' : ''} onClick={() => setCfg(c => ({ ...c, speed: v }))}>{v}s</button>)}</div>}
       </div>
       <button type="button" className="bt sm" onClick={add}><Ic n="plus" s={16} />Add slide</button>

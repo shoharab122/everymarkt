@@ -1,0 +1,74 @@
+/* Everymarkt store · big colour cards and small cards with four pictures (home page) */
+.lkb-r{margin-top:18px}
+.app .lkb-r .rail-s{display:grid;grid-auto-flow:column}
+.app .lkb-r .rail-s{gap:12px;margin:0 calc(-1 * var(--sx));padding:2px var(--sx) 10px;overflow-x:auto;scroll-snap-type:x mandatory;scroll-padding-inline:var(--sx);scrollbar-width:none;overscroll-behavior-x:contain;grid-auto-columns:clamp(196px,64vw,280px)}
+.app .lkb-r .rail-s::-webkit-scrollbar{display:none}
+
+/* ---------- big card ---------- */
+.app .lkb{position:relative;display:block;width:100%;min-width:0;aspect-ratio:300/446;padding:0;border:0;border-radius:20px;overflow:hidden;isolation:isolate;text-align:left;font:inherit;color:var(--t);cursor:pointer;scroll-snap-align:start;container-type:inline-size;background:linear-gradient(180deg,var(--a) 0,var(--b) 23%);box-shadow:var(--em-sh1);transition:transform .35s var(--em-out),box-shadow .35s var(--em-out);-webkit-tap-highlight-color:transparent}
+.app .lkb.cu,.app .lkb.no{background:linear-gradient(180deg,var(--a) 0,var(--a) 22%,var(--b) 66%)}
+.lkb-p{position:absolute;inset:auto 0 0;height:77%;overflow:hidden;z-index:0}
+.lkb-p>*{display:block;width:100%;height:100%;object-fit:cover;object-position:50% 35%}
+/* a photo with its own background: the upper edge fades into the colour of the card */
+.lkb.sc .lkb-p::after{content:'';position:absolute;inset:0 0 auto;height:22%;background:linear-gradient(180deg,var(--b),transparent)}
+.lkb.du .lkb-p::after{height:52%;background:linear-gradient(180deg,var(--b) 4%,color-mix(in srgb,var(--b) 62%,transparent) 34%,transparent)}
+/* a cut-out product: a soft light behind it and a floor under it */
+.lkb.cu::before{content:'';position:absolute;inset:0;background:radial-gradient(74% 41% at 50% 63%,#fff 0,#ffffffeb 46%,#fff0 100%),linear-gradient(180deg,#fff0 83%,#0000000f 100%)}
+.lkb .ct{position:absolute;left:7%;bottom:7.8%;width:86%;height:80.5%;object-fit:contain;object-position:50% 100%}
+.lkb.no img{position:absolute;left:14px;bottom:14px;width:calc(100% - 28px);height:83%;border-radius:14px}
+/* the letters grow with the card (cqi = 1% of its width), so the words never reach the photo; the first size is for old browsers */
+.lkb-t{position:absolute;inset:0 0 auto;z-index:1;display:grid;gap:6px;gap:2.3cqi;padding:18px 17px 0;padding:clamp(14px,7.4cqi,28px) clamp(14px,7.2cqi,28px) 0}
+.app .lkb-t b{font-size:22px;font-size:clamp(20px,10.6cqi,38px);line-height:1.04;font-weight:850;letter-spacing:-.045em;text-wrap:balance;overflow-wrap:break-word}
+.app .lkb-t small{font-size:14px;font-size:clamp(13px,5.3cqi,17px);line-height:1.25;font-weight:500;letter-spacing:-.01em;opacity:.94}
+.app .lkb:active{transform:scale(.982)}
+.app .lkb:focus-visible,.app .lkq-i:focus-visible,.app .lkq-h:focus-visible{outline:3px solid var(--em);outline-offset:3px}
+@media(hover:hover){.app .lkb:hover{box-shadow:var(--em-sh3)}.lkb-p img{transition:transform .7s var(--em-out)}.app .lkb:hover .lkb-p img{transform:scale(1.035)}.lkb .ct{transform-origin:50% 100%}}
+
+/* ---------- white cards with four pictures ---------- */
+.lkq-r{position:relative;display:grid;grid-auto-flow:column;grid-auto-columns:min(80%,330px);gap:12px;margin:16px calc(-1 * var(--sx)) 0;padding:2px var(--sx) 8px;overflow-x:auto;scroll-snap-type:x mandatory;scroll-padding-inline:var(--sx);scrollbar-width:none;overscroll-behavior-x:contain}
+.lkq-r::-webkit-scrollbar{display:none}
+.lkq{scroll-snap-align:start;min-width:0;padding:16px 14px 15px;border-radius:20px;background:#fff;box-shadow:0 0 0 1px #1c0f080d,var(--em-sh1)}
+.app .lkq-h{display:flex;align-items:flex-start;justify-content:space-between;gap:8px;width:100%;min-height:32px;margin:-2px 0 10px;padding:2px 0 0;border:0;border-radius:8px;background:none;color:var(--em-ink);text-align:left;cursor:pointer;-webkit-tap-highlight-color:transparent}
+.app .lkq-h h3{margin:0;min-width:0;font-size:20px;line-height:1.14;font-weight:850;letter-spacing:-.036em;text-wrap:balance;display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;overflow:hidden}
+.lkq-h svg{flex:none;margin-right:-4px;transition:transform .3s var(--em-out)}
+.lkq-g{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:13px 10px}
+.app .lkq-i{display:grid;align-content:start;gap:1px;min-width:0;padding:0;border:0;background:none;color:inherit;text-align:left;font:inherit;border-radius:14px;cursor:pointer;-webkit-tap-highlight-color:transparent}
+.lkq-p{position:relative;display:block;aspect-ratio:1/1;margin-bottom:6px;border-radius:14px;overflow:hidden;isolation:isolate;background:#f1eeeb;transition:transform .25s var(--em-out)}
+.lkq-p>*{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}
+.lkq-p .ct{inset:9%;width:82%;height:82%;object-fit:contain}
+/* a product on a white background stands on colour with a round shape behind it, another one on every tile */
+.lkq-p.cu{background:radial-gradient(var(--at),var(--d) 99%,transparent) var(--c)}
+.lkq-i{--at:74% 74% at 96% 100%}.lkq-i:nth-child(2){--at:66% 66% at 50% 102%}.lkq-i:nth-child(3){--at:72% 72% at 4% 6%}.lkq-i:nth-child(4){--at:78% 78% at 102% 14%}
+.h0{--c:#ffe5d2;--d:#ffceab}.h1{--c:#ffe1ea;--d:#ffc6d8}.h2{--c:#dce9ff;--d:#bcd5ff}.h3{--c:#ffeebd;--d:#ffdc7d}
+.h4{--c:#dcf4e3;--d:#b6e7c6}.h5{--c:#ebe4ff;--d:#d3c6ff}.h6{--c:#d7f2f4;--d:#aee3e8}.h7{--c:#ffe0d8;--d:#ffc1b1}
+/* cards that show all sorts of things: every tile its own colour */
+.h0 .lkq-i:nth-child(2),.h3 .lkq-i:nth-child(3){--c:#dce9ff;--d:#bcd5ff}.h0 .lkq-i:nth-child(3),.h3 .lkq-i:nth-child(2){--c:#dcf4e3;--d:#b6e7c6}.h0 .lkq-i:nth-child(4),.h3 .lkq-i:nth-child(4){--c:#ffe1ea;--d:#ffc6d8}
+.app .lkq-i b{font-size:14px;line-height:1.3;font-weight:600;letter-spacing:-.012em;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.app .lkq-i small{font-size:13px;line-height:1.3;color:var(--em-mute);font-weight:500;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.lkq-g.n3 .lkq-i:first-child{grid-column:1/-1}.lkq-g.n3 .lkq-i:first-child .lkq-p{aspect-ratio:2.07/1}
+.app .lkq-i:active .lkq-p{transform:scale(.97)}
+.wt{pointer-events:none}.wt h3{width:62%;border-radius:8px;background:#f1eeeb}
+@media(hover:hover){.lkq-p img{transition:transform .6s var(--em-out)}.lkq-i:hover .lkq-p img{transform:scale(1.045)}.lkq-i:hover b,.lkq-h:hover h3{text-decoration:underline;text-underline-offset:3px}.lkq-h:hover svg{transform:translateX(3px)}}
+/* the pictures of all cards in a row start on one line, also when one title needs two lines */
+@supports(grid-template-rows:subgrid){.lkq-r{grid-template-rows:auto auto;row-gap:0}.lkq{display:grid;grid-row:span 2;grid-template-rows:subgrid;grid-template-columns:minmax(0,1fr)}}
+
+/* ---------- tablets ---------- */
+@media(min-width:600px){
+  .lkb-r{margin-top:22px}
+  .app .lkb-r .rail-s{gap:var(--gap);grid-auto-columns:calc((100% - 2.4 * var(--gap)) / 2.6)}
+  .lkq-r{grid-auto-flow:row;grid-template-rows:none;grid-template-columns:repeat(2,minmax(0,1fr));gap:var(--gap);margin:var(--gap) 0 0;padding:0;overflow:visible}
+  .lkq{padding:18px 18px 19px;align-content:start}.app .lkq-h{margin-bottom:12px}.app .lkq-h h3{font-size:21px}.lkq-g{gap:15px 12px}
+  /* the space between two rows of cards belongs to the cards here (their two parts share it) */
+  @supports(grid-template-rows:subgrid){.lkq-r{row-gap:0;margin-bottom:calc(-1 * var(--gap))}.lkq{margin-bottom:var(--gap);row-gap:0}}
+  .lkq:last-child:nth-child(odd){display:none}
+}
+@media(min-width:820px){.app .lkb-r .rail-s{grid-auto-columns:calc((100% - 3 * var(--gap)) / 3.3)}}
+/* ---------- computers: four next to each other, arrows for the rest ---------- */
+@media(min-width:900px){.app .lkb-r .rail-s{margin:0;padding:2px 0 10px;scroll-padding-inline:0;scroll-snap-type:x proximity}.app .lkb-r .rail-a{height:84px;top:calc(50% - 46px);border-radius:14px}}
+@media(min-width:1024px){
+  .app .lkb-r .rail-s{grid-auto-columns:calc((100% - 3 * var(--gap)) / 4)}
+  .app .lkb-r.n2 .rail-s{grid-auto-columns:calc((100% - var(--gap)) / 2)}.app .lkb-r.n3 .rail-s{grid-auto-columns:calc((100% - 2 * var(--gap)) / 3)}
+  .app .lkb-r.n2 .lkb{aspect-ratio:620/446}.app .lkb-r.n3 .lkb{aspect-ratio:408/446}
+  .lkq-r{grid-template-columns:repeat(var(--n),minmax(0,1fr))}.lkq:last-child:nth-child(odd){display:grid}
+  .lkq-r.n2 .lkq-g{grid-template-columns:repeat(4,minmax(0,1fr))}.lkq-r.n2 .lkq-g.n3 .lkq-i:first-child{grid-column:span 2}
+}
