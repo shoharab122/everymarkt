@@ -42,7 +42,6 @@ const NAV = [['home', 'home', 'Home'], ['categories', 'grid', 'Categories'], ['c
 const TABS = NAV.map(n => n[0])
 const STEPS = ['Order Placed', 'Processing', 'Out for Delivery', 'Delivered']
 const PAYS = [['Cash on Delivery', 'Pay when you receive', '💵'], ['bKash', 'Send money, then enter your TrxID', '🌸']] // Nagad and card come back here when they really work: ['Nagad', 'Pay with Nagad', '🟠'], ['Debit/Credit Card', 'Visa, Mastercard', '💳']
-const OFFERS = [['A marketplace for everyone', 'Fashion. Gadgets.|Home. Groceries.', '🛡️'], ['Delivery from ৳40', 'Fast delivery|across Bangladesh', '🚚'], ['Use code SHIELD10', 'Get 10% off|your first order', '🎁']]
 const SORTS = { pop: ['Popular', (a, b) => (b.reviews || 0) - (a.reviews || 0)], new: ['Newest', (a, b) => new Date(b.created_at || 0) - new Date(a.created_at || 0)], lo: ['Price: Low → High', (a, b) => a.price - b.price], hi: ['Price: High → Low', (a, b) => b.price - a.price], rate: ['Top rated', (a, b) => (+b.rating || 0) - (+a.rating || 0) || (+b.reviews || 0) - (+a.reviews || 0)] }
 const RIPPLE = '.enav .en-tabs button,.oc,.nt-i,.store.link,.wl-skip,.wl-bars button,.bshop,.cc,.btn,.fab,.add,.cat,.card,.pay,.menu,.ib,.tabs button,.chips button,.var button,.heart,.qty button,.promo button,.social'
 const NOMOTION = typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches
@@ -470,17 +469,18 @@ const heroBg = x => {
 // Mobile: swipe left/right, tap anywhere to open the slide's link, pauses while touched, no autoplay with reduced motion.
 // The banner settings are fetched once per visit and kept on the device, so the real banner shows instantly
 // (no default banner flashing first) and going back to Home never downloads them again.
-const HERO0 = { slides: OFFERS.map(o => ({ chip: o[0], lines: o[1], emoji: o[2] })), auto: true, speed: 4 }
+// Only when there is no uploaded banner at all (or it cannot be loaded): one plain slide, without any offer or code.
+const HERO0 = { slides: [{ chip: '', lines: 'Everything|you need', emoji: '🛡️' }], auto: false, speed: 4 }
 let heroMem = null, heroAt = 0
 const ARS = { '/banner-0-commission-phone.webp': 1.6875 } // picture shape cache: width / height, shared across visits to Home
 // a saved banner from an older version (or a broken save) must never crash Home: no slides → default banner
 const okHero = h => (h && Array.isArray(h.slides) && h.slides.length && h.slides.every(x => x && typeof x === 'object') ? { ...h, slides: h.slides.map(x => ({ ...x, lines: String(x.lines ?? '') })), speed: Math.min(10, Math.max(2, +h.speed || 4)) } : null)
-// A wide banner is tiny on a phone. A slide can have its own phone picture (Admin → Home banner); the banner of December has one built in.
+// A wide banner is tiny on a phone. A slide can have its own phone picture (Admin → Home banner, imageM; 'none' = the wide one on a phone too); the banner of December has one built in.
 const PHONE = { '75570f74-99a3-4594-8310-b87379536a3e.webp': '/banner-0-commission-phone.webp' }
-const phonePic = x => x.imageM || PHONE[String(x.image).split('/').pop()] || x.image
+const phonePic = x => (x.imageM === 'none' ? x.image : x.imageM || PHONE[String(x.image).split('/').pop()] || x.image)
 const MIX = { mix: 1, lines: '' }
 // very first visit: a calm orange space in the banner's shape until the settings are here (no other banner flashing first, no jump)
-const WAIT = { slides: [{ wait: 1, lines: '', cta: '' }], auto: false, speed: 4, mix: false }
+const WAIT = { slides: [{ wait: 1, lines: '', cta: '' }], auto: false, speed: 4 }
 function BannerImpl({ shop, go, open, cats, prods }) {
   const [cfg, setCfg] = useState(() => okHero(heroMem) || okHero(readLS('pk_hero', null)) || WAIT)
   const [i, setI] = useState(0), [hold, setHold] = useState(false), [inView, setInView] = useState(true), sw = useRef(null), box = useRef(null)
@@ -495,8 +495,8 @@ function BannerImpl({ shop, go, open, cats, prods }) {
     }).catch(() => { if (on) setCfg(c => (c === WAIT ? HERO0 : c)) })
     return () => { on = false }
   }, [])
-  const small = !useWide('(min-width:600px)'), mixed = useHeroMix(prods, cfg.mix === false), ready = !!mixed
-  const list = useMemo(() => { const l = small ? cfg.slides.map(x => (x.image ? { ...x, image: phonePic(x) } : x)) : cfg.slides; return !ready ? l : cfg === HERO0 ? [MIX, ...l] : [...l, MIX] }, [cfg, small, ready])
+  const small = !useWide('(min-width:600px)'), mixed = useHeroMix(prods, cfg.products !== true), ready = !!mixed // the slide with products: only when it is switched on in Admin
+  const list = useMemo(() => { const l = small ? cfg.slides.map(x => (x.image ? { ...x, image: phonePic(x) } : x)) : cfg.slides; return ready ? [...l, MIX] : l }, [cfg, small, ready])
   const n = list.length, cur = i % n
   // Only the slides that have been on screen (and the next one) load their pictures: hidden slides cost no mobile data.
   const [seen, setSeen] = useState(() => new Set([0, 1]))

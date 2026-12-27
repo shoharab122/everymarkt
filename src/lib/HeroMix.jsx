@@ -1,6 +1,6 @@
 // Everymarkt store · the banner slide with real products: cut out of their photos and standing together on little stages.
 // It makes itself from what is live (another group on every visit) and joins the banner only when the pictures are ready,
-// so the first picture of the page never waits for it. The admin can switch it off (Home banner).
+// so the first picture of the page never waits for it. It is off until the admin switches it on (Home banner): the banner shows what the admin uploads, nothing else.
 import { useEffect, useState } from 'react'
 import { ask, have, toneOf } from './tone.js'
 import { lookOf } from './looks.js'

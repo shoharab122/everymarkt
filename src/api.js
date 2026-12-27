@@ -344,7 +344,7 @@ export async function getHeroFull() {
     const { data } = await shopDb.from('site_settings').select('value').eq('key', 'hero').maybeSingle()
     const v = data?.value || {}
     const slides = (v.slides || []).filter(x => x.on !== false && ((x.lines || '').trim() || (x.layout === 'full' && x.image))).map(x => ({ ...x, lines: String(x.lines || '').split('\n').map(l => l.trim()).filter(Boolean).join('|') }))
-    return slides.length ? { slides, auto: v.auto !== false, speed: Math.min(10, Math.max(2, Number(v.speed) || 4)), mix: v.mix !== false } : null
+    return slides.length ? { slides, auto: v.auto !== false, speed: Math.min(10, Math.max(2, Number(v.speed) || 4)), products: v.products === true } : null
   } catch { return null }
 }
 
