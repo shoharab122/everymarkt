@@ -734,6 +734,14 @@ html.adm-on body{position:fixed;inset:0;width:100%}
 /* preview card (same look as the storefront banner) */
 .hpv{position:relative;display:flex;justify-content:space-between;align-items:center;gap:8px;min-height:130px;padding:18px;border-radius:20px;overflow:hidden;color:#fff;box-shadow:0 16px 30px -14px #d9480fcc,inset 0 1.5px 0 #ffffff55}
 .hpv.full{aspect-ratio:2.4/1;min-height:0}
+/* "Picture only" slides: the same picture on a computer, a tablet and a phone */
+.hscr{display:grid;grid-template-columns:1.62fr 1fr;gap:10px 12px;align-items:end}.hscr figure{margin:0;display:grid;gap:4px}.hscr .sC{grid-column:1/-1}
+.hscr figure>div{position:relative;overflow:hidden;border-radius:10px;background:#efe9e5;box-shadow:0 0 0 1px #1c0f0814,0 10px 22px -14px #1c0f0880}.hscr .sC>div{border-radius:14px}
+.hscr img{position:absolute;inset:0;width:100%;height:100%}.hscr img.bl{object-fit:cover;filter:blur(14px);transform:scale(1.2)}
+.hscr figcaption{font-size:.72rem;font-weight:600;color:var(--mut,#75695f);text-align:center}
+.hcut{display:grid;grid-template-columns:132px minmax(0,1fr);gap:12px;align-items:center;margin-top:10px;padding:12px;border-radius:14px;background:#faf6f3}
+.hcut-p{aspect-ratio:1.5;border-radius:10px;background-color:#eee;background-repeat:no-repeat;box-shadow:0 0 0 1px #1c0f0814}
+.hcut>div:last-child{display:grid;gap:6px;justify-items:start;min-width:0}.hcut b{font-size:.88rem}.hcut input{width:100%;accent-color:#f05722}
 .hpv-t{display:grid;min-width:0;font-weight:800;font-size:1.05rem;line-height:1.2}
 .hpv-t span{overflow-wrap:anywhere}.hpv-t small{font-size:.66rem;letter-spacing:.08em;text-transform:uppercase;opacity:.85;margin-bottom:2px}
 .hpv-t em{font-style:normal;font-weight:500;font-size:.72rem;opacity:.9;margin-top:3px}

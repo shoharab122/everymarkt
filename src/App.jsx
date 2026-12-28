@@ -19,6 +19,7 @@ import { blend, createMixer, kindOf } from './lib/mix.js'
 import { inLook, looks } from './lib/looks.js'
 import { BigCard, SmallCard, WaitCards } from './lib/LookCards.jsx'
 import { HeroMix, useHeroMix } from './lib/HeroMix.jsx'
+import { about, boxShape, fills, imgSet, phoneOf } from './lib/heroPic.js'
 import './lib/hero.css'
 
 const taka = n => '৳' + Math.round(n).toLocaleString()
@@ -472,18 +473,16 @@ const heroBg = x => {
 // Only when there is no uploaded banner at all (or it cannot be loaded): one plain slide, without any offer or code.
 const HERO0 = { slides: [{ chip: '', lines: 'Everything|you need', emoji: '🛡️' }], auto: false, speed: 4 }
 let heroMem = null, heroAt = 0
-const ARS = { '/banner-0-commission-phone.webp': 1.6875 } // picture shape cache: width / height, shared across visits to Home
+const ARS = {} // measured shapes (width / height) of pictures the settings say nothing about
 // a saved banner from an older version (or a broken save) must never crash Home: no slides → default banner
 const okHero = h => (h && Array.isArray(h.slides) && h.slides.length && h.slides.every(x => x && typeof x === 'object') ? { ...h, slides: h.slides.map(x => ({ ...x, lines: String(x.lines ?? '') })), speed: Math.min(10, Math.max(2, +h.speed || 4)) } : null)
-// A wide banner is tiny on a phone. A slide can have its own phone picture (Admin → Home banner, imageM; 'none' = the wide one on a phone too); the banner of December has one built in.
-const PHONE = { '75570f74-99a3-4594-8310-b87379536a3e.webp': '/banner-0-commission-phone.webp' }
-const phonePic = x => (x.imageM === 'none' ? x.image : x.imageM || PHONE[String(x.image).split('/').pop()] || x.image)
 const MIX = { mix: 1, lines: '' }
 // very first visit: a calm orange space in the banner's shape until the settings are here (no other banner flashing first, no jump)
 const WAIT = { slides: [{ wait: 1, lines: '', cta: '' }], auto: false, speed: 4 }
 function BannerImpl({ shop, go, open, cats, prods }) {
   const [cfg, setCfg] = useState(() => okHero(heroMem) || okHero(readLS('pk_hero', null)) || WAIT)
-  const [i, setI] = useState(0), [hold, setHold] = useState(false), [inView, setInView] = useState(true), sw = useRef(null), box = useRef(null)
+  // mv: the slide on screen, the one that just left, the direction (1 = to the next one)
+  const [mv, setMv] = useState({ cur: 0, was: -1, d: 1 }), [side, setSide] = useState(0), [hold, setHold] = useState(false), [inView, setInView] = useState(true), sw = useRef(null), box = useRef(null)
   const cfgR = useRef(cfg); cfgR.current = cfg
   useEffect(() => {
     if (heroMem && Date.now() - heroAt < 120000) return
@@ -491,27 +490,28 @@ function BannerImpl({ shop, go, open, cats, prods }) {
     api.getHeroFull().then(h => {
       heroAt = Date.now(); const v = okHero(h) || HERO0; heroMem = v
       if (h) writeLS('pk_hero', h); else try { localStorage.removeItem('pk_hero') } catch { /* storage unavailable */ }
-      if (on && JSON.stringify(cfgR.current) !== JSON.stringify(v)) { setCfg(v); setI(0) }
+      if (on && JSON.stringify(cfgR.current) !== JSON.stringify(v)) { setCfg(v); setMv({ cur: 0, was: -1, d: 1 }) }
     }).catch(() => { if (on) setCfg(c => (c === WAIT ? HERO0 : c)) })
     return () => { on = false }
   }, [])
   const small = !useWide('(min-width:600px)'), mixed = useHeroMix(prods, cfg.products !== true), ready = !!mixed // the slide with products: only when it is switched on in Admin
-  const list = useMemo(() => { const l = small ? cfg.slides.map(x => (x.image ? { ...x, image: phonePic(x) } : x)) : cfg.slides; return ready ? [...l, MIX] : l }, [cfg, small, ready])
-  const n = list.length, cur = i % n
-  // Only the slides that have been on screen (and the next one) load their pictures: hidden slides cost no mobile data.
-  const [seen, setSeen] = useState(() => new Set([0, 1]))
-  useEffect(() => { const nx = (cur + 1) % n; setSeen(s => (s.has(cur) && s.has(nx) ? s : new Set([...s, cur, nx]))) }, [cur, n])
-  useEffect(() => { setSeen(new Set([0, 1])) }, [list])
-  // Picture shapes: a wide (landscape) picture next to text never fits on a phone, so it is shown as a whole-picture slide instead.
-  const [ars, setArs] = useState(() => ({ ...ARS }))
-  // Every picture slide is measured (the ones on screen first), so the banner can take the picture's real shape
-  // and show the whole picture on any screen. The banner height comes from its tallest slide, so it never jumps.
+  const list = useMemo(() => { const l = small ? cfg.slides.map(x => (x.image ? { ...x, image: phoneOf(x) } : x)) : cfg.slides; return ready ? [...l, MIX] : l }, [cfg, small, ready])
+  const n = list.length, cur = mv.cur % n, el = () => box.current?.firstChild
+  const to = (k, d) => setMv(m => { const c = ((k % n) + n) % n; return c === m.cur % n ? m : { cur: c, was: m.cur % n, d } })
+  // The first picture has the line for itself; the next one follows when it is there. Slides nobody looked at cost no mobile data.
+  const [seen, setSeen] = useState(() => new Set([0])), [warm, setWarm] = useState(false), done = useRef(new Set())
+  useEffect(() => { const t = setTimeout(() => setWarm(true), 2500); return () => clearTimeout(t) }, [])
+  useEffect(() => { const nx = (cur + 1) % n; setSeen(s => (s.has(cur) && (!warm || s.has(nx)) ? s : new Set(warm ? [...s, cur, nx] : [...s, cur]))) }, [cur, n, warm])
+  useEffect(() => { setSeen(new Set([0])); done.current = new Set() }, [list])
+  const got = k => { done.current.add(k); if (k === 0) setWarm(true) }
+  // Picture shapes are saved with the banner. Only older pictures without a saved shape are measured (a wide one beside text is shown whole).
+  const [ars, setArs] = useState(() => ({ ...ARS })), px = cfg.px, shapeOf = x => (x.image ? about(x.image, px)?.r || ars[x.image] : undefined)
   const [later, setLater] = useState(false)
   useEffect(() => { const t = setTimeout(() => setLater(true), 1500); return () => clearTimeout(t) }, [])
   useEffect(() => {
     let on = true
     list.forEach((x, k) => {
-      if ((!seen.has(k) && !later) || !x.image || ARS[x.image] !== undefined) return
+      if ((!seen.has(k) && !later) || !x.image || about(x.image, px)?.r || ARS[x.image] !== undefined) return
       const im = new Image(), done = v => { ARS[x.image] = v; if (on) setArs(a => (a[x.image] === v ? a : { ...a, [x.image]: v })) }
       im.decoding = 'async'
       im.onload = () => done((im.naturalWidth || 1) / (im.naturalHeight || 1))
@@ -519,7 +519,7 @@ function BannerImpl({ shop, go, open, cats, prods }) {
       im.src = x.image
     })
     return () => { on = false }
-  }, [list, seen, later])
+  }, [list, seen, later, px])
   // autoplay stops while the banner is scrolled off screen or the tab is hidden (no work nobody can see)
   useEffect(() => {
     const el = box.current; if (!el || typeof IntersectionObserver === 'undefined') return
@@ -529,50 +529,65 @@ function BannerImpl({ shop, go, open, cats, prods }) {
   const reduce = NOMOTION
   useEffect(() => {
     if (!cfg.auto || n < 2 || hold || reduce || !inView) return
-    const t = setTimeout(() => { if (!document.hidden) setI(x => (x + 1) % n) }, cfg.speed * 1000)
+    // the next slide comes when its picture is there (at most 6 seconds later): never an empty banner on a slow line
+    let t, late = 0; const nx = (cur + 1) % n, tick = () => { if (document.hidden || (list[nx]?.image && !done.current.has(nx) && late++ < 20)) t = setTimeout(tick, 300); else to(nx, 1) }
+    t = setTimeout(tick, cfg.speed * 1000)
     return () => clearTimeout(t)
-  }, [i, n, cfg.auto, cfg.speed, hold, reduce, inView])
+  }, [cur, n, list, cfg.auto, cfg.speed, hold, reduce, inView]) // eslint-disable-line react-hooks/exhaustive-deps
   const live = x => x.cta !== '' || !!x.link
   const act = x => {
     if (x.mix) return go('search', { q: '', sort: 'rel', quiet: 1 })
     const l = String(x.link || '')
     if (l.startsWith('cat:')) { const c = (cats || []).find(c => String(c.id) === l.slice(4)); if (c) return go('category', { c }) }
     else if (l.startsWith('prod:')) { const p = (prods || []).find(p => String(p.id) === l.slice(5)); if (p) return open(p) }
-    else if (l.startsWith('url:')) { if (/^https?:\/\//i.test(l.slice(4))) return void window.open(l.slice(4), '_blank', 'noopener,noreferrer') }
+    else if (l.startsWith('url:')) { const u = l.slice(4); if (/^https?:\/\//i.test(u)) { let own = false; try { own = new URL(u).hostname.replace(/^www\./, '') === location.hostname.replace(/^www\./, '') } catch { /* not a link */ } return void (own ? location.assign(u) : window.open(u, '_blank', 'noopener,noreferrer')) } }
     shop('categories')
   }
-  const down = e => { sw.current = { x: e.clientX, y: e.clientY, m: false }; setHold(true) }
-  const move = e => { const s = sw.current; if (s && (Math.abs(e.clientX - s.x) > 8 || Math.abs(e.clientY - s.y) > 8)) s.m = true }
-  const up = e => {
-    setHold(false); const s = sw.current; if (!s) return
+  // Swiping: the slide follows the finger (only a CSS variable changes, React does not work during the move), its neighbour comes along.
+  const drag = v => el()?.style.setProperty('--dx', v + 'px')
+  const down = e => { if (e.button) return; clearTimeout(sw.t); sw.current = { x: e.clientX, y: e.clientY, m: false, h: null, dx: 0, at: e.timeStamp, w: el()?.clientWidth || 300 }; setHold(true) }
+  const move = e => {
+    const s = sw.current; if (!s || s.up) return
     const dx = e.clientX - s.x, dy = e.clientY - s.y
-    if (s.m && n > 1 && Math.abs(dx) > 40 && Math.abs(dx) > Math.abs(dy) * 1.3) setI(k => (k % n + (dx < 0 ? 1 : -1) + n) % n)
+    if (Math.abs(dx) > 8 || Math.abs(dy) > 8) s.m = true
+    if (s.h === null && s.m) { s.h = n > 1 && Math.abs(dx) > Math.abs(dy); if (s.h) { el()?.classList.add('drag'); try { el()?.setPointerCapture(e.pointerId) } catch { /* the pointer is gone */ } setSeen(q => (q.has((cur + 1) % n) && q.has((cur - 1 + n) % n) ? q : new Set([...q, (cur + 1) % n, (cur - 1 + n) % n]))) } }
+    if (!s.h) return
+    s.dx = Math.max(-s.w, Math.min(s.w, dx)); drag(s.dx); const d = dx < 0 ? 1 : -1; if (s.d !== d) { s.d = d; setSide(d) }
   }
+  const up = (e, off) => {
+    setHold(false); const s = sw.current; if (!s || s.up) return; s.up = true; setTimeout(() => { s.m = false }, 60); if (!s.h) return
+    const fast = Math.abs(s.dx) / Math.max(1, e.timeStamp - s.at) > .45, go = !off && (Math.abs(s.dx) > Math.min(80, s.w * .22) || (fast && Math.abs(s.dx) > 24)), b = el()
+    b?.classList.remove('drag')
+    if (go) { b?.style.setProperty('--d0', s.dx + 'px'); drag(0); setSide(0); to(cur + s.d, s.d) } else { drag(0); sw.t = setTimeout(() => setSide(0), 320) }
+  }
+  const step = d => { el()?.style.setProperty('--d0', '0px'); to(cur + d, d) }
   const x0 = list[cur]
-  const arOf = x => { const a = x.image ? ars[x.image] || (small ? 1.6875 : 3.3256) : 0; return a ? { '--ar': Math.min(4, Math.max(.8, a)).toFixed(3) } : undefined }
+  // one shape for all slides (heroPic.js), known before the first picture is loaded: the page never jumps
+  const box1 = boxShape(list.filter(x => x.image && (x.layout === 'full' || x.layout === 'cover' || shapeOf(x) >= 1.25)).map(x => shapeOf(x) || (small ? 1.5 : 3.2)), small)
+  const pic = (x, k, cls, alt) => <img className={cls} alt={alt} {...imgSet(x.image, px, small)} src={x.image} decoding="async" draggable="false" onLoad={() => got(k)} onError={() => got(k)} {...fp(k === 0 ? 'high' : undefined)} />
+  const cl = k => (k === cur ? ' on' + (mv.was >= 0 ? ' in' : '') : k === mv.was % n && mv.was >= 0 && !side ? ' was' : '') + (side && k === ((cur + side) % n + n) % n && k !== cur ? ' nb' : '')
   return <div className="bw" ref={box} role="region" aria-roledescription="carousel" aria-label="Offers">
-    <div className={'banner hb' + (live(x0) ? ' lk' : '')} onPointerDown={down} onPointerMove={move} onPointerUp={up} onPointerCancel={e => { if (sw.current) sw.current.m = true; setHold(false) }} onClick={() => { if (!sw.current?.m && live(x0)) act(x0) }}>
+    <div className={'banner hb' + (live(x0) ? ' lk' : '')} style={{ '--ar': box1.toFixed(3), '--d': mv.d, '--nb': side }} onPointerDown={down} onPointerMove={move} onPointerUp={up} onPointerCancel={e => { if (sw.current) sw.current.m = true; up(e, true) }} onPointerLeave={e => { if (sw.current && !sw.current.up && !sw.current.h) up(e, true) }} onClick={() => { if (!sw.current?.m && live(x0)) act(x0) }}>
       {list.map((x, k) => {
         if (x.wait) return <div key="wait" className="bs full on wt" aria-hidden="true" />
-        if (x.mix) return <div key="mix" className={'bs mx' + (k === cur ? ' on' : '')} aria-hidden={k !== cur} aria-label={`Slide ${k + 1} of ${n}`}><HeroMix items={mixed} on={k === cur} go={() => act(x)} /></div>
-        const cov = x.layout === 'cover' && !!x.image, art = x.image || x.emoji || '🛡️', btn = x.cta === undefined ? 'Shop Now' : x.cta
-        // "Picture only": the whole picture is always visible (never cropped); a blurred copy fills any spare space
-        const wide = !!x.image && x.layout !== 'cover' && (x.layout === 'full' || ars[x.image] >= 1.25)
-        const ld = seen.has(k), pr = k === 0 ? 'high' : undefined
-        if (wide) return <div key={k} className={'bs full' + (k === cur ? ' on' : '')} style={{ background: heroBg(x), ...arOf(x) }} aria-hidden={k !== cur} aria-label={`Slide ${k + 1} of ${n}`}>
-          {ld && <><img className="bfull-bg" src={x.image} alt="" aria-hidden="true" decoding="async" draggable="false" />
-          <img className="bfull" src={x.image} alt="Special offer" decoding="async" draggable="false" {...fp(pr)} /></>}
+        if (x.mix) return <div key="mix" className={'bs mx' + cl(k)} aria-hidden={k !== cur} aria-label={`Slide ${k + 1} of ${n}`}><HeroMix items={mixed} on={k === cur} go={() => act(x)} /></div>
+        const r = shapeOf(x), cov = x.layout === 'cover' && !!x.image, art = x.image || x.emoji || '🛡️', btn = x.cta === undefined ? 'Shop Now' : x.cta
+        // A picture fills the banner when its shape is close to it (at most a small edge is cut). Otherwise all of it is shown, on a blurred copy.
+        const wide = !!x.image && x.layout !== 'cover' && (x.layout === 'full' || r >= 1.25), fit = !r || fills(r, box1)
+        const ld = seen.has(k)
+        if (wide) return <div key={k} className={'bs full' + (fit ? ' fit' : '') + cl(k)} style={{ background: heroBg(x) }} aria-hidden={k !== cur} aria-label={`Slide ${k + 1} of ${n}`}>
+          {ld && <>{!fit && <img className="bfull-bg" {...imgSet(x.image, px, small)} src={x.image} alt="" aria-hidden="true" decoding="async" draggable="false" />}{pic(x, k, 'bfull', 'Special offer')}</>}
         </div>
-        return <div key={k} className={'bs' + (k === cur ? ' on' : '') + (cov ? ' cov' : '') + (!cov && x.image ? ' pic' : '') + (x.tone === 'dark' ? ' dk' : '')} style={{ background: heroBg(x), ...(cov ? arOf(x) : null) }} aria-hidden={k !== cur} aria-label={`Slide ${k + 1} of ${n}`}>
-          {cov && ld && <><img className="bfull-bg" src={x.image} alt="" aria-hidden="true" decoding="async" draggable="false" /><img className="bcov" src={x.image} alt="" decoding="async" draggable="false" {...fp(pr)} /></>}
+        return <div key={k} className={'bs' + (cov ? ' cov' + (fit ? ' fit' : '') : '') + (!cov && x.image ? ' pic' : '') + (x.tone === 'dark' ? ' dk' : '') + cl(k)} style={{ background: heroBg(x) }} aria-hidden={k !== cur} aria-label={`Slide ${k + 1} of ${n}`}>
+          {cov && ld && <>{!fit && <img className="bfull-bg" {...imgSet(x.image, px, small)} src={x.image} alt="" aria-hidden="true" decoding="async" draggable="false" />}{pic(x, k, 'bcov', '')}</>}
           <div className="bt">{x.chip && <span className="bchip">{x.chip}</span>}<h3>{x.lines.split('|').map((l, j) => <span key={j}>{l}</span>)}</h3>{x.sub && <p className="bsub">{x.sub}</p>}
-            {btn && <button type="button" className="bshop" tabIndex={k === cur ? 0 : -1} onClick={e => { e.stopPropagation(); act(x) }}>{btn}<i>↗</i></button>}</div>
-          {!cov && (x.image ? (ars[x.image] === undefined || !ld ? null : <img className="bart" src={x.image} alt="" decoding="async" draggable="false" {...fp(pr)} />) : <div className="be"><Glyph v={art} /></div>)}
+            {btn && <button type="button" className="bshop" tabIndex={k === cur ? 0 : -1} onClick={e => { e.stopPropagation(); if (!sw.current?.m) act(x) }}>{btn}<i>↗</i></button>}</div>
+          {!cov && (x.image ? (!r || !ld ? null : pic(x, k, 'bart', '')) : <div className="be"><Glyph v={art} /></div>)}
         </div>
       })}
     </div>
-    {n > 1 && <div className="bd">{list.map((_, k) => <button key={k} type="button" aria-label={`Show slide ${k + 1}`} aria-current={k === cur} className={k === cur ? 'on' : ''} onClick={() => setI(k)} />)}</div>}
-    {n > 1 && <><button type="button" className="hx-a l" aria-label="Previous slide" onClick={() => setI((cur - 1 + n) % n)}><Icon n="back" /></button><button type="button" className="hx-a r" aria-label="Next slide" onClick={() => setI((cur + 1) % n)}><Icon n="chev" /></button></>}
+    {n > 1 && <div className="bd">{list.map((_, k) => <button key={k} type="button" aria-label={`Show slide ${k + 1}`} aria-current={k === cur} className={k === cur ? 'on' : ''} onClick={() => { el()?.style.setProperty('--d0', '0px'); to(k, k > cur ? 1 : -1) }} />)}</div>}
+    {n > 1 && <><button type="button" className="hx-a l" aria-label="Previous slide" onClick={() => step(-1)}><Icon n="back" /></button><button type="button" className="hx-a r" aria-label="Next slide" onClick={() => step(1)}><Icon n="chev" /></button></>}
   </div>
 }
 

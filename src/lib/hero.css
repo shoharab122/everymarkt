@@ -4,7 +4,26 @@
 .app .hm2 .hm-hero .bw{position:relative;margin:0}
 .app .hm-hero .banner{box-shadow:0 0 0 1px #ffffff38,0 18px 36px -20px #7a2606a6}
 /* first visit: the space of the banner while its settings load */
-.app .bw .banner.hb>.bs.wt{--ar:1.6875;background:linear-gradient(112deg,#e84d10,#f97338 60%,#ff8f57)}@media(min-width:600px){.app .bw .banner.hb>.bs.wt{--ar:3.3256}}
+.app .bw .banner.hb>.bs.wt{background:linear-gradient(112deg,#e84d10,#f97338 60%,#ff8f57)}
+
+/* One shape for the whole banner (--ar, from heroPic.js), the same on every slide. Tall enough for a big screen, never taller than most of a small one. */
+.app .bw .banner.hb{--hmax:min(84cqw,400px);--box:min(calc(100cqw / var(--ar,1.5)),var(--hmax));isolation:isolate;touch-action:pan-y pinch-zoom}
+@media(min-width:600px){.app .bw .banner.hb{--hmax:clamp(230px,62vh,520px)}}
+.app .bw .banner.hb>.bs.full,.app .bw .banner.hb>.bs.cov{min-height:var(--box)}
+.app .bw .bs.fit .bfull,.app .bw .bs.fit .bcov{object-fit:cover}
+
+/* Slides move sideways and follow the finger. Only transform changes, so it stays smooth on slow phones. */
+.app .bw .banner.hb>.bs{opacity:1;visibility:hidden;transition:none;transform:none;backface-visibility:hidden}
+.app .bw .banner.hb>.bs.on,.app .bw .banner.hb>.bs.nb{visibility:visible;transition:transform .3s cubic-bezier(.22,.8,.28,1)}
+.app .bw .banner.hb>.bs.on{transform:translate3d(var(--dx,0px),0,0)}
+.app .bw .banner.hb>.bs.nb{transform:translate3d(calc(var(--nb) * 100% + var(--dx,0px)),0,0)}
+.app .bw .banner.hb.drag>.bs{transition:none;animation:none}
+.app .bw .banner.hb:not(.drag)>.bs.in{animation:hxin .46s cubic-bezier(.22,.8,.28,1) backwards}
+.app .bw .banner.hb:not(.drag)>.bs.was{animation:hxout .46s cubic-bezier(.22,.8,.28,1)}
+.app .bw .bs.on .bt{animation:none}
+@keyframes hxin{from{transform:translate3d(calc(var(--d) * 100% + var(--d0,0px)),0,0)}}
+@keyframes hxout{from{visibility:visible;transform:translate3d(var(--d0,0px),0,0)}to{visibility:visible;transform:translate3d(calc(var(--d) * -100%),0,0)}}
+@media(prefers-reduced-motion:reduce){.app .bw .banner.hb>.bs,.app .bw .banner.hb>.bs.in,.app .bw .banner.hb>.bs.was{animation:none!important;transition:none!important}}
 /* a signed-in customer: the greeting belongs to the orange header */
 .app .hm2 .hm-hi2{margin:0 calc(-1 * var(--sx));padding:0 var(--sx) 10px;background:var(--em);color:#ffffffe6}.app .hm2 .hm-hi2 b{color:#fff}
 
@@ -14,9 +33,10 @@
 .app .hm-hero .bw .bd button::before{width:6px;height:6px;background:#ffffff9c}
 .app .hm-hero .bw .bd button.on{width:26px}.app .hm-hero .bw .bd button.on::before{width:18px;background:#fff}
 .app .hx-a{display:none}
+/* half outside the picture: they never cover the words of a banner */
 @media(min-width:900px) and (hover:hover){
-  .app .hx-a{position:absolute;z-index:2;top:50%;display:grid;place-items:center;width:38px;height:76px;padding:0;border:0;border-radius:0 14px 14px 0;background:#fff;color:var(--em-ink);box-shadow:var(--em-sh2);opacity:0;transform:translateY(-50%);transition:opacity .2s;cursor:pointer}
-  .app .hx-a.l{left:0}.app .hx-a.r{right:0;border-radius:14px 0 0 14px}.bw:hover .hx-a,.app .hx-a:focus-visible{opacity:1}.app .hx-a:hover{color:var(--em)}
+  .app .hx-a{position:absolute;z-index:3;top:50%;display:grid;place-items:center;width:44px;height:44px;margin-top:-22px;padding:0;border:0;border-radius:50%;background:#fff;color:var(--em-ink);box-shadow:0 0 0 1px #1c0f0814,0 6px 18px -6px #1c0f0859;opacity:0;transition:opacity .2s,transform .2s var(--em-out),color .2s;cursor:pointer}
+  .app .hx-a.l{left:-22px}.app .hx-a.r{right:-22px}.bw:hover .hx-a,.app .hx-a:focus-visible{opacity:1}.app .hx-a:hover{color:var(--em);transform:scale(1.06)}
 }
 
 /* "beside text" slides: the picture stands at the right again (a rule for product photos had pushed it over the words) */

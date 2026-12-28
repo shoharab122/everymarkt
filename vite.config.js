@@ -42,8 +42,8 @@ const ALLOWED_HOSTS = [
 
 // The shop opens faster: with the page itself, the server already names the files the shop needs, so the browser fetches them
 // at the same time instead of one after another. Written into dist/_headers for "/" only (not for sellers, riders or admin).
-const earlyShop = () => ({
-  name: 'early-shop', apply: 'build',
+const earlyShop = () => { let env = {}; return {
+  name: 'early-shop', apply: 'build', configResolved(c) { env = c.env || {} },
   writeBundle(o, bundle) {
     try {
       const all = Object.values(bundle).filter(f => f.type === 'chunk'), shop = all.find(f => /\/src\/App\.jsx$/.test(String(f.facadeModuleId).replace(/\\/g, '/'))), entry = all.find(f => f.isEntry)
@@ -51,10 +51,12 @@ const earlyShop = () => ({
       const js = new Set(), css = new Set(), add = n => { const f = bundle[n]; if (!f || js.has(n)) return; js.add(n); f.viteMetadata?.importedCss?.forEach(c => css.add(c)); f.imports.forEach(add) }
       add(entry.fileName); add(shop.fileName)
       const link = [...[...css].map(c => `</${c}>; rel=preload; as=style; crossorigin`), ...[...js].map(c => `</${c}>; rel=modulepreload; crossorigin`)].join(', ')
-      if (link.length < 1900) appendFileSync(file, `\n/\n  Link: ${link}\n`)
+      // the banner settings too (same address as in src/lib/heroEarly.js), on a line of their own
+      const u = env.VITE_SUPABASE_URL, k = env.VITE_SUPABASE_ANON_KEY, hero = u && k ? `\n  Link: <${u}/rest/v1/site_settings?select=value&key=eq.hero&apikey=${encodeURIComponent(k)}>; rel=preload; as=fetch; crossorigin` : ''
+      if (link.length < 1900) appendFileSync(file, `\n/\n  Link: ${link}${hero}\n`)
     } catch (e) { console.warn('early-shop skipped:', e.message) } // only a speed-up: the build never fails because of it
   },
-})
+} }
 
 export default defineConfig({
   plugins: [react(), earlyShop()],

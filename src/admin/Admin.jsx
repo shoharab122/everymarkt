@@ -14,6 +14,7 @@ async function updateOrder(id, patch) {
   return { error }
 }
 import { LiveMap } from '../lib/LiveMap.jsx'
+import { about, boxShape, fills, phoneOf, readyPhone, SHAPE } from '../lib/heroPic.js'
 import { TypePicker, OptionsEditor, TextEditor, DetailsEditor, usesOptions, totalStock } from '../lib/ProductFields.jsx'
 import { startExtras, packExtras, guessType, axesFor, updateWithOptions, optionsKept, NEEDS_SQL } from '../lib/catalog.js'
 import { hasOpts, tracked } from '../lib/options.js'
@@ -135,6 +136,31 @@ async function upload(file, folder) {
   return sb.storage.from('media').getPublicUrl(path).data.publicUrl
 }
 
+// Banner pictures: every picture is saved in a few sizes, so a phone downloads a small file and a big screen a sharp one.
+// PXS remembers what exists: { [address]: { r: width / height, w: its width, s: [smaller widths] } }. It is saved with the banner.
+const PXS = {}, HERO_W = [1600, 1280, 750]
+async function encode(bmp, w, h) {
+  const c = document.createElement('canvas'); c.width = w; c.height = h; const x = c.getContext('2d'), enc = (t, q) => new Promise(res => c.toBlob(res, t, q))
+  x.imageSmoothingQuality = 'high'; x.drawImage(bmp, 0, 0, w, h); let b = await enc('image/webp', .84)
+  if (!b?.size || b.type !== 'image/webp') { x.globalCompositeOperation = 'destination-over'; x.fillStyle = '#fff'; x.fillRect(0, 0, w, h); b = await enc('image/jpeg', .86) }
+  return b
+}
+const urlPath = u => (String(u).includes('/public/media/hero/') ? 'hero/' + String(u).split('/public/media/hero/')[1].split('?')[0] : '')
+async function heroSizes(u, src) {
+  if (PXS[u]?.s) return
+  try {
+    const path = urlPath(u); if (!path) return
+    const bmp = await createImageBitmap(src || await fetch(u, { signal: AbortSignal.timeout?.(25000) }).then(r => (r.ok ? r.blob() : Promise.reject(new Error('picture'))))), W = bmp.width, H = bmp.height, type = /\.webp$/.test(path) ? 'image/webp' : 'image/jpeg', s = []
+    for (const w of HERO_W.filter(w => w < W * .92)) {
+      const b = await encode(bmp, w, Math.max(1, Math.round(H * w / W))); if (b?.type !== type) continue // this device cannot write the same format: the big file is used
+      const { error } = await sb.storage.from('media').upload(path.replace(/(\.\w+)$/, `-${w}$1`), b, { contentType: b.type, cacheControl: '31536000' })
+      if (!error || /exist|duplicate/i.test(error.message || '')) s.push(w)
+    }
+    bmp.close?.(); PXS[u] = { r: Math.round(W / H * 1000) / 1000, w: W, s: s.reverse() }
+  } catch { /* the banner works without the extra sizes */ }
+}
+async function uploadHero(file) { const u = await upload(file, 'hero'); await heroSizes(u); return u }
+
 // Photos of a new product in a seller's shop: up to 4, the first is the cover. They go in the seller's own folder, so the seller can edit the product later.
 async function uploadFor(shop, file) {
   try { return await upload(file, 'shops/' + shop) } catch (e) { if (!/row-level|policy|unauthori|not allowed|permission/i.test(e.message || '')) throw e }
@@ -159,9 +185,9 @@ function Modal({ title, onClose, children, footer, cls = '' }) {
   const host = useMemo(() => document.querySelector('.adm') || document.body, [])
   return createPortal(<div className={'mb ' + cls} onMouseDown={e => e.target === e.currentTarget && onClose()}><div className="md" role="dialog" aria-modal="true" aria-label={title}><div className="mh"><b>{title}</b><button className="x" aria-label="Close" onClick={onClose}><Ic n="close" s={18} /></button></div><div className="mc">{children}</div>{footer && <div className="mf">{footer}</div>}</div></div>, host)
 }
-function Img({ value, onChange, folder, say, onBusy, wide }) {
+function Img({ value, onChange, folder, say, onBusy, wide, up }) {
   const [b, setB] = useState(false)
-  const pick = async e => { const f = e.target.files[0]; e.target.value = ''; if (!f) return; setB(true); onBusy?.(true); try { onChange(await upload(f, folder)) } catch (x) { say(x.message || 'Upload failed') } setB(false); onBusy?.(false) }
+  const pick = async e => { const f = e.target.files[0]; e.target.value = ''; if (!f) return; setB(true); onBusy?.(true); try { onChange(up ? await up(f) : await upload(f, folder)) } catch (x) { say(x.message || 'Upload failed') } setB(false); onBusy?.(false) }
   return <div className={'img' + (wide ? ' wide' : '')}>{value ? <img src={value} alt="" /> : <span>No image</span>}<div><label className="bt g sm">{b ? 'Uploading…' : value ? 'Replace image' : 'Upload image'}<input type="file" accept="image/*" hidden onChange={pick} /></label>{value && <button className="bt g sm" onClick={() => onChange('')}>Remove</button>}</div></div>
 }
 
@@ -1556,9 +1582,29 @@ const SPEEDS = [3, 4, 5, 6, 8, 10]
 const LAYOUTS = [['side', 'Beside text'], ['cover', 'Behind text'], ['full', 'Picture only']]
 const SLIDE0 = { chip: '', lines: '', sub: '', emoji: '', image: '', on: true, cta: 'Shop Now', link: '', bg: 'purple', c1: '#1c1612', c2: '#ff7a3d', layout: 'side', tone: 'light' }
 const DEF = [{ ...SLIDE0, lines: 'Everything\nyou need', emoji: '🛡️' }]
-// The banner of December came with a ready phone version: it is shown here like any other phone picture, so it can be replaced or removed.
-const READY = { '75570f74-99a3-4594-8310-b87379536a3e.webp': '/banner-0-commission-phone.webp' }
-const withPhone = x => (x.imageM || !x.image ? x : { ...x, imageM: READY[String(x.image).split('/').pop()] || '' })
+// Two banners came with a ready phone version: it is shown here like any other phone picture, so it can be replaced or removed.
+const withPhone = x => (x.imageM || !x.image ? x : { ...x, imageM: readyPhone(x.image) })
+const usedPics = s => [...new Set(s.filter(x => x.on !== false).flatMap(x => [x.image, x.imageM === 'none' ? '' : x.imageM]).filter(u => u && urlPath(u)))]
+
+// How a "Picture only" slide looks on every kind of screen: the same rule as in the store (lib/heroPic.js)
+const SCREENS = [['Computer', false], ['Tablet', false], ['Phone', true]]
+const Screens = memo(function Screens({ x, shapes }) {
+  return <div className="hscr">{SCREENS.map(([l, ph]) => { const u = ph ? phoneOf(x) : x.image, r = about(u, PXS)?.r || shapes[u] || SHAPE.wide, box = shapes[ph ? 'phone' : 'wide'], ok = fills(r, box); return <figure key={l} className={'s' + l[0]}><div style={{ aspectRatio: box }}>{!ok && <img className="bl" src={u} alt="" />}<img src={u} alt={l + ' view'} style={{ objectFit: ok ? 'cover' : 'contain' }} loading="lazy" decoding="async" /></div><figcaption>{l}</figcaption></figure> })}</div>
+})
+// Cut a phone picture out of the wide one: choose the part, see it at once, done.
+function PhoneCut({ u, r, say, onDone }) {
+  const [at, setAt] = useState(0), [b, setB] = useState(false)
+  const go = async () => {
+    setB(true)
+    try {
+      const bmp = await createImageBitmap(await fetch(u).then(q => q.blob())), w = Math.min(bmp.width, bmp.height * SHAPE.phone), c = document.createElement('canvas'), k = Math.min(1, 1080 / w)
+      c.width = Math.round(w * k); c.height = Math.round(bmp.height * k); const g = c.getContext('2d'); g.imageSmoothingQuality = 'high'; g.drawImage(bmp, (bmp.width - w) * at / 100, 0, w, bmp.height, 0, 0, c.width, c.height)
+      onDone(await uploadHero(await new Promise(res => c.toBlob(res, 'image/png'))))
+    } catch (e) { say(e.message || 'This picture could not be cut. Upload a phone picture instead.') }
+    setB(false)
+  }
+  return <div className="hcut"><div className="hcut-p" style={{ backgroundImage: `url(${JSON.stringify(u)})`, backgroundSize: `${r / SHAPE.phone * 100}% 100%`, backgroundPosition: `${at}% 0` }} /><div><b>Or cut it from the wide picture</b><small className="mut">Move the slider to the part phones should show.</small><input type="range" min="0" max="100" value={at} aria-label="Part of the picture for phones" onChange={e => setAt(+e.target.value)} /><button type="button" className="bt g sm" disabled={b} onClick={go}>{b ? 'Cutting…' : 'Use this part'}</button></div></div>
+}
 const isLogo = v => v === '🛡️' || v === '🛡'
 let hk = 0
 const NONE = []
@@ -1604,7 +1650,7 @@ const HeroPv = memo(function HeroPv({ x, ar, mini }) {
 // Two-way choice shown as pills (quicker than a dropdown on a phone)
 const Pick = ({ value, opts, onChange, label }) => <div className="hseg" role="radiogroup" aria-label={label}>{opts.map(([k, l]) => <button key={k} type="button" role="radio" aria-checked={value === k} className={value === k ? 'on' : ''} onClick={() => onChange(k)}>{l}</button>)}</div>
 
-const SlideEditor = memo(function SlideEditor({ x, i, n, ar, open, cats, prods, say, onToggle, onSet, onMove, onCopy, onDel }) {
+const SlideEditor = memo(function SlideEditor({ x, i, n, ar, shapes, open, cats, prods, say, onToggle, onSet, onMove, onCopy, onDel }) {
   const set = (k, v) => onSet(x._k, k, v)
   const lk = x.link || '', lt = linkType(lk), lay = layoutOf(x), { autoWide } = shape(x, ar), issue = issueOf(x)
   const title = (x.lines || '').split('\n').find(Boolean) || (x.image ? 'Picture slide' : 'Empty slide')
@@ -1625,14 +1671,14 @@ const SlideEditor = memo(function SlideEditor({ x, i, n, ar, open, cats, prods, 
       </div>
     </div>
     {open && <div className="hsl-b">
-      <div className="hsl-pv"><HeroPv x={x} ar={ar} /><small className="mut">Live preview · how customers see it</small></div>
+      <div className="hsl-pv">{x.image && shape(x, ar).full ? <Screens x={x} shapes={shapes} /> : <HeroPv x={x} ar={ar} />}<small className="mut">Live preview · how customers see it</small></div>
       <div className="hsl-f">
         <fieldset className="hfs"><legend><Hi n="img" s={16} />Picture</legend>
-          <Img wide value={x.image} folder="hero" say={say} onChange={v => { set('image', v); set('imageM', '') }} />
+          <Img wide value={x.image} up={uploadHero} say={say} onChange={v => { set('image', v); set('imageM', '') }} />
           {x.image ? <><Pick label="Picture style" value={lay} opts={LAYOUTS} onChange={v => set('layout', v)} />
-            <div className={'a-p ' + (autoWide ? 'hnote' : 'mut hhint')}>{autoWide ? 'This picture is wide, so the store shows it whole and hides the text. Choose “Behind text” to keep the headline.' : lay === 'full' ? 'The whole picture is shown, nothing is cut. Put any text inside the picture.' : lay === 'cover' ? 'The picture fills the banner behind the text. Keep the subject on the right.' : 'Square or tall pictures sit beside the text.'}</div></>
-            : <><div className="a-p mut hhint">Best size: 2400 × 1000 px. No picture? An emoji is shown instead.</div><F l="Emoji"><input className="in sm" maxLength={8} value={x.emoji} onChange={e => set('emoji', e.target.value)} /></F></>}
-          {x.image && <><div className="a-p mut hhint"><b>Phone picture (optional).</b> Phones show this one instead. Without it, phones show the wide picture, which is small there. Best size: 1080 × 640 px with big words. A new wide picture clears this one.</div><Img wide value={x.imageM === 'none' ? '' : x.imageM} folder="hero" say={say} onChange={v => set('imageM', v || 'none')} /></>}
+            <div className={'a-p ' + (autoWide ? 'hnote' : 'mut hhint')}>{autoWide ? 'This picture is wide, so the store shows it whole and hides the text. Choose “Behind text” to keep the headline.' : lay === 'full' ? 'Best size: 2400 × 750 px. Keep words and faces a little away from the edges.' : lay === 'cover' ? 'The picture fills the banner behind the text. Keep the subject on the right.' : 'Square or tall pictures sit beside the text.'}</div></>
+            : <><div className="a-p mut hhint">Best size: 2400 × 750 px. No picture? An emoji is shown instead.</div><F l="Emoji"><input className="in sm" maxLength={8} value={x.emoji} onChange={e => set('emoji', e.target.value)} /></F></>}
+          {x.image && <><div className={'a-p ' + (ar > 2.2 && phoneOf(x) === x.image ? 'hnote' : 'mut hhint')}><b>Phone picture.</b> {ar > 2.2 && phoneOf(x) === x.image ? 'Missing: phones show the wide picture very small now.' : 'Phones show this one.'} Best size: 1080 × 720 px with big words. A new wide picture clears it.</div><Img wide value={x.imageM === 'none' ? '' : x.imageM} up={uploadHero} say={say} onChange={v => set('imageM', v || 'none')} />{ar > 2.2 && phoneOf(x) === x.image && <PhoneCut u={x.image} r={ar} say={say} onDone={v => set('imageM', v)} />}</>}
         </fieldset>
         {showText && <fieldset className="hfs"><legend><Hi n="text" s={16} />Text</legend>
           <F l="Headline · one line per row" err={!x.lines?.trim() && x.on !== false ? 'Add a headline or hide this slide' : ''}><textarea className="in" rows="2" value={x.lines} onChange={e => set('lines', e.target.value)} placeholder={'Fast delivery\nacross Chattogram'} /></F>
@@ -1657,13 +1703,13 @@ const SlideEditor = memo(function SlideEditor({ x, i, n, ar, open, cats, prods, 
 })
 
 function Hero({ say, d }) {
-  const [s, setS] = useState(null), [cfg, setCfg] = useState({ auto: true, speed: 4 }), [busy, setBusy] = useState(false), [saved, setSaved] = useState(''), [open, setOpen] = useState(null)
+  const [s, setS] = useState(null), [cfg, setCfg] = useState({ auto: true, speed: 4 }), [busy, setBusy] = useState(false), [saved, setSaved] = useState(''), [lack, setLack] = useState(false), [open, setOpen] = useState(null)
   const cats = d?.cats || NONE, prods = d?.products || NONE
   // picture shapes (the store shows a wide picture as a whole-picture slide, so the preview does the same)
   const [ars, setArs] = useState({}), asked = useRef(new Set())
   useEffect(() => {
     let on = true
-    ;(s || []).forEach(x => {
+    ;[...new Set((s || []).flatMap(x => [x.image, x.image && phoneOf(x)]))].map(image => ({ image })).forEach(x => {
       if (!x.image || asked.current.has(x.image)) return
       asked.current.add(x.image)
       const im = new Image()
@@ -1680,16 +1726,19 @@ function Hero({ say, d }) {
       if (!live) return
       if (error) say(error.message)
       const v = data?.value || {}
+      Object.assign(PXS, v.px || {}); setLack(usedPics(v.slides || []).some(u => !PXS[u]?.s))
       reset(Array.isArray(v.slides) && v.slides.length ? v.slides.map(withPhone) : DEF, { auto: v.auto !== false, speed: SPEEDS.includes(+v.speed) ? +v.speed : 4, products: v.products === true })
     })
     return () => { live = false }
   }, [say, reset])
-  const dirty = useMemo(() => !!s && snap(s, cfg) !== saved, [s, cfg, saved])
+  const edited = useMemo(() => !!s && snap(s, cfg) !== saved, [s, cfg, saved]), dirty = edited || (!!s && lack) // lack: pictures without the sizes for phones and tablets
+  // the shape of the banner on a computer and on a phone, as the store works it out
+  const shapes = useMemo(() => { const on = (s || []).filter(x => x.image && x.on !== false && layoutOf(x) !== 'side'), f = ph => boxShape(on.map(x => { const u = ph ? phoneOf(x) : x.image; return about(u, PXS)?.r || ars[u] }).filter(Boolean), ph); return { ...ars, wide: f(false), phone: f(true) } }, [s, ars])
   useEffect(() => {
-    if (!dirty) return
+    if (!edited) return
     const h = e => { e.preventDefault(); e.returnValue = '' }
     addEventListener('beforeunload', h); return () => removeEventListener('beforeunload', h)
-  }, [dirty])
+  }, [edited])
 
   // stable handlers: an edit re-renders only the slide being edited
   const onSet = useCallback((k, f, v) => setS(a => a.map(x => (x._k === k ? { ...x, [f]: v } : x))), [])
@@ -1707,10 +1756,12 @@ function Hero({ say, d }) {
     if (s.length && !s.some(x => x.on !== false)) return say('Show at least one slide, or delete them all to use the default banner.')
     const slides = s.map(clean)
     setBusy(true)
-    const { error } = await sb.from('site_settings').upsert({ key: 'hero', value: { slides, auto: cfg.auto, speed: cfg.speed, products: cfg.products === true }, updated_at: new Date().toISOString() }, { onConflict: 'key' })
+    const used = usedPics(s); for (const u of used) await heroSizes(u)
+    const px = Object.fromEntries(used.filter(u => PXS[u]).map(u => [u, PXS[u]]))
+    const { error } = await sb.from('site_settings').upsert({ key: 'hero', value: { px, slides, auto: cfg.auto, speed: cfg.speed, products: cfg.products === true }, updated_at: new Date().toISOString() }, { onConflict: 'key' })
     setBusy(false)
     if (error) return say(error.message)
-    setSaved(snap(s, cfg)); say('Banner saved. It is live on the storefront.')
+    setLack(false); setSaved(snap(s, cfg)); say('Banner saved. It is live on the storefront.')
   }, [s, cfg, busy, say])
   // Ctrl / Cmd + S saves
   useEffect(() => {
@@ -1733,12 +1784,12 @@ function Hero({ say, d }) {
       <button type="button" className="bt sm" onClick={add}><Ic n="plus" s={16} />Add slide</button>
     </div>
 
-    {s.length ? <div className="hx-list">{s.map((x, i) => <SlideEditor key={x._k} x={x} i={i} n={s.length} ar={x.image ? ars[x.image] : undefined} open={open === x._k} cats={cats} prods={prods} say={say} onToggle={onToggle} onSet={onSet} onMove={onMove} onCopy={onCopy} onDel={onDel} />)}</div>
+    {s.length ? <div className="hx-list">{s.map((x, i) => <SlideEditor key={x._k} x={x} i={i} n={s.length} ar={x.image ? ars[x.image] : undefined} shapes={shapes} open={open === x._k} cats={cats} prods={prods} say={say} onToggle={onToggle} onSet={onSet} onMove={onMove} onCopy={onCopy} onDel={onDel} />)}</div>
       : <div className="cd hx-empty"><b>No slides</b><div className="a-p mut">Save now to show the default Everymarkt banner, or add your own slide.</div><button type="button" className="bt g sm" onClick={add}>Add slide</button></div>}
 
     <div className="a-p hx-foot"><span className="mut">Tip: tap a slide to edit it. Hidden slides stay saved but customers do not see them.</span><button type="button" className="hx-rst" onClick={() => { if (window.confirm('Replace all slides with the default Everymarkt slide? Nothing changes in the store until you save.')) { setS(DEF.map(withKey)); setOpen(null) } }}>Use default slides</button></div>
 
-    {dirty && <div className="hx-bar" role="region" aria-label="Unsaved changes"><span><i />Unsaved changes</span><button type="button" className="bt g sm" disabled={busy} onClick={discard}>Discard</button><button type="button" className="bt sm" disabled={busy} onClick={save}>{busy ? 'Saving…' : 'Save & publish'}</button></div>}
+    {dirty && <div className="hx-bar" role="region" aria-label="Unsaved changes"><span><i />{edited ? 'Unsaved changes' : 'Pictures can load faster on phones'}</span>{edited && <button type="button" className="bt g sm" disabled={busy} onClick={discard}>Discard</button>}<button type="button" className="bt sm" disabled={busy} onClick={save}>{busy ? 'Saving…' : 'Save & publish'}</button></div>}
   </div>
 }
 
