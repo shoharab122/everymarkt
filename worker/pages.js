@@ -60,6 +60,8 @@ async function ask(db, q, keep = 300) {
   if (!r.ok) throw new Error('db ' + r.status)
   const d = await r.json(); if (!Array.isArray(d)) throw new Error('db'); return d
 }
+// products: only the columns that are needed; when one of them was renamed (error 400), all of them. No answer at all is not asked twice.
+const rows = (db, cols, rest, keep) => ask(db, `products?select=${cols}&${rest}`, keep).catch(e => (e.message === 'db 400' ? ask(db, `products?select=*&${rest}`, keep) : Promise.reject(e)))
 const COLS = 'id,name,description,brand,price,old_price,deal_ends_at,stock,is_active,photo_status,image_url,images,category_id,shop_id', LIVE = 'or=(is_active.is.null,is_active.eq.true)'
 const onSale = p => p.is_active !== false && !(p.shop_id && !p.image_url && (p.photo_status === 'pending' || p.photo_status === 'rejected')) // the same rule as in src/api.js
 const cats = db => ask(db, 'categories?select=*&order=created_at.asc', 600), shops = db => ask(db, 'rpc/public_shops', 600), open = db => ask(db, 'rpc/pk_live_shops', 600).then(l => new Set(l.map(String)), () => null)
@@ -67,7 +69,7 @@ const cats = db => ask(db, 'categories?select=*&order=created_at.asc', 600), sho
 // → { m, o, text } for headOf and textOf. hide: there is nothing (left) to show on this page
 async function lookUp(db, r) {
   if (r.k === 'p') {
-    const [[p], c, s, on] = await Promise.all([ask(db, `products?select=${COLS}&id=in.(${r.id})`), cats(db).catch(() => []), shops(db).catch(() => []), open(db)])
+    const [[p], c, s, on] = await Promise.all([rows(db, COLS, `id=in.(${r.id})`), cats(db).catch(() => []), shops(db).catch(() => []), open(db)])
     if (!p || !onSale(p) || (p.shop_id && on && !on.has(String(p.shop_id)))) return { m: { path: '/p/' + r.id, title: 'Product not found | ' + NAME, name: 'Product not found', desc: 'This product is no longer available. ' + HOME.desc }, o: { hide: true } }
     const m = prodPage(p), cat = c.find(x => String(x.id) === String(p.category_id)), shop = s.find(x => String(x.id) === String(p.shop_id)), pic = web(p.image_url || p.images?.[0])
     const cp = cat && catPage(cat, c), price = taka(p.price) + (+p.old_price > +p.price && p.deal_ends_at && new Date(p.deal_ends_at) > new Date() ? ` instead of ${taka(p.old_price)}` : '')
@@ -75,7 +77,7 @@ async function lookUp(db, r) {
   }
   const isCat = r.k === 'c', list = isCat ? await cats(db) : await shops(db), x = isCat ? catBySlug(list, r.slug) : list.find(s => shopSlug(s) === r.slug || String(s.id) === r.slug)
   if (!x) return { m: { ...HOME, path: '/' + r.k + '/' + encodeURIComponent(r.slug) }, o: { hide: true } }
-  const l = (await ask(db, `products?select=id,name,price,is_active,photo_status,image_url,shop_id&${isCat ? 'category_id' : 'shop_id'}=eq.${encodeURIComponent(x.id)}&${LIVE}&order=created_at.desc&limit=24`)).filter(onSale)
+  const l = (await rows(db, 'id,name,price,is_active,photo_status,image_url,shop_id', `${isCat ? 'category_id' : 'shop_id'}=eq.${encodeURIComponent(x.id)}&${LIVE}&order=created_at.desc&limit=24`)).filter(onSale)
   const m = isCat ? catPage(x, list) : shopPage(x), pic = web(isCat ? l.find(p => p.image_url)?.image_url : x.logo_url || l.find(p => p.image_url)?.image_url)
   return { m, o: { pic: pic ? { src: pic } : undefined, facts: pageFacts({ ...m, path: m.canon || m.path }), hide: !l.length }, text: `<ul>${l.map(p => `<li><a href="${esc(prodPath(p))}">${esc(p.name)}</a> ${esc(taka(p.price))}</li>`).join('')}</ul>` }
 }
@@ -93,8 +95,7 @@ export async function servePage(req, env, route) {
 }
 
 // ---------------- the list of all pages ----------------
-const xml = l => `<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n${l.map(([p, d]) => `<url><loc>${esc(SITE + p)}</loc>${d ? `<lastmod>${d}</lastmod>` : ''}</url>`).join('\n')}\n</urlset>\n`
-const day = d => { const t = new Date(d || NaN); return isNaN(t) ? '' : t.toISOString().slice(0, 10) }
+const xml = l => `<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n${l.map(([p]) => `<url><loc>${esc(SITE + p)}</loc></url>`).join('\n')}\n</urlset>\n`
 export async function sitemap(req, env) {
   const send = (l, keep) => new Response(req.method === 'HEAD' ? null : xml(l), { headers: { 'content-type': 'application/xml; charset=utf-8', 'cache-control': 'public, max-age=' + keep, 'x-content-type-options': 'nosniff' } })
   // made at most once an hour: Google and other robots get the same list until then
@@ -102,13 +103,13 @@ export async function sitemap(req, env) {
   const own = ['/', ...Object.values(FIXED).map(x => x.path)].filter(p => p !== '/deals').map(p => [p])
   try {
     const db = dbOf(await (await plainPage(req, env)).text()), on = open(db), [c, s] = await Promise.all([cats(db), shops(db)]), live = await on, prods = []
-    for (let at = 0; at < 20000; at += 1000) { const d = await ask(db, `products?select=id,name,price,stock,is_active,photo_status,image_url,category_id,shop_id,updated_at,attrs&${LIVE}&order=created_at.desc,id.asc&offset=${at}&limit=1000`, 600); prods.push(...d.filter(p => onSale(p) && (!p.shop_id || !live || live.has(String(p.shop_id))))); if (d.length < 1000) break }
+    for (let at = 0; at < 20000; at += 1000) { const d = await rows(db, 'id,name,is_active,photo_status,image_url,category_id,shop_id,attrs', `${LIVE}&order=created_at.desc,id.asc&offset=${at}&limit=1000`, 600); prods.push(...d.filter(p => onSale(p) && (!p.shop_id || !live || live.has(String(p.shop_id))))); if (d.length < 1000) break }
     const nCat = new Map(), nShop = new Map(), nDep = new Map(), add = (m, k) => k && m.set(String(k), (m.get(String(k)) || 0) + 1)
     for (const p of prods) { add(nCat, p.category_id); add(nShop, p.shop_id) }
     for (const p of prods.slice(0, 600)) { const x = lookOf(p); add(nDep, x.g); if (x.s) { if (x.w) add(nDep, 'w'); if (x.m) add(nDep, 'm') } }
     const all = send([...own, ['/deals'], ...DEPS.filter(k => nDep.get(k) > 1).map(k => [depPage(k).path]),
       ...c.filter(x => nCat.get(String(x.id))).map(x => catPage(x, c)).filter(x => !x.canon).map(x => [x.path]), ...s.filter(x => nShop.get(String(x.id))).map(x => [shopPage(x).path]),
-      ...prods.map(p => [prodPath(p), day(p.updated_at)])], 3600)
+      ...prods.map(p => [prodPath(p)])], 3600)
     if (box && req.method === 'GET') await box.put(key, all.clone()).catch(() => {})
     return all
   } catch { return send([...own, ...['w', 'm', 'beauty'].map(k => [depPage(k).path])], 60) } // the database does not answer: the fixed pages, and soon again
