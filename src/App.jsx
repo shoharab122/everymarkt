@@ -2257,7 +2257,7 @@ export default function App() {
 
   if (s === 'return') body = <ReturnScreen o={cur.order} user={user} back={back} say={say} onDone={r => { if (r) setRets(a => [r, ...a]); say('Request sent. We will update you here and in your notifications.', 3200); back() }} />
 
-  if (s === 'profile') body = <Profile {...{ user, admin, tab, go, pay, setPay, say }} wishCount={wishN} place={loc.area || loc.city} onLogout={logout} authed={authed} onLogin={goLogin} unread={unread} onBell={openBell} active={actN} fee={+dcfg.inner_fee || 40} orderN={orders.length} followN={following.size} recentN={recent.length} onClearRecent={clearRecent} onShops={toShops} onSaveMe={saveMe} />
+  if (s === 'profile') body = <Profile {...{ user, admin, tab, go, pay, setPay, say }} wishCount={wishN} place={loc.area || loc.city} onLogout={logout} authed={authed} onLogin={goLogin} unread={unread} onBell={openBell} active={actN} fee={+dcfg.inner_fee || 40} orderN={orders.length} followN={following.size} recentN={recent.length} onClearRecent={() => forget()} onShops={toShops} onSaveMe={saveMe} />
 
   if (s === 'policies') body = <><Hdr title="Policies" back={back} /><div className="scr plc-scr"><PolicyDoc who={cur.who} onWho={who => setStack(a => a.map((x, i) => (i === a.length - 1 && x.s === 'policies' ? { ...x, who } : x)))}>
     {cur.who === 'seller' ? <><span>Want to sell on Everymarkt?</span><a className="plc-btn" href="/merchant">Open Seller Centre</a></> : <><span>Something wrong with a delivered order? Open it and tap “Request return / refund”.</span><button type="button" className="plc-btn" onClick={() => tab('orders')}>Go to my orders</button></>}
