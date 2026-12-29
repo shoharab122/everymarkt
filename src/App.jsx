@@ -8,7 +8,8 @@ import './styles.css'
 // Everymarkt v6 design layer (logo orange, marketplace layout). Loaded last so it wins over the older layers.
 import './theme.css'
 import { HUB, RIDER_KM, deliveryFor, kmTxt, okLL, havKm, modeOf, orderZone, ZONE, setDeliveryCfg, safeUrl, etaMin, seenAgo, fresh } from './lib/zone.js'
-import { makeIndex, searchIn as fuzzySearch, norm as fnorm, words as fwords, dist as fdist } from './lib/search.js'
+import { makeIndex, narrowIn, norm, searchIn, suggestIn } from './lib/search.js'
+import { Narrow, Nothing, ReadChips, SearchBox, TopSearch } from './lib/SearchBits.jsx'
 import { LiveMap, loadLeaflet, usePoll } from './lib/LiveMap.jsx'
 import { axesOf, byLabel, firstPick, hasOpts, isColour, linePic, matches, needsPick, optStock, picIndex, pickValue } from './lib/options.js'
 import { OptionPicker, ProductInfo } from './lib/ProductOptions.jsx'
@@ -600,7 +601,7 @@ const Banner = memo(BannerImpl)
 // Smoothness: the drop and the buttons move with transform only (GPU compositor), so they keep gliding even while
 // the next page is being built. The tap updates the bar at once; the page switch renders as a low-priority
 // React transition right after, so the finger never waits for the page. All layout reads happen in one batch.
-const Nav = memo(({ s: sp, count, tab, onSearch }) => {
+const Nav = memo(({ s: sp, count, tab, onSearch, top }) => {
   const ref = useRef(null), blob = useRef(null), last = useRef({ i: -1, pos: null })
   // the tab shown in the bar: changes instantly on tap, and follows the app when it moves on its own
   const [s, setS] = useState(sp), [seen, setSeen] = useState(sp)
@@ -659,7 +660,7 @@ const Nav = memo(({ s: sp, count, tab, onSearch }) => {
   }, [onSearch])
   return <nav ref={ref} className={'enav' + (TABS.includes(s) ? '' : ' hide-m') } aria-label="Main">
     <button type="button" className="en-brand" aria-label="Everymarkt home" onClick={() => go('home')}><img src="/logo-mark.webp?v=4" width="38" height="38" alt="" decoding="async" /><span className="wm"><span className="bp">Every</span><span className="bi">markt</span></span></button>
-    <button type="button" className="en-search" onClick={onSearch} aria-label="Search products"><Icon n="search" /><span>Search products, brands and shops</span><kbd>/</kbd></button>
+    {top && <TopSearch {...top} />}
     <div className="en-tabs"><i ref={blob} className="en-ind" aria-hidden="true" />{NAV.map(([k, ic, l]) => <button key={k} data-k={k} className={s === k ? 'on' : ''} aria-current={s === k ? 'page' : undefined} aria-label={l} onClick={() => go(k)}><span className="en-ic"><Icon n={ic} />{k === 'cart' && count > 0 && <em key={count}>{count > 99 ? '99+' : count}</em>}</span><b className="nl">{l}</b></button>)}</div>
   </nav>
 })
@@ -970,22 +971,16 @@ const shareProduct = async (p, say) => {
 const Fulfil = memo(({ shop }) => <div className="ffb" role="note"><span className="ffb-i"><Icon n="truck" /></span><div><b>{shop ? 'Sold by ' + (shop.name || 'a verified seller') + ' · ' : ''}Delivered by Everymarkt</b><small>Order only on Everymarkt. We collect from the seller, pack it with care and deliver to you, with returns protected.</small></div></div>)
 
 // --- search: one normalised index, all words must match (name, brand, tag, category and shop) ---
-// typo tolerant engine in src/lib/search.js: "lipstik", "parfume", "t shirt" all find the right products
-const norm = fnorm
-const toks = q => fwords(q)
-const searchIn = (idx, q) => fuzzySearch(idx, q)
-// loose match for short labels (category, brand, shop names) in the suggestion box
-const nearHas = (s, ts) => { const ws = fwords(s); return ts.every(t => ws.some(w => w.startsWith(t) || (t.length > 3 && fdist(t, w.slice(0, t.length + 1), 1) <= 1))) }
-const esc = s => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
-const Hi = ({ s, ts }) => { if (!ts.length) return s; const parts = String(s).split(new RegExp('(' + ts.map(esc).join('|') + ')', 'ig')); return parts.map((x, i) => i % 2 ? <mark key={i}>{x}</mark> : x) }
-
+// the same search inside one category or one shop
+const inIdx = new WeakMap()
+const findIn = (list, q) => { let x = inIdx.get(list); if (!x) inIdx.set(list, x = makeIndex(list)); const r = searchIn(x, q); return r.loose ? list.filter(p => norm(p.name + ' ' + (p.brand || '')).includes(norm(q).trim())) : r }
 // --- filters: work on any product list in the browser ---
-const F0 = { min: '', max: '', stock: false, deal: false, rating: 0, brands: [], shops: [] }
-const fCount = f => (f.min !== '' || f.max !== '' ? 1 : 0) + (f.stock ? 1 : 0) + (f.deal ? 1 : 0) + (f.rating ? 1 : 0) + f.brands.length + f.shops.length
+const F0 = { min: '', max: '', stock: false, deal: false, rating: 0, brands: [], shops: [], cats: [] }
+const fCount = f => (f.min !== '' || f.max !== '' ? 1 : 0) + (f.stock ? 1 : 0) + (f.deal ? 1 : 0) + (f.rating ? 1 : 0) + f.brands.length + f.shops.length + f.cats.length
 const applyF = (list, f) => {
   if (!fCount(f)) return list
-  const num = v => (v === '' || !Number.isFinite(+v) ? null : +v), mn = num(f.min), mx = num(f.max), bs = new Set(f.brands), ss = new Set(f.shops)
-  return list.filter(p => (mn == null || p.price >= mn) && (mx == null || p.price <= mx) && (!f.stock || stockOf(p) !== 0) && (!f.deal || api.dealLive(p)) && (!f.rating || ((+p.reviews || 0) > 0 && +p.rating >= f.rating)) && (!bs.size || bs.has(p.brand || '')) && (!ss.size || ss.has(p.shop_id || 'own')))
+  const num = v => (v === '' || !Number.isFinite(+v) ? null : +v), mn = num(f.min), mx = num(f.max), bs = new Set(f.brands), ss = new Set(f.shops), cs = new Set(f.cats)
+  return list.filter(p => (mn == null || p.price >= mn) && (mx == null || p.price <= mx) && (!f.stock || stockOf(p) !== 0) && (!f.deal || api.dealLive(p)) && (!f.rating || ((+p.reviews || 0) > 0 && +p.rating >= f.rating)) && (!bs.size || bs.has(p.brand || '')) && (!ss.size || ss.has(p.shop_id || 'own')) && (!cs.size || cs.has(String(p.category_id))))
 }
 const NICE = [100, 200, 300, 500, 1000, 2000, 3000, 5000, 10000, 20000, 50000]
 const priceRanges = max => {
@@ -1003,36 +998,40 @@ const useSheet = onClose => useEffect(() => {
 const Switch = ({ on, set, label, sub }) => <button type="button" role="switch" aria-checked={on} className={'fs-sw' + (on ? ' on' : '')} onClick={() => set(!on)}><span><b>{label}</b>{sub && <small>{sub}</small>}</span><i /></button>
 
 // The filter fields, shared by the pop-up sheet (phones, tablets) and the side column (desktop)
-function FilterFields({ base, shops, d, setD }) {
-  const brands = useMemo(() => [...new Set(base.map(p => p.brand).filter(Boolean))].sort((a, b) => a.localeCompare(b)).slice(0, 40), [base])
-  const shopOpts = useMemo(() => { const m = new Map(); for (const p of base) { const k = p.shop_id || 'own'; if (!m.has(k)) m.set(k, shopName(p.shop_id, shops)) } return [...m] }, [base, shops])
+function FilterFields({ base, shops, cats, d, setD }) {
+  const most = f => { const m = new Map(); for (const p of base) { const k = f(p); if (k != null && k !== '') m.set(k, (m.get(k) || 0) + 1) } return [...m].sort((a, b) => b[1] - a[1]) } // the biggest first, with how many
+  const brands = useMemo(() => most(p => p.brand).slice(0, 40), [base]) // eslint-disable-line react-hooks/exhaustive-deps
+  const shopOpts = useMemo(() => most(p => p.shop_id || 'own').map(([k, n]) => [k, shopName(k === 'own' ? null : k, shops), n]), [base, shops]) // eslint-disable-line react-hooks/exhaustive-deps
+  const catOpts = useMemo(() => (cats ? most(p => p.category_id).map(([k, n]) => [String(k), cats.find(c => c.id === k)?.name, n]).filter(x => x[1]).slice(0, 14) : NONE), [base, cats]) // eslint-disable-line react-hooks/exhaustive-deps
+  const num1 = n => <span className="fs-n">{n}</span>
   const ranges = useMemo(() => priceRanges(base.reduce((m, p) => Math.max(m, +p.price || 0), 0)), [base])
   const tog = (k, v) => setD(x => ({ ...x, [k]: x[k].includes(v) ? x[k].filter(y => y !== v) : [...x[k], v] }))
   const num = k => e => { const v = e.target.value.replace(/[^\d.]/g, '').slice(0, 8); setD(x => ({ ...x, [k]: v })) }
   return <>
+    {catOpts.length > 1 && <section><h5>Category</h5><div className="chips wrap">{catOpts.map(([k, l, n]) => <button type="button" key={k} className={d.cats.includes(k) ? 'on' : ''} aria-pressed={d.cats.includes(k)} onClick={() => tog('cats', k)}>{l}{num1(n)}</button>)}</div></section>}
     <section><h5>Price (৳)</h5><div className="fs-pr"><input inputMode="decimal" placeholder="Min" aria-label="Minimum price" value={d.min} onChange={num('min')} /><span>to</span><input inputMode="decimal" placeholder="Max" aria-label="Maximum price" value={d.max} onChange={num('max')} /></div>
       {ranges.length > 0 && <div className="chips wrap">{ranges.map(([l, a, b]) => { const on = d.min === String(a) && d.max === (b == null ? '' : String(b)); return <button type="button" key={l} className={on ? 'on' : ''} aria-pressed={on} onClick={() => setD(x => on ? { ...x, min: '', max: '' } : { ...x, min: String(a), max: b == null ? '' : String(b) })}>{l}</button> })}</div>}</section>
     <section className="fs-tg"><Switch on={d.stock} set={v => setD(x => ({ ...x, stock: v }))} label="In stock only" sub="Hide sold-out items" /><Switch on={d.deal} set={v => setD(x => ({ ...x, deal: v }))} label="On sale" sub="Flash deals right now" /></section>
     <section><h5>Customer rating</h5><div className="chips wrap">{[[4, '★ 4 & up'], [3, '★ 3 & up']].map(([r, l]) => <button type="button" key={r} className={d.rating === r ? 'on' : ''} aria-pressed={d.rating === r} onClick={() => setD(x => ({ ...x, rating: x.rating === r ? 0 : r }))}>{l}</button>)}</div></section>
-    {brands.length > 1 && <section><h5>Brand</h5><div className="chips wrap">{brands.map(b => <button type="button" key={b} className={d.brands.includes(b) ? 'on' : ''} aria-pressed={d.brands.includes(b)} onClick={() => tog('brands', b)}>{b}</button>)}</div></section>}
-    {shopOpts.length > 1 && <section><h5>Shop</h5><div className="chips wrap">{shopOpts.map(([k, l]) => <button type="button" key={k} className={d.shops.includes(k) ? 'on' : ''} aria-pressed={d.shops.includes(k)} onClick={() => tog('shops', k)}>{l}</button>)}</div></section>}
+    {brands.length > 1 && <section><h5>Brand</h5><div className="chips wrap">{brands.map(([b, n]) => <button type="button" key={b} className={d.brands.includes(b) ? 'on' : ''} aria-pressed={d.brands.includes(b)} onClick={() => tog('brands', b)}>{b}{num1(n)}</button>)}</div></section>}
+    {shopOpts.length > 1 && <section><h5>Shop</h5><div className="chips wrap">{shopOpts.map(([k, l, n]) => <button type="button" key={k} className={d.shops.includes(k) ? 'on' : ''} aria-pressed={d.shops.includes(k)} onClick={() => tog('shops', k)}>{l}{num1(n)}</button>)}</div></section>}
   </>
 }
-function FilterSheet({ base, shops, f, onApply, onClose }) {
+function FilterSheet({ base, shops, cats, f, onApply, onClose }) {
   const [d, setD] = useState(f)
   useSheet(onClose)
   const n = useMemo(() => applyF(base, d).length, [base, d])
   return <div className="gt-bg" onClick={onClose}><div className="gt fsh" role="dialog" aria-modal="true" aria-label="Filters" onClick={e => e.stopPropagation()}>
     <span className="gt-bar" aria-hidden="true" /><button type="button" className="gt-x" aria-label="Close" onClick={onClose}>✕</button>
     <h3>Filters</h3>
-    <FilterFields {...{ base, shops, d, setD }} />
+    <FilterFields {...{ base, shops, cats, d, setD }} />
     <div className="fs-ft"><button type="button" className="btn o" disabled={!fCount(d)} onClick={() => setD(F0)}>Reset</button><button type="button" className="btn" onClick={() => onApply(d)}>Show {n} result{n === 1 ? '' : 's'}</button></div>
   </div></div>
 }
 // Desktop: filters stay open next to the products and work at once
-const FilterSide = memo(({ base, shops, f, set }) => <aside className="fside fsh" aria-label="Filters"><div className="fside-h"><h3>Filters</h3>{fCount(f) > 0 && <button type="button" className="rv-x" onClick={() => set(F0)}>Clear all</button>}</div><FilterFields base={base} shops={shops} d={f} setD={set} /></aside>)
+const FilterSide = memo(({ base, shops, cats, f, set }) => <aside className="fside fsh" aria-label="Filters"><div className="fside-h"><h3>Filters</h3>{fCount(f) > 0 && <button type="button" className="rv-x" onClick={() => set(F0)}>Clear all</button>}</div><FilterFields base={base} shops={shops} cats={cats} d={f} setD={set} /></aside>)
 // active filters as removable chips
-const FChips = ({ f, set, shops }) => {
+const FChips = ({ f, set, shops, cats }) => {
   if (!fCount(f)) return null
   const rm = p => set({ ...f, ...p })
   return <div className="fchips">
@@ -1040,34 +1039,12 @@ const FChips = ({ f, set, shops }) => {
     {f.stock && <button type="button" onClick={() => rm({ stock: false })}>In stock<i>✕</i></button>}
     {f.deal && <button type="button" onClick={() => rm({ deal: false })}>On sale<i>✕</i></button>}
     {f.rating > 0 && <button type="button" onClick={() => rm({ rating: 0 })}>★ {f.rating}+<i>✕</i></button>}
+    {f.cats.map(c => <button type="button" key={'c' + c} onClick={() => rm({ cats: f.cats.filter(x => x !== c) })}>{cats?.find(x => String(x.id) === c)?.name || 'Category'}<i>✕</i></button>)}
     {f.brands.map(b => <button type="button" key={'b' + b} onClick={() => rm({ brands: f.brands.filter(x => x !== b) })}>{b}<i>✕</i></button>)}
     {f.shops.map(s => <button type="button" key={'s' + s} onClick={() => rm({ shops: f.shops.filter(x => x !== s) })}>{shopName(s === 'own' ? null : s, shops)}<i>✕</i></button>)}
     <button type="button" className="clr" onClick={() => set(F0)}>Clear all</button></div>
 }
 const FBtn = ({ n, onClick }) => <button type="button" className={'fbtn' + (n ? ' on' : '')} onClick={onClick} aria-label={n ? `Filters, ${n} active` : 'Filters'}><Icon n="sliders" /><span>Filters</span>{n > 0 && <em>{n}</em>}</button>
-
-// Live suggestions under a search box: products, categories, brands and shops (or recent searches when empty)
-const Suggest = memo(({ q, idx, cats, shops, recent, onPick, onClearRecent }) => {
-  const dq = useDeferredValue(q)
-  const res = useMemo(() => {
-    const qt = toks(dq); if (!qt.length) return null
-    const all = searchIn(idx, dq), ts = all.hl.length ? all.hl : qt, has = s => nearHas(s, qt)
-    return { ts, fixed: all.fixed, total: all.length, prods: all.slice(0, 5), cs: cats.filter(c => has(c.name)).slice(0, 3), brands: (idx?.brands || []).filter(has).slice(0, 3), sh: Object.values(shops).filter(s => s?.name && has(s.name)).slice(0, 3) }
-  }, [dq, idx, cats, shops])
-  const stop = e => e.preventDefault() // keep the input focused while tapping a suggestion
-  if (!res) return recent.length ? <div className="sg" onMouseDown={stop} role="listbox" aria-label="Recent searches"><div className="sg-h"><span>Recent searches</span><button type="button" onClick={onClearRecent}>Clear</button></div><div className="sg-rc">{recent.map(t => <button type="button" key={t} onClick={() => onPick({ k: 'q', v: t })}><Icon n="clock" />{t}</button>)}</div></div> : null
-  const empty = !res.prods.length && !res.cs.length && !res.brands.length && !res.sh.length
-  return <div className="sg" onMouseDown={stop} role="listbox" aria-label="Suggestions">
-    {empty && <p className="sg-no">No matches for “{q.trim()}”. Try another word.</p>}
-    {res.fixed && <button type="button" className="sg-fix" onClick={() => onPick({ k: 'q', v: res.fixed })}>Did you mean <b>{res.fixed}</b>?</button>}
-    {res.prods.map(p => <button type="button" key={p.id} className="sg-p" onClick={() => onPick({ k: 'p', v: p })}><Pic p={p} /><span><b><Hi s={p.name} ts={res.ts} /></b><small>{[p.brand, shopName(p.shop_id, shops)].filter(Boolean).join(' · ')}</small></span><em>{taka(p.price)}</em></button>)}
-    {(res.cs.length > 0 || res.brands.length > 0 || res.sh.length > 0) && <div className="sg-t">
-      {res.cs.map(c => <button type="button" key={'c' + c.id} onClick={() => onPick({ k: 'c', v: c })}><i>Category</i><Hi s={c.name} ts={res.ts} /></button>)}
-      {res.brands.map(b => <button type="button" key={'b' + b} onClick={() => onPick({ k: 'b', v: b })}><i>Brand</i><Hi s={b} ts={res.ts} /></button>)}
-      {res.sh.map(s => <button type="button" key={'s' + s.id} onClick={() => onPick({ k: 's', v: s })}><i>Shop</i><Hi s={s.name} ts={res.ts} /></button>)}</div>}
-    {res.total > 0 && <button type="button" className="sg-all" onClick={() => onPick({ k: 'q', v: q.trim() })}>See all {res.total} result{res.total === 1 ? '' : 's'} · filter &amp; sort <Icon n="chev" /></button>}
-  </div>
-})
 
 // "Search by photo" button: opens the camera or the gallery (phones offer both for accept="image/*")
 const PhotoBtn = ({ onFile, cls = '' }) => {
@@ -1116,33 +1093,36 @@ function VisualSearch({ file: f0, prods, cats, gp, back, loading }) {
   </div></>
 }
 
-function SearchScreen({ q0 = '', f0 = F0, s0 = 'rel', still, idx, prods, cats, shops, loading, back, gp, go, recent, addRecent, clearRecent, seen = NONE }) {
-  const [q, setQ] = useState(q0), [f, setF] = useState(f0), [sort, setSort] = useState(s0), [sheet, setSheet] = useState(false), [foc, setFoc] = useState(false), inp = useRef(null), wide = useWide()
-  const dq = useDeferredValue(q)
-  useEffect(() => { if (!q0 && !fCount(f0) && s0 === 'rel' && !still) inp.current?.focus() }, []) // eslint-disable-line react-hooks/exhaustive-deps
-  const base = useMemo(() => (dq.trim() ? searchIn(idx, dq) : prods), [idx, dq, prods])
-  const list = useMemo(() => { const r = applyF(base, f), m = dq.trim() ? r : mix('all:' + JSON.stringify(f), r); return sort === 'rel' ? m : [...m].sort(SORTS[sort][1]) }, [base, f, sort, dq])
-  const submit = e => { e.preventDefault(); if (q.trim()) addRecent(q); inp.current?.blur() }
-  const pick = ({ k, v }) => {
-    if (k === 'q') { setQ(v); addRecent(v); inp.current?.blur() }
-    else if (k === 'p') { addRecent(q); gp.open(v) }
-    else if (k === 'c') go('category', { c: v })
-    else if (k === 'b') { setQ(''); setF(x => ({ ...x, brands: [v] })); inp.current?.blur() }
-    else if (k === 's') go('shop', { shop: v })
-  }
-  const closeSheet = useCallback(() => setSheet(false), [])
+function SearchScreen({ q0 = '', f0 = F0, s0 = 'rel', still, keep, idx, prods, cats, shops, loading, back, gp, go, recent, addRecent, forget, onPick, seen = NONE }) {
+  const [q, setQ] = useState(q0), [f, setF] = useState(() => ({ ...F0, ...f0 })), [sort, setSort] = useState(s0), [sheet, setSheet] = useState(false), inp = useRef(null), wide = useWide(), bar = useWide('(min-width:900px)') // bar: the box stands in the orange bar
+  const dq = useDeferredValue(q), t = dq.trim()
+  useLayoutEffect(() => { keep.current = { q, f, sort } }) // so the page is the same again after looking at a product
+  useEffect(() => { if (!q0 && !fCount({ ...F0, ...f0 }) && s0 === 'rel' && !still) (bar ? document.querySelector('.en-search input') : inp.current)?.focus() }, []) // eslint-disable-line react-hooks/exhaustive-deps
+  const base = useMemo(() => (t ? searchIn(idx, t) : prods), [idx, t, prods])
+  const list = useMemo(() => { const r = applyF(base, f), m = t ? r : mix('all:' + JSON.stringify(f), r); return sort === 'rel' ? m : [...m].sort(SORTS[sort][1]) }, [base, f, sort, t])
+  const nar = useMemo(() => (t && !base.loose && !fCount(f) ? narrowIn(idx, t, base) : NONE), [idx, t, base, f])
+  const more = useMemo(() => (t && !loading && list.length && list.length < 6 ? alsoLike(prods, list.slice(0, 4), new Set(list.map(p => p.id)), 10) : NONE), [t, loading, list, prods])
+  const pop = useMemo(() => (t && !loading && !base.length ? mix('home:all', prods).filter(p => stockOf(p) !== 0).slice(0, 12) : NONE), [t, loading, base, prods])
+  const top = () => document.querySelector('.main .scr')?.scrollTo({ top: 0 })
+  const here = v => { setQ(v); setF(F0); if (v.trim()) addRecent(v); top() } // another question on the same page
+  const ask = useCallback(v => { addRecent(v); go('search', { q: v }) }, [addRecent, go]) // a new page, so "back" returns to this one
+  const closeSheet = useCallback(() => setSheet(false), []), photo = <PhotoBtn onFile={f => go('vsearch', { file: f })} />
   return <><Hdr title="Search" back={back} /><div className="scr srch">
-    <div className="sbox"><form className="search" onSubmit={submit} role="search"><Icon n="search" /><input ref={inp} type="search" enterKeyHint="search" placeholder="Search products, brands, shops" aria-label="Search" value={q} onChange={e => setQ(e.target.value)} onFocus={() => setFoc(true)} onBlur={() => setTimeout(() => setFoc(false), 120)} />{q && <button type="button" className="sx" aria-label="Clear search" onMouseDown={e => e.preventDefault()} onClick={() => { setQ(''); inp.current?.focus() }}>✕</button>}<PhotoBtn onFile={f => go('vsearch', { file: f })} /></form>
-      {foc && <Suggest q={q} idx={idx} cats={cats} shops={shops} recent={recent} onPick={pick} onClearRecent={clearRecent} />}</div>
-    <div className={wide && base.length > 0 ? 'lay' : undefined}>{wide && base.length > 0 && <FilterSide base={base} shops={shops} f={f} set={setF} />}<div className="lay-m">
-    <div className="tools ftools">{!wide && <FBtn n={fCount(f)} onClick={() => setSheet(true)} />}<p className="rcount">{loading ? 'Loading…' : <><b>{list.length}</b> result{list.length === 1 ? '' : 's'}{dq.trim() && <> for “{dq.trim()}”</>}</>}</p><select className="inp sort" aria-label="Sort" value={sort} onChange={e => setSort(e.target.value)}><option value="rel">{dq.trim() ? 'Best match' : 'Popular'}</option>{Object.entries(SORTS).filter(([k]) => k !== 'pop').map(([k, v]) => <option key={k} value={k}>{v[0]}</option>)}</select></div>
-    <FChips f={f} set={setF} shops={shops} />
-    {dq.trim() && base.fixed && <p className="sfix">Showing results for <b>{base.fixed}</b>. <button type="button" onClick={() => setQ(base.fixed)}>Search that instead</button></p>}
-    {dq.trim() && base.loose && <p className="sfix">No product matches every word, so these match most of them.</p>}
-    {!dq.trim() && !fCount(f) && seen.length > 0 && <Rail title="Recently viewed" list={seen} {...gp} />}
-    {!loading && !list.length ? <div className="emp"><div className="emp-i"><Icon n="search" /></div><h3>Nothing found</h3><p>{fCount(f) ? 'Try removing a filter or two.' : 'Check the spelling or try a shorter word.'}</p>{fCount(f) > 0 && <button className="btn" onClick={() => setF(F0)}>Clear filters</button>}</div> : <Grid list={list} loading={loading} {...gp} />}
+    {!bar && <div className="sbox"><SearchBox {...{ idx, cats, shops, recent }} onForget={forget} inputRef={inp} label="Search" value={q} onChange={setQ} onGo={here} onPick={x => (x.k === 'q' ? here(x.v) : onPick(x, q))} placeholder="Search products, brands, shops" extra={photo} /></div>}
+    <div className={wide && base.length > 0 ? 'lay' : undefined}>{wide && base.length > 0 && <FilterSide base={base} shops={shops} cats={cats} f={f} set={setF} />}<div className="lay-m">
+    {(loading || base.length > 0) && <div className="tools ftools">{!wide && <FBtn n={fCount(f)} onClick={() => setSheet(true)} />}<p className="rcount">{loading ? 'Loading…' : <><b>{list.length}</b> result{list.length === 1 ? '' : 's'}{t && <span className="rc-q"> for “{base.fixed || t}”</span>}</>}</p><select className="inp sort" aria-label="Sort" value={sort} onChange={e => setSort(e.target.value)}><option value="rel">{t ? 'Best match' : 'Popular'}</option>{Object.entries(SORTS).filter(([k]) => k !== 'pop').map(([k, v]) => <option key={k} value={k}>{v[0]}</option>)}</select></div>}
+    <FChips f={f} set={setF} shops={shops} cats={cats} />
+    {t && base.length > 0 && <>
+      {base.fixed && <p className="s-hint"><span>Showing results for <b>{base.fixed}</b> instead of “{t}”.</span></p>}
+      {base.near ? <p className="s-hint"><span>{base.missed.length ? <>We have no <b>{base.missed.join(' ')}</b> yet.</> : 'We do not have exactly this yet.'} These come closest.</span></p> : base.loose && <p className="s-hint"><span>Nothing fits every word. These are without <b>{base.missed.join(', ')}</b>.</span></p>}
+      {!base.loose && <ReadChips list={base.read} set={v => (v ? ask(v) : go('search', { q: '', sort: 'rel', quiet: 1 }))} />}
+      <Narrow list={nar} go={ask} /></>}
+    {!t && !fCount(f) && seen.length > 0 && <Rail title="Recently viewed" list={seen} {...gp} />}
+    {!loading && !list.length ? (base.length ? <div className="emp"><div className="emp-i"><Icon n="search" /></div><h3>Nothing left</h3><p>Try removing a filter or two.</p><button className="btn" onClick={() => setF(F0)}>Clear filters</button></div> : <Nothing q={t} idx={idx} go={ask} />) : <Grid list={list} loading={loading} {...gp} />}
+    {more.length > 1 && <Rail title="You may also like" list={more} {...gp} />}
+    {pop.length > 1 && <Rail title="Popular products" list={pop} {...gp} />}
     </div></div>
-    {sheet && !wide && <FilterSheet base={base} shops={shops} f={f} onApply={v => { setF(v); setSheet(false) }} onClose={closeSheet} />}
+    {sheet && !wide && <FilterSheet base={base} shops={shops} cats={cats} f={f} onApply={v => { setF(v); setSheet(false) }} onClose={closeSheet} />}
   </div></>
 }
 
@@ -1484,11 +1464,12 @@ export default function App() {
     try { history.go(-n) } catch { after.current = null; return fn() }
     setTimeout(() => { const f = after.current; if (f) { after.current = null; f() } }, 400)
   }, [])
+  const srchNow = useRef(null) // the search page as the customer left it: words, filters, order
   const go = useCallback((s, p = {}) => {
     if (s === 'category') { setQ(''); setCf(F0); setChip('All') }
     setDir('fwd'); depth.current++
     try { history.pushState({ ms: depth.current }, '') } catch { /* history blocked */ }
-    const at = whereNow(); setStack(a => [...a.slice(0, -1), { ...a[a.length - 1], at }, { s, ...p }])
+    const at = whereNow(); setStack(a => [...a.slice(0, -1), { ...a[a.length - 1], ...(a[a.length - 1].s === 'search' ? srchNow.current : null), at }, { s, ...p }])
   }, [])
   // going back: the page opens where the customer left it, also the rows that were swiped
   const level = stack.length
@@ -1779,7 +1760,7 @@ export default function App() {
   useEffect(() => { if (pid != null) setRv(r => (r[0] === pid ? r : [pid, ...r.filter(x => x !== pid)].slice(0, 16))) }, [pid])
   useEffect(() => { const t = setTimeout(() => writeLS('pk_rv', rv), 400); return () => clearTimeout(t) }, [rv])
   const addRecent = useCallback(t => { t = String(t || '').trim().slice(0, 60); if (t.length < 2) return; setRecent(r => { const n = [t, ...r.filter(x => x.toLowerCase() !== t.toLowerCase())].slice(0, 8); writeLS('pk_rs', n); return n }) }, [])
-  const clearRecent = useCallback(() => { setRecent([]); writeLS('pk_rs', []) }, [])
+  const forget = useCallback(t => setRecent(r => { const n = t ? r.filter(x => x !== t) : []; writeLS('pk_rs', n); return n }), []) // one search, or all of them
   // a shared product link opens that product as soon as the catalogue is known
   // (always asked from the database: the saved copy misses new products and still has removed ones)
   const openId = async id => {
@@ -1853,8 +1834,14 @@ export default function App() {
   const delivery = useMemo(() => deliveryFor(loc, { subtotal: subtotal - disc, cod, freeCoupon: !!coupon?.free_delivery }), [loc, subtotal, disc, cod, coupon, dcfg]) // eslint-disable-line react-hooks/exhaustive-deps
   const total = Math.max(0, subtotal - disc + (delivery.fee || 0))
   const catCount = useMemo(() => { const m = new Map(); for (const p of prods) m.set(p.category_id, (m.get(p.category_id) || 0) + 1); return m }, [prods])
-  const idxOn = useRef(false); if (dq || sgOn || s === 'search') idxOn.current = true
+  const idxOn = useRef(false), [ready, setReady] = useState(false); if (dq || sgOn || ready || s === 'search') idxOn.current = true
+  useEffect(() => { // the search gets ready in a quiet moment, so the first letter has an answer at once
+    if (!live || ready) return
+    const ric = typeof requestIdleCallback === 'function'; let id = 0; const t = setTimeout(() => { id = ric ? requestIdleCallback(() => setReady(true), { timeout: 4000 }) : setTimeout(setReady, 0, true) }, 4000)
+    return () => { clearTimeout(t); ric ? cancelIdleCallback(id) : clearTimeout(id) }
+  }, [live, ready])
   const idx = useMemo(() => (idxOn.current ? makeIndex(prods, cats, shops) : null), [prods, cats, shops, idxOn.current]) // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => { if (!idx || !ready || typeof requestIdleCallback !== 'function') return; const id = requestIdleCallback(() => suggestIn(idx, 'a')); return () => cancelIdleCallback(id) }, [idx, ready])
   const hits = useMemo(() => (dq.trim() ? searchIn(idx, dq) : prods), [idx, prods, dq])
   const rvList = useMemo(() => (rv.length ? rv.map(id => byId.get(String(id))).filter(Boolean).slice(0, 12) : []), [rv, byId])
   const dealSoon = useMemo(() => prods.filter(api.dealLive).sort((a, b) => new Date(a.deal_ends_at) - new Date(b.deal_ends_at)).slice(0, 12), [prods])
@@ -1878,7 +1865,18 @@ export default function App() {
   const bcfg = useBrandCfg(), brandList = useMemo(() => topBrands(mix('home:all', prods), bcfg, { isOut: p => stockOf(p) === 0 }), [prods, bcfg]), goBrand = useCallback(b => go('category', { c: { id: '~b' + b.k, name: b.n, look: { b: b.k } } }), [go])
   const actN = useMemo(() => orders.filter(o => (liveSt[o.order_no] ?? (o.status || 0)) < 3).length, [orders, liveSt])
   const openShop = useCallback(shop => go('shop', { shop }), [go])
-  const openSearch = useCallback(() => { const box = document.querySelector('.srch .sbox input'); if (box) { box.focus(); box.select() } else go('search', { q: '' }) }, [go]) // already searching: jump to the box instead of opening a second search page
+  // a suggestion was chosen (typed: what stood in the box)
+  const pickS = useCallback(({ k, v }, typed) => {
+    if (k === 'q') { addRecent(v); go('search', { q: v }) }
+    else if (k === 'p') { addRecent(typed); open(v) }
+    else if (k === 'c') go('category', { c: v })
+    else if (k === 'b') go('search', { q: '', f: { ...F0, brands: [v] } })
+    else if (k === 's') go('shop', { shop: v })
+  }, [addRecent, go, open])
+  const askS = useCallback(v => { addRecent(v); go('search', { q: v }) }, [addRecent, go]), onSg = useCallback(() => setSgOn(true), [])
+  const wideBar = useWide('(min-width:900px)'), barQ = useMemo(() => { for (let i = stack.length - 1; i >= 0; i--) { if (stack[i].s === 'search') return stack[i].q || ''; if (stack[i].s === 'home') break } return '' }, [stack])
+  const topBar = useMemo(() => (wideBar ? { q0: barQ, idx, cats, shops, recent, onForget: forget, onOpen: onSg, onGo: askS, onPick: pickS, extra: <PhotoBtn onFile={f => go('vsearch', { file: f })} /> } : null), [wideBar, barQ, idx, cats, shops, recent, forget, onSg, askS, pickS, go])
+  const openSearch = useCallback(() => { const box = document.querySelector('.en-search input') || document.querySelector('.srch .sbox input'); if (box) { box.focus(); box.select() } else go('search', { q: '' }) }, [go]) // already searching: jump to the box instead of opening a second search page
   // "Shops" (home quick action, profile): go home if needed, then bring the shop row into view
   const toShops = useCallback(() => { const sc = () => document.getElementById('hm-shops')?.scrollIntoView({ behavior: lite() ? 'auto' : 'smooth', block: 'start' }); if (s === 'home') sc(); else { tab('home'); setTimeout(sc, 380) } }, [s, tab])
   // Profile → Edit: name + mobile saved to the account (and the profiles table used at checkout)
@@ -1899,8 +1897,8 @@ export default function App() {
   const tags = useMemo(() => catList ? ['All', ...new Set(catList.map(p => p.tag).filter(Boolean))] : [], [catList])
   const shown = useMemo(() => {
     if (!catList) return []
-    const k = dq.toLowerCase(), nk = k && norm(k) // the query is normalised once, not once per product
-    const r = applyF(catList.filter(p => (chip === 'All' || p.tag === chip) && (!k || norm(p.name + ' ' + (p.brand || '')).includes(nk))), cf), m = mix('cat:' + cur.c.id + ':' + chip + JSON.stringify(cf) + k, r)
+    const k = dq.trim().toLowerCase(), here = k ? findIn(catList, dq) : catList
+    const r = applyF(here.filter(p => chip === 'All' || p.tag === chip), cf), m = k ? r : mix('cat:' + cur.c.id + ':' + chip + JSON.stringify(cf), r)
     return sort === 'pop' ? m : [...m].sort(SORTS[sort][1])
   }, [catList, chip, dq, sort, cf])
   const closeCsheet = useCallback(() => setCsheet(false), [])
@@ -2093,15 +2091,7 @@ export default function App() {
         <div className="tbr"><NotifBell n={unread} authed={!!user?.id && user.id !== 'local'} onOpen={openBell} /><button className="ib" aria-label="Open cart" onClick={() => tab('cart')}><Icon n="bag" />{count > 0 && <em className="cb" key={count}>{count > 99 ? '99+' : count}</em>}</button></div></div>
     </header>
     <div className="eh-srch">
-        <form className="search" role="search" onSubmit={e => { e.preventDefault(); const t = q.trim(); if (t) addRecent(t); e.currentTarget.querySelector('input')?.blur(); go('search', { q: t }) }}><Icon n="search" /><input type="search" enterKeyHint="search" placeholder="Search Everymarkt" aria-label="Search products" value={q} onChange={e => setQ(e.target.value)} onFocus={() => setSgOn(true)} onBlur={() => setTimeout(() => setSgOn(false), 120)} />{q && <button type="button" className="sx" aria-label="Clear search" onMouseDown={e => e.preventDefault()} onClick={() => setQ('')}>✕</button>}<PhotoBtn onFile={f => { setSgOn(false); go('vsearch', { file: f }) }} /><button type="button" className="sf" aria-label="Search with filters" onMouseDown={e => e.preventDefault()} onClick={() => go('search', { q: q.trim() })}><Icon n="sliders" /></button></form>
-        {sgOn && <Suggest q={q} idx={idx} cats={cats} shops={shops} recent={recent} onClearRecent={clearRecent} onPick={({ k, v }) => {
-          setSgOn(false); document.activeElement?.blur?.()
-          if (k === 'q') { addRecent(v); go('search', { q: v }) }
-          else if (k === 'p') { addRecent(q); open(v) }
-          else if (k === 'c') go('category', { c: v })
-          else if (k === 'b') go('search', { q: '', f: { ...F0, brands: [v] } })
-          else if (k === 's') go('shop', { shop: v })
-        }} />}
+        <SearchBox {...{ idx, cats, shops, recent }} onForget={forget} onOpen={onSg} value={q} onChange={setQ} onGo={v => { setQ(''); askS(v) }} onPick={x => { setQ(''); pickS(x, q) }} placeholder="Search Everymarkt" extra={<><PhotoBtn onFile={f => go('vsearch', { file: f })} /><button type="button" className="sf" aria-label="Search with filters" onMouseDown={e => e.preventDefault()} onClick={() => { setQ(''); go('search', { q: q.trim() }) }}><Icon n="sliders" /></button></>} />
     </div>
     <header className="eh eh2">
       {!dq && <>
@@ -2119,7 +2109,7 @@ export default function App() {
       <BigCards list={look.tall} go={goLook} />
       {deals.length > 0 && <Rail title={dealT} list={deals} {...gp} />}
       <SmallCards rows={look.rows} r={1} go={goLook} />
-      <ShopRow full={shopList.full} empty={shopList.empty} open={openShop} Row={RailS} />
+      <ShopRow list={shopList} open={openShop} Row={RailS} />
       <SmallCards rows={look.rows} r={2} go={goLook} />
     </>}
     <div className="sec">{dq ? `Results (${hits.length})` : 'Popular products'} {dq ? <a onClick={() => go('search', { q: dq.trim() })}>Filter &amp; sort</a> : <a onClick={() => go('search', { q: '' })}>Show all</a>}</div>
@@ -2151,7 +2141,7 @@ export default function App() {
     </div></div>
     {csheet && !wide && <FilterSheet base={catList} shops={shops} f={cf} onApply={v => { setCf(v); setCsheet(false) }} onClose={closeCsheet} />}</div></>
 
-  if (s === 'search') body = <SearchScreen key={'srch' + stack.length} q0={cur.q || ''} f0={cur.f || F0} s0={cur.sort} still={dir === 'back' || !!cur.quiet} {...{ idx, prods, cats, shops, loading, back, gp, go, recent, addRecent, clearRecent }} seen={cur.at && !cur.at.x.length ? NONE : rvList} />
+  if (s === 'search') body = <SearchScreen key={'srch' + stack.length} q0={cur.q || ''} f0={cur.f || F0} s0={cur.sort} still={dir === 'back' || !!cur.quiet} {...{ idx, prods, cats, shops, loading, back, gp, go, recent, addRecent, forget }} keep={srchNow} onPick={pickS} seen={cur.at && !cur.at.x.length ? NONE : rvList} />
 
   if (s === 'vsearch') body = <VisualSearch key={'vs' + stack.length} file={cur.file} prods={prods} cats={cats} gp={gp} back={back} loading={loading} />
 
@@ -2289,7 +2279,7 @@ export default function App() {
     <select className="inp" value={np.category_id} onChange={e => setNp(p => ({ ...p, category_id: e.target.value }))}><option value="">Select category</option>{cats.map(c => <option key={c.id} value={c.id}>{c.name}</option>)}</select>
     <button className="btn" onClick={() => { if (!np.name || !np.price || !np.category_id) return say('Fill all fields'); adminDo(async () => { await api.addProduct({ ...np, price: +np.price, image_url: np.image_url || null }); setNp({ name: '', price: '', category_id: '', image_url: '' }) }, 'Product added') }}>Add Product</button></div></>
 
-  return <div className="app">{s !== 'auth' && <><GetApp /><Nav {...{ s, count, tab, onSearch: openSearch }} /></>}<main className="main"><div key={s + stack.length} className={'pg ' + dir}>{body}</div></main><Toast api={toastR} />{gate && <LoginSheet why={gate} onLogin={() => openAuth('login')} onSignup={() => openAuth('signup')} onGoogle={googleGate} onClose={() => setGate(null)} />}</div>
+  return <div className="app">{s !== 'auth' && <><GetApp /><Nav {...{ s, count, tab, onSearch: openSearch, top: topBar }} /></>}<main className="main"><div key={s + stack.length} className={'pg ' + dir}>{body}</div></main><Toast api={toastR} />{gate && <LoginSheet why={gate} onLogin={() => openAuth('login')} onSignup={() => openAuth('signup')} onGoogle={googleGate} onClose={() => setGate(null)} />}</div>
 }
 
 
@@ -2340,7 +2330,7 @@ function ShopScreen({ shop, prods, loading, back, gp, follow, keepCode = null })
   const [q, setQ] = useState(''), [fc, setFc] = useState(null), followed = !!shop.id && !!follow?.on.has(shop.id)
   useEffect(() => { let on = true; if (shop.id) api.getFollowerCount(shop.id).then(n => on && setFc(n)); return () => { on = false } }, [shop.id])
   const list = useMemo(() => prods.filter(x => x.shop_id === shop.id), [prods, shop.id])
-  const shown = useMemo(() => { const k = q.trim().toLowerCase(); return k ? list.filter(x => `${x.name} ${x.brand || ''} ${x.tag || ''}`.toLowerCase().includes(k)) : list }, [list, q])
+  const shown = useMemo(() => { return q.trim() ? findIn(list, q) : list }, [list, q])
   const name = shop.name || 'Shop'
   return <><Hdr title={name} back={back} /><div className="scr">
     {shop.cover_url && <div className="shp-cv"><img src={small(shop.cover_url, LARGE)} alt="" decoding="async" {...fp('high')} draggable="false" /></div>}

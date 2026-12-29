@@ -40,7 +40,7 @@ export const BrandPick = memo(function BrandPick({ title, list, on, toggle }) {
 })
 
 // ---------- shops ----------
-// Shops with products first, the biggest offer first; a shop that is still empty waits at the end.
+// The shops that have products, the biggest offer first. A shop that is still empty is not shown here (it can be found with the search).
 // order: the store's mix, so the photos on the cards are other ones on every visit
 export function shopCards(shops, order, isOut = () => false) {
   const m = new Map()
@@ -49,15 +49,15 @@ export function shopCards(shops, order, isOut = () => false) {
     let x = m.get(p.shop_id); if (!x) m.set(p.shop_id, x = { n: 0, by: new Map(), all: [] })
     const g = lookOf(p).g; x.n++; x.by.set(g, (x.by.get(g) || 0) + 1); if (src(p)) x.all.push([g, src(p)])
   }
-  const full = [], empty = []
+  const full = []
   for (const s of Object.values(shops || {})) {
     if (!s?.id || !s.name) continue
-    const x = m.get(s.id); if (!x || !x.all.length) { empty.push(s); continue }
+    const x = m.get(s.id); if (!x || !x.all.length) continue
     const pics = [], kinds = new Set(); for (const [g, u] of x.all) if (pics.length < 3 && !kinds.has(g) && !pics.includes(u)) { pics.push(u); kinds.add(g) } // three different kinds of products when the shop has them
     for (const [, u] of x.all) if (pics.length < 3 && !pics.includes(u)) pics.push(u)
     full.push({ s, n: x.n, pics, what: [...x.by].filter(([g]) => g).sort((a, b) => b[1] - a[1]).slice(0, 2).map(([g]) => nameOfLook(g)).join(' · ') || s.city || '' })
   }
-  return { full: full.sort((a, b) => b.n - a.n), empty: empty.sort((a, b) => (b.logo_url ? 1 : 0) - (a.logo_url ? 1 : 0)).slice(0, 16) }
+  return full.sort((a, b) => b.n - a.n)
 }
 const Mark = ({ s }) => (s.logo_url ? <img {...LOW} src={small(s.logo_url)} alt="" loading="lazy" decoding="async" draggable="false" /> : <i>{String(s.name).trim().charAt(0).toUpperCase()}</i>)
 const ShopCard = memo(function ShopCard({ x, open }) {
@@ -70,10 +70,9 @@ const ShopCard = memo(function ShopCard({ x, open }) {
   </button>
 })
 // Row: the rail with arrows from the store (App.jsx)
-export const ShopRow = memo(function ShopRow({ full, empty, open, Row }) {
-  if (!full.length && !empty.length) return null
+export const ShopRow = memo(function ShopRow({ list, open, Row }) {
+  if (!list.length) return null
   return <section className="hsr" id="hm-shops"><div className="sec"><span>Shops to explore</span></div>
-    {full.length > 0 && <div className="emsh-r"><Row n={full.length}>{full.map(x => <ShopCard key={x.s.id} x={x} open={open} />)}</Row></div>}
-    {empty.length > 0 && <>{full.length > 0 && <p className="emsh-n">New on Everymarkt, products are on the way</p>}<div className="hs-row">{empty.map(s => <button key={s.id} type="button" className="hs" onClick={() => open(s)}><span><Mark s={s} /></span><b>{s.name}</b></button>)}</div></>}
+    <div className="emsh-r"><Row n={list.length}>{list.map(x => <ShopCard key={x.s.id} x={x} open={open} />)}</Row></div>
   </section>
 })
