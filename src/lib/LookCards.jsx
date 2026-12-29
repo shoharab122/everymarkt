@@ -3,6 +3,7 @@
 import { memo, useEffect, useRef, useState } from 'react'
 import './looks.css'
 import { ask, grey, have, paint, toneOf } from './tone.js'
+import { CARD, LARGE, small } from './small.js'
 
 const taka = n => '৳' + Number(n).toLocaleString('en-IN')
 const sharp = () => Math.min(2, window.devicePixelRatio || 1)
@@ -10,15 +11,16 @@ const sharp = () => Math.min(2, window.devicePixelRatio || 1)
 let io; const near = new WeakMap()
 const whenNear = (el, f) => {
   if (typeof IntersectionObserver === 'undefined') { f(); return () => {} }
-  io ||= new IntersectionObserver(l => { for (const e of l) if (e.isIntersecting) { const g = near.get(e.target); near.delete(e.target); io.unobserve(e.target); g?.() } }, { rootMargin: '420px 260px' })
+  io ||= new IntersectionObserver(l => { for (const e of l) if (e.isIntersecting) { const g = near.get(e.target), b = e.boundingClientRect; near.delete(e.target); io.unobserve(e.target); g?.(b.top < innerHeight && b.left < innerWidth && b.bottom > 0 && b.right > 0) } }, { rootMargin: '420px 260px' })
   near.set(el, f); io.observe(el); return () => { near.delete(el); io.unobserve(el) }
 }
 
 // One photo: a scene is shown as it is, a product on white is shown cut out. Nothing is loaded before it comes near the screen.
-function Shot({ src, size, onTone }) {
-  const px = Math.round(size * sharp()), first = toneOf(src), [r, setR] = useState(() => have(src, px) || (first?.t === 'scene' ? { tone: first } : undefined)), box = useRef(null), stop = useRef(null)
-  useEffect(() => { if (r !== undefined || !box.current) return; const un = whenNear(box.current, () => { stop.current = ask(src, px, a => { onTone(a?.tone.t === 'cut' && !a.src ? null : a?.tone || null); setR(a) }) }); return () => { un(); stop.current?.() } }, []) // eslint-disable-line react-hooks/exhaustive-deps -- a new photo is a new element (key)
-  return r === undefined ? <i ref={box} /> : <img src={r?.src || src} className={r?.src ? 'ct' : undefined} alt="" loading={r?.src ? 'eager' : 'lazy'} decoding="async" draggable="false" />
+// On a slow connection the photo itself is shown first; its colours follow. An empty tile is never kept waiting for the colours.
+export function Shot({ src, size, onTone }) {
+  const px = Math.round(size * sharp()), first = toneOf(src), [r, setR] = useState(() => have(src, px) || (first?.t === 'scene' ? { tone: first } : undefined)), box = useRef(null), stop = useRef(null), [plain, setPlain] = useState(false)
+  useEffect(() => { if (r !== undefined || !box.current) return; let t = 0; const un = whenNear(box.current, seen => { t = setTimeout(setPlain, 900, true); stop.current = ask(src, px, a => { clearTimeout(t); onTone(a?.tone.t === 'cut' && !a.src ? null : a?.tone || null); setR(a) }, seen) }); return () => { un(); clearTimeout(t); stop.current?.() } }, []) // eslint-disable-line react-hooks/exhaustive-deps -- a new photo is a new element (key)
+  return r === undefined ? <i ref={box}>{plain && <img src={small(src, px > CARD ? LARGE : CARD)} alt="" decoding="async" draggable="false" />}</i> : <img src={r?.src || small(src, px > CARD ? LARGE : CARD)} className={r?.src ? 'ct' : undefined} alt="" loading={r?.src ? 'eager' : 'lazy'} decoding="async" draggable="false" />
 }
 
 export const BigCard = memo(function BigCard({ c, go }) {

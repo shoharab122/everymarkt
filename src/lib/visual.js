@@ -15,6 +15,7 @@
 //     browsers) and drawn at 48×48, a few at a time, with a pause between batches
 //     so scrolling and taps stay smooth
 // =====================================================================
+import { noSmall, small } from './small.js'
 
 const N = 48                       // thumbnail size used for every fingerprint
 const HB = 12, CH = HB * 2 * 2     // 12 hues × 2 saturation × 2 brightness = 48 colour bins
@@ -192,7 +193,8 @@ async function fingerprintUrl(url, signal) {
   loadCache()
   if (mem.has(url)) return mem.get(url)
   try {
-    const r = await fetch(url, { mode: 'cors', credentials: 'omit', signal, cache: 'force-cache' })
+    const s = small(url), ask = u => fetch(u, { mode: 'cors', credentials: 'omit', signal, cache: 'force-cache' }) // the small version is enough to compare, and seven times lighter
+    let r = await ask(s).catch(e => { if (s === url || signal?.aborted) throw e; return null }); if (s !== url && !r?.ok) { r = await ask(url); if (r.ok) noSmall(url) }
     if (!r.ok) return null
     const b = await bitmapOf(await r.blob()), [w, h] = dims(b)
     const f = fingerprint(b, w, h); b.close?.()

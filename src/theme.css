@@ -261,7 +261,7 @@ body{font-family:'Inter',system-ui,-apple-system,'Segoe UI',Roboto,'Noto Sans Be
 .app .chips button.on,.app .ochips button.on{background:var(--em-ink);border-color:var(--em-ink);color:#fff}
 .app .fbtn{border-radius:99px;background:#fff;border:1px solid var(--em-line)}
 .app .fbtn.on{border-color:var(--em);color:var(--em-600);background:var(--em-50)}
-.app .fbtn em{background:var(--em)}
+.app .fbtn em{background:var(--em);color:#fff}
 .app .note{border-radius:var(--em-r);background:#fff;border:1px solid var(--em-line);box-shadow:none}
 
 /* =====================================================================

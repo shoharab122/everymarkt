@@ -1,0 +1,18 @@
+/* Admin → Hero → Beauty brands */
+.br{display:grid;gap:12px;margin-top:14px}
+.br-h{display:grid;gap:2px}.br-h b{font:700 1.1rem var(--serif);color:var(--ink)}.br-h small{font-size:.8rem}
+.br-l{display:grid;gap:8px}
+.br-i{display:grid;grid-template-columns:92px minmax(0,1fr) auto auto;align-items:center;gap:12px;padding:8px 10px 8px 8px;border-radius:14px;background:#faf7f5}
+.br-i.off .br-p,.br-i.off .br-t b{opacity:.5}
+.br-p{display:grid;place-items:center;height:46px;padding:0 6px;border-radius:10px;background:#fff;box-shadow:0 0 0 1px #1c0f0812;overflow:hidden}
+.br-p b{max-width:100%;font-size:.74rem;font-weight:800;letter-spacing:-.02em;color:#16120f;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.br-p img{display:block;max-width:100%;max-height:34px;object-fit:contain}
+.br-t{display:grid;gap:1px;min-width:0}.br-t b{font-size:.93rem;font-weight:700;color:var(--ink);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.br-t small{display:flex;flex-wrap:wrap;align-items:center;gap:3px 7px;font-size:.78rem}
+.br-t em{font-style:normal;font-weight:700;font-size:.7rem;padding:2px 7px;border-radius:99px;background:#ffefd6;color:#8a4a00}
+.adm .br-b{all:unset;cursor:pointer;min-height:40px;padding:0 10px;border-radius:10px;font-size:.82rem;font-weight:650;color:#b23a0b;display:grid;place-items:center;white-space:nowrap}
+.adm .br-b:focus-visible{outline:2px solid #f05722;outline-offset:1px}.adm .br-b[disabled],.br .tg[disabled]{opacity:.5;cursor:default}
+@media(hover:hover){.adm .br-b:not([disabled]):hover{background:#ffe8dd}}
+.br>.bt{justify-self:start}.br>.a-p{margin:0;font-size:.82rem}
+@media(min-width:1100px){.br-l{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media(max-width:560px){.br-i{grid-template-columns:74px minmax(0,1fr) auto;gap:4px 10px}.adm .br-b{grid-column:2;justify-self:start;padding:0;min-height:30px;grid-row:2}.br-i .tg{grid-column:3;grid-row:1/3}.br-p{grid-row:1/3}}

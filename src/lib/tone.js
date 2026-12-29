@@ -2,6 +2,7 @@
 // The colour of a photo is kept on the device, so the next visit has it at once. Cut-outs are kept as long as the page is
 // open, so coming back to the home page is instant. When a browser or server does not allow it, the answer is null and the
 // card keeps its own colours.
+import { gotSmall, LARGE, CARD, noSmall, small } from './small.js'
 const KEY = 'em_tone1', MAX = 400
 let mem, later = 0
 const load = () => { if (!mem) { try { mem = new Map(JSON.parse(localStorage.getItem(KEY)) || []) } catch { mem = new Map() } } return mem }
@@ -9,31 +10,36 @@ const save = () => { clearTimeout(later); later = setTimeout(() => { try { local
 const id = url => String(url).split('?')[0].split('/').pop()
 export const toneOf = url => load().get(id(url)) || null
 
-const kept = new Map(), wait = new Map(), jobs = []; let nr = 0, busy = false, wk = null
+const kept = new Map(), wait = new Map(), jobs = []; let nr = 0, busy = 0, wk = null
 const idle = () => new Promise(ok => (typeof requestIdleCallback === 'function' ? requestIdleCallback(ok, { timeout: 500 }) : setTimeout(ok, 40)))
 const worker = () => {
   if (wk !== null) return wk
   try {
     if (typeof OffscreenCanvas === 'undefined' || !new OffscreenCanvas(1, 1).getContext('2d')) return (wk = false)
     wk = new Worker(new URL('./cut.worker.js', import.meta.url), { type: 'module' })
-    wk.onmessage = ({ data: { id, tone, blob, top, r } }) => { const f = wait.get(id); wait.delete(id); f?.(tone ? { tone, blob, top, r } : null) }
+    wk.onmessage = ({ data: { id, tone, blob, top, r, nr } }) => { const f = wait.get(id); wait.delete(id); f?.(tone ? { tone, blob, top, r, nr } : null) }
     wk.onerror = () => { wk = false; const l = [...wait.values()]; wait.clear(); l.forEach(f => f(undefined)) }
   } catch { wk = false }
   return wk
 }
-async function make(url, size) {
-  const known = toneOf(url)
-  if (worker()) { const r = await new Promise(ok => { const n = ++nr; wait.set(n, ok); wk.postMessage({ id: n, url: new URL(url, location.href).href, size, known }); setTimeout(() => { if (wait.delete(n)) ok(null) }, 15000) }); if (r !== undefined) return r }
-  try { const { study } = await import('./cut.js'); await idle(); return await study(url, size, known, (w, h) => { const c = document.createElement('canvas'); c.width = w; c.height = h; return c }) } catch { return null }
+// the small version of the photo first (lib/small.js), the original when that one does not come
+async function make(url, size, first) {
+  const known = toneOf(url), sm = small(url, size > CARD ? LARGE : CARD), urls = [...new Set([sm, url])].map(u => new URL(u, location.href).href)
+  const said = r => { if (r && urls.length > 1) r.nr ? noSmall(url) : gotSmall(); return r }
+  if (worker()) { const r = await new Promise(ok => { const n = ++nr; wait.set(n, ok); wk.postMessage({ id: n, urls, size, known, first }); setTimeout(() => { if (wait.delete(n)) ok(null) }, 20000) }); if (r !== undefined) return said(r) }
+  try { const { study } = await import('./cut.js'); await idle(); return said(await study(urls, size, known, (w, h) => { const c = document.createElement('canvas'); c.width = w; c.height = h; return c }, first)) } catch { return null }
 }
-const run = async () => { if (busy) return; busy = true; for (let j; (j = jobs.shift());) await j(); busy = false } // one photo at a time
+// Eight photos travel at the same time (waiting for one after the other made the last one very late). The calculating itself is done one by one
+// by the helper next to the page. On an old browser, where the page has to do it, two at a time.
+const run = async () => { if (busy >= (worker() ? 8 : 2)) return; busy++; for (let j; (j = jobs.shift());) try { await j() } catch { /* the card keeps its own colours */ } busy-- }
 export const have = (url, size) => kept.get(id(url) + size) || null
 // done({ tone, src }) or done(null); src: the cut-out product, when there is one → a function that calls it off
-export function ask(url, size, done) {
+// first: it is on the screen right now, so it goes before the others
+export function ask(url, size, done, first) {
   const key = id(url) + size; let off = false
-  jobs.push(async () => {
+  jobs[first ? 'unshift' : 'push'](async () => {
     if (off) return; let r = kept.get(key)
-    if (!r) { r = await make(url, size); if (r) { r = { tone: r.tone, top: r.top, r: r.r, src: r.blob ? URL.createObjectURL(r.blob) : '' }; kept.set(key, r); if (kept.size > 60) { const [k, o] = kept.entries().next().value; kept.delete(k); if (o.src) setTimeout(() => URL.revokeObjectURL(o.src), 60000) } if (!toneOf(url)) { mem.set(id(url), r.tone); save() } } }
+    if (!r) { r = await make(url, size, first); if (r) { r = { tone: r.tone, top: r.top, r: r.r, src: r.blob ? URL.createObjectURL(r.blob) : '' }; kept.set(key, r); if (kept.size > 60) { const [k, o] = kept.entries().next().value; kept.delete(k); if (o.src) setTimeout(() => URL.revokeObjectURL(o.src), 60000) } if (!toneOf(url)) { mem.set(id(url), r.tone); save() } } }
     if (!off) done(r)
   }); run()
   return () => { off = true }

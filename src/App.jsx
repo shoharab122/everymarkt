@@ -2,7 +2,7 @@ import { version as REACT_V, memo, startTransition, useCallback, useDeferredValu
 import { createPortal } from 'react-dom'
 import * as api from './api'
 // named on purpose: if api.js is older than this file the build stops with an error, instead of going live with product checks that do nothing
-import { getProducts, getProductsByIds, getLiveIds } from './api'
+import { getProducts as readProducts, getProductsByIds as readByIds, getLiveIds } from './api'
 // styles.css holds the base theme and, at the end, the store's extra layers (they must come last)
 import './styles.css'
 // Everymarkt v6 design layer (logo orange, marketplace layout). Loaded last so it wins over the older layers.
@@ -17,6 +17,9 @@ import { ReportLink, visible } from './lib/Report.jsx'
 import { GetApp, GetAppBar, appLink } from './lib/GetApp.jsx'
 import { blend, createMixer, kindOf } from './lib/mix.js'
 import { inLook, looks } from './lib/looks.js'
+import { brandOf, named, topBrands } from './lib/brands.js'
+import { BrandPick, BrandRow, shopCards, ShopRow, useBrandCfg } from './lib/HomeRows.jsx'
+import { LARGE, small } from './lib/small.js'
 import { BigCard, SmallCard, WaitCards } from './lib/LookCards.jsx'
 import { HeroMix, useHeroMix } from './lib/HeroMix.jsx'
 import { about, boxShape, fills, imgSet, phoneOf } from './lib/heroPic.js'
@@ -168,7 +171,7 @@ const warm = urls => { if (saveData()) return; for (const u of urls) { if (!u ||
 // eager = the first products on screen: load at once with high priority (no lazy wait); the rest stay lazy.
 // Star rating drawn with one gradient (no images, no extra nodes): --r is the rating out of 5
 const Stars = ({ v, n }) => <span className="stars" style={{ '--r': Math.max(0, Math.min(5, +v || 0)) }} role="img" aria-label={`${(+v).toFixed(1)} out of 5 stars${n ? `, ${n} reviews` : ''}`}><i aria-hidden="true">★★★★★</i>{n > 0 && <em>{n > 999 ? (n / 1000).toFixed(1) + 'k' : n}</em>}</span>
-const Pic = memo(({ p, big, eager }) => <div className={big ? 'big' : 'pic'}>{p.image_url ? <img src={p.image_url} alt={p.name} loading={eager ? 'eager' : 'lazy'} {...fp(eager ? 'high' : undefined)} decoding="async" /> : p.emoji || '🛍️'}</div>)
+const Pic = memo(({ p, big, eager }) => <div className={big ? 'big' : 'pic'}>{p.image_url ? <img src={small(p.image_url, big ? LARGE : undefined)} alt={p.name} loading={eager ? 'eager' : 'lazy'} {...fp(eager ? 'high' : big ? undefined : 'low')} decoding="async" /> : p.emoji || '🛍️'}</div>)
 const imgsOf = p => { const a = Array.isArray(p.images) ? p.images.filter(Boolean) : []; return a.length ? a : p.image_url ? [p.image_url] : [] }
 const SV = (d, extra) => <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">{d}{extra}</svg>
 const clampT = (s, x, y, w, h) => { const mx = (s - 1) * w / 2, my = (s - 1) * h / 2; return { s, x: Math.max(-mx, Math.min(mx, x)), y: Math.max(-my, Math.min(my, y)) } }
@@ -228,9 +231,9 @@ const Lightbox = ({ list, start, name, onClose }) => {
       <button className="lb-btn" aria-label="Close" autoFocus onClick={close}>{SV(<path d="M6 6l12 12M18 6 6 18" />)}</button></div></div>
     <div className="lb-mid">
       <div className="lb-stage" ref={box} onPointerDown={down} onPointerMove={move} onPointerUp={up} onPointerCancel={up} onWheel={e => zoomTo(tt.current.s * Math.exp(-e.deltaY * 0.0025), e.clientX, e.clientY, false)}>
-        <img className={'lb-img' + (t.a ? ' a' : '')} src={list[i]} alt={name || ''} draggable="false" style={{ transform: `translate(${t.x}px,${t.y}px) scale(${t.s})` }} /></div>
+        <img className={'lb-img' + (t.a ? ' a' : '')} src={small(list[i], LARGE)} alt={name || ''} draggable="false" style={{ transform: `translate(${t.x}px,${t.y}px) scale(${t.s})` }} /></div>
       {list.length > 1 && <><button className="lb-btn lb-nav l" aria-label="Previous photo" onClick={() => go(-1)}>{SV(<path d="M15 5l-7 7 7 7" />)}</button><button className="lb-btn lb-nav r" aria-label="Next photo" onClick={() => go(1)}>{SV(<path d="M9 5l7 7-7 7" />)}</button></>}</div>
-    {list.length > 1 && <div className="lb-bot">{list.map((u, n) => <button key={n} className={n === i ? 'on' : ''} aria-label={'Photo ' + (n + 1)} onClick={() => pick(n)}><img src={u} alt="" draggable="false" /></button>)}</div>}
+    {list.length > 1 && <div className="lb-bot">{list.map((u, n) => <button key={n} className={n === i ? 'on' : ''} aria-label={'Photo ' + (n + 1)} onClick={() => pick(n)}><img src={small(u)} alt="" draggable="false" /></button>)}</div>}
   </div>, document.body)
 }
 // Product page photos: large image (tap to open full screen + zoom) and a thumbnail strip
@@ -239,7 +242,7 @@ const Lightbox = ({ list, start, name, onClose }) => {
 const Gallery = ({ p, show = -1 }) => {
   const list = useMemo(() => imgsOf(p), [p]), [k, setK] = useState(0), [open, setOpen] = useState(false), trk = useRef(null), raf = useRef(0)
   useEffect(() => { setK(0); setOpen(false); trk.current?.scrollTo({ left: 0 }) }, [p.id])
-  useEffect(() => { warm(list) }, [list])
+  useEffect(() => { warm(list.map(u => small(u, LARGE))) }, [list])
   useEffect(() => () => cancelAnimationFrame(raf.current), [])
   // phone rotated / window resized: keep the same photo centred (scroll position is in pixels)
   const kR = useRef(0); kR.current = k
@@ -260,12 +263,12 @@ const Gallery = ({ p, show = -1 }) => {
   return <div className="gal">
     <div className="gbox">
       <div className="gtrk" ref={trk} onScroll={onScroll} role="region" aria-roledescription="carousel" aria-label={`${p.name} photos`} tabIndex={0} onKeyDown={key}>
-        {list.map((u, i) => <button type="button" key={i} className="gsl" aria-label={`Photo ${i + 1} of ${n}, open full screen`} tabIndex={-1} onClick={() => setOpen(true)}><img src={u} alt={i === 0 ? p.name : ''} loading={i < 2 ? 'eager' : 'lazy'} {...fp(i === 0 ? 'high' : undefined)} decoding="async" draggable="false" /></button>)}
+        {list.map((u, i) => <button type="button" key={i} className="gsl" aria-label={`Photo ${i + 1} of ${n}, open full screen`} tabIndex={-1} onClick={() => setOpen(true)}>{i === 0 && small(u) !== u && <img src={small(u)} alt="" aria-hidden="true" decoding="async" draggable="false" />}<img src={small(u, LARGE)} alt={i === 0 ? p.name : ''} loading={i < 2 ? 'eager' : 'lazy'} {...fp(i === 0 ? 'high' : undefined)} decoding="async" draggable="false" /></button>)}
       </div>
       {n > 1 && <><button type="button" className="gnav prev" aria-label="Previous photo" onClick={() => goTo(k - 1)}><Icon n="back" /></button><button type="button" className="gnav next" aria-label="Next photo" onClick={() => goTo(k + 1)}><Icon n="chev" /></button><span className="gcnt" aria-hidden="true">{k + 1} / {n}</span></>}
       <span className="gzoom" aria-hidden="true">{SV(<><circle cx="11" cy="11" r="6.5" /><path d="M20 20l-4.2-4.2M11 8.5v5M8.5 11h5" /></>)}</span>
     </div>
-    {n > 1 && <div className="gth" role="group" aria-label="Choose a photo">{list.map((u, i) => <button type="button" key={i} className={i === k ? 'on' : ''} aria-label={'Photo ' + (i + 1)} aria-current={i === k} onClick={() => goTo(i)}><img src={u} alt="" loading="lazy" decoding="async" draggable="false" /></button>)}</div>}
+    {n > 1 && <div className="gth" role="group" aria-label="Choose a photo">{list.map((u, i) => <button type="button" key={i} className={i === k ? 'on' : ''} aria-label={'Photo ' + (i + 1)} aria-current={i === k} onClick={() => goTo(i)}><img src={small(u)} alt="" loading="lazy" decoding="async" draggable="false" /></button>)}</div>}
     {open && <Lightbox list={list} start={k} name={p.name} onClose={i => { setOpen(false); goTo(i, false) }} />}</div>
 }
 // Brand-aware icon: the 🛡️ emoji (or an image URL) renders as the real Everymarkt logo mark
@@ -717,7 +720,7 @@ function QA({ p, user, say, login }) {
 
 const ProductCard = memo(({ p, i, add, open, liked, like, eager }) => {
   const so = stockOf(p) === 0, deal = api.dealLive(p) // worked out once per card, not three times
-  return <div className={'card rise' + (so ? ' so' : '')} style={{ '--i': Math.min(i, 12) }} onPointerDown={() => warm(imgsOf(p))} onClick={() => open(p)}><Heart on={liked} toggle={() => like(p.id)} />{deal ? <span className="dl">-{api.dealPct(p)}%</span> : isNew(p) && <span className="dl nw">New</span>}<div className="pwrap"><Pic p={p} eager={eager} /><StockTag p={p} /></div>
+  return <div className={'card rise' + (so ? ' so' : '')} style={{ '--i': Math.min(i, 12) }} onPointerDown={() => warm(imgsOf(p).slice(0, 2).map(u => small(u, LARGE)))} onClick={() => open(p)}><Heart on={liked} toggle={() => like(p.id)} />{deal ? <span className="dl">-{api.dealPct(p)}%</span> : isNew(p) && <span className="dl nw">New</span>}<div className="pwrap"><Pic p={p} eager={eager} /><StockTag p={p} /></div>
     <div className="cinfo"><small className="cbr">{p.brand || p.tag || shopLabel(p) || 'Everymarkt'}</small><h4>{p.name}</h4>{+p.rating > 0 && +p.reviews > 0 && <Stars v={p.rating} n={+p.reviews} />}<div className="cfoot"><b>{taka(p.price)}{deal && <s>{taka(p.old_price)}</s>}</b><button className="add" aria-label={so ? 'Sold out' : needsPick(p) ? 'Choose options' : 'Add to cart'} onClick={e => { e.stopPropagation(); add(p) }}><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" aria-hidden="true"><path d="M12 5v14M5 12h14" /></svg></button></div>{deal && <span className="csave">Limited-time deal</span>}</div></div>
 })
 
@@ -1401,13 +1404,15 @@ function AuthScreen({ mode, setMode, form, setForm, showPw, setShowPw, shake, bu
 
 /* ---------- Home v2: greeting, quick actions, shops (modern mobile home) ---------- */
 const greet = () => { const h = new Date().getHours(); return h < 5 ? 'Good night' : h < 12 ? 'Good morning' : h < 17 ? 'Good afternoon' : 'Good evening' }
+// a brand that the seller left empty is read from the name (lib/brands.js), for every way a product comes in
+const getProducts = async () => named(await readProducts())
+const getProductsByIds = async ids => { const m = await readByIds(ids); if (m) named([...m.values()]); return m }
 const isNew = p => !!p?.created_at && Date.now() - new Date(p.created_at).getTime() < 14 * 864e5
-const shopLabel = p => (p.shop_id ? '' : 'Everymarkt')
-const ShopMark = ({ s }) => s.logo_url ? <img src={s.logo_url} alt="" loading="lazy" decoding="async" /> : <i>{String(s.name || 'S').trim().charAt(0).toUpperCase()}</i>
+const shopNames = { m: {} } // set by the store, so a card without a brand shows its shop
+const shopLabel = p => (p.shop_id ? shopNames.m[p.shop_id]?.name || '' : 'Everymarkt')
 // The coloured cards on the home page: big ones in a row that can be swiped, then white ones with four pictures (lib/looks.js, lib/LookCards.jsx)
 const BigCards = memo(({ list, go }) => list.length ? <section className={'lkb-r n' + Math.min(list.length, 4)} aria-label="Shop by kind"><RailS n={list.length}>{list.map(c => <BigCard key={c.id} c={c} go={go} />)}</RailS></section> : null)
 const SmallCards = memo(({ rows, r, go }) => rows[r] ? <div className={'lkq-r n' + rows[r].length} style={{ '--n': rows[r].length }}>{rows[r].map((c, i) => <SmallCard key={c.id} c={c} go={go} i={r * 4 + i} />)}</div> : null)
-const ShopRow = memo(({ list, openShop }) => list.length ? <section className="hsr" id="hm-shops"><div className="sec"><span>Shops to explore</span></div><div className="hs-row">{list.map(s => <button key={s.id} type="button" className="hs" onClick={() => openShop(s)}><span><ShopMark s={s} /></span><b>{s.name}</b></button>)}</div></section> : null)
 
 // where the customer is on this page: how far down, and how far every row was swiped
 const ROWS = '.main .rail-s,.main .lkq-r'
@@ -1628,10 +1633,10 @@ export default function App() {
   // while the person looks at the first products, quietly fetch the next pictures so scrolling shows them instantly
   useEffect(() => {
     if (!prods.length) return
-    const run = () => warm(prods.slice(0, 24).map(x => x.image_url))
+    const run = () => warm(mix('home:all', prods).slice(0, 8).map(x => small(x.image_url))) // the first ones of "Popular products"
     const ric = typeof requestIdleCallback === 'function'
-    const id = ric ? requestIdleCallback(run, { timeout: 1500 }) : setTimeout(run, 400)
-    return () => { ric ? cancelIdleCallback(id) : clearTimeout(id) }
+    let id = 0; const t = setTimeout(() => { id = ric ? requestIdleCallback(run, { timeout: 1500 }) : setTimeout(run, 0) }, 2500) // what is on the screen goes first
+    return () => { clearTimeout(t); ric ? cancelIdleCallback(id) : clearTimeout(id) }
   }, [prods])
   // best sellers: separate from load() because it is heavier and changes slowly
   useEffect(() => { writeLS('pk_pay', pay) }, [pay])
@@ -1869,7 +1874,8 @@ export default function App() {
   // the coloured cards: what the products are decides, not the category a seller picked; the photos follow the mix, so every visit shows others
   const look = useMemo(() => looks(mix('home:all', prods), { isOut: p => stockOf(p) === 0, isDeal: api.dealLive, off: api.dealPct }), [prods])
   const goLook = useCallback(to => (to.p ? open(to.p) : to.c ? go('category', { c: to.c }) : to.cats ? tab('categories') : go('search', { q: '', ...(to.fresh ? { sort: 'new' } : { f: to.deal ? { ...F0, deal: true } : { ...F0, max: String(to.max) } }) })), [go, open, tab])
-  const shopList = useMemo(() => Object.values(shops || {}).filter(x => x && x.id && x.name).sort((a, b) => (b.logo_url ? 1 : 0) - (a.logo_url ? 1 : 0)).slice(0, 12), [shops])
+  const shopList = useMemo(() => shopCards(shops, mix('home:all', prods), p => stockOf(p) === 0), [shops, prods]); shopNames.m = shops || {}
+  const bcfg = useBrandCfg(), brandList = useMemo(() => topBrands(mix('home:all', prods), bcfg, { isOut: p => stockOf(p) === 0 }), [prods, bcfg]), goBrand = useCallback(b => go('category', { c: { id: '~b' + b.k, name: b.n, look: { b: b.k } } }), [go])
   const actN = useMemo(() => orders.filter(o => (liveSt[o.order_no] ?? (o.status || 0)) < 3).length, [orders, liveSt])
   const openShop = useCallback(shop => go('shop', { shop }), [go])
   const openSearch = useCallback(() => { const box = document.querySelector('.srch .sbox input'); if (box) { box.focus(); box.select() } else go('search', { q: '' }) }, [go]) // already searching: jump to the box instead of opening a second search page
@@ -1886,7 +1892,10 @@ export default function App() {
     setUser(u); writeLS('ms_user', u)
   }, [user])
   const wishN = useMemo(() => (live ? wish.filter(id => byId.has(String(id))).length : wish.length), [live, wish, byId]) // removed products are not counted
-  const catList = useMemo(() => s === 'category' ? prods.filter(cur.c.look ? p => inLook(p, cur.c.look) && (!cur.c.look.sale || api.dealLive(p)) : p => String(p.category_id) === String(cur.c.id)) : null, [s, prods, cur])
+  const catList = useMemo(() => s === 'category' ? prods.filter(cur.c.look ? p => (cur.c.look.b ? brandOf(p)?.k === cur.c.look.b : inLook(p, cur.c.look)) && (!cur.c.look.sale || api.dealLive(p)) : p => String(p.category_id) === String(cur.c.id)) : null, [s, prods, cur])
+  // the brands inside this category: tap one to see only that brand
+  const catBrands = useMemo(() => (catList && !cur.c.look?.b ? topBrands(catList, bcfg, { isOut: p => stockOf(p) === 0, max: 12 }) : NONE), [catList, bcfg, cur])
+  const pickBrand = useCallback(n => setCf(f => ({ ...f, brands: f.brands.includes(n) ? f.brands.filter(x => x !== n) : [...f.brands, n] })), [])
   const tags = useMemo(() => catList ? ['All', ...new Set(catList.map(p => p.tag).filter(Boolean))] : [], [catList])
   const shown = useMemo(() => {
     if (!catList) return []
@@ -2106,10 +2115,11 @@ export default function App() {
       {authed && actN > 0 && <button type="button" className="hact" onClick={() => tab('orders')}><i><Icon n="truck" /></i><span><b>{actN} active order{actN === 1 ? '' : 's'}</b><small>See where {actN === 1 ? 'it is' : 'they are'}</small></span><Icon n="chev" /></button>}
       {loading && !prods.length ? <WaitCards /> : <SmallCards rows={look.rows} r={0} go={goLook} />}
       <div className="htr"><span><Icon n="card" />Cash on delivery</span><span><Icon n="box" />Check on delivery</span><span><Icon n="shield" />Verified shops</span></div>
+      <BrandRow list={brandList} go={goBrand} />
       <BigCards list={look.tall} go={goLook} />
       {deals.length > 0 && <Rail title={dealT} list={deals} {...gp} />}
       <SmallCards rows={look.rows} r={1} go={goLook} />
-      <ShopRow list={shopList} openShop={openShop} />
+      <ShopRow full={shopList.full} empty={shopList.empty} open={openShop} Row={RailS} />
       <SmallCards rows={look.rows} r={2} go={goLook} />
     </>}
     <div className="sec">{dq ? `Results (${hits.length})` : 'Popular products'} {dq ? <a onClick={() => go('search', { q: dq.trim() })}>Filter &amp; sort</a> : <a onClick={() => go('search', { q: '' })}>Show all</a>}</div>
@@ -2135,6 +2145,7 @@ export default function App() {
     <div className={wide && catList.length > 0 ? 'lay' : undefined}>{wide && catList.length > 0 && <FilterSide base={catList} shops={shops} f={cf} set={setCf} />}<div className="lay-m">
     <div className="tools ftools">{!wide && <FBtn n={fCount(cf)} onClick={() => setCsheet(true)} />}{!loading && <p className="rcount"><b>{shown.length}</b> {fCount(cf) > 0 || dq || chip !== 'All' ? `of ${catList.length} ` : ''}product{catList.length === 1 ? '' : 's'}</p>}<select className="inp sort" aria-label="Sort" value={sort} onChange={e => setSort(e.target.value)}>{Object.entries(SORTS).map(([k, v]) => <option key={k} value={k}>{v[0]}</option>)}</select></div>
     {tags.length > 1 && <div className="chips">{tags.map(t => <button key={t} className={chip === t ? 'on' : ''} onClick={() => setChip(t)}>{t}</button>)}</div>}
+    <BrandPick title={`Top ${cur.c.name} brands`} list={catBrands} on={cf.brands} toggle={pickBrand} />
     <FChips f={cf} set={setCf} shops={shops} />
     {!loading && catList.length > 0 && !shown.length ? <div className="emp"><h3>No matches</h3><p>Try removing a filter.</p><button className="btn" onClick={() => { setCf(F0); setChip('All'); setQ('') }}>Clear filters</button></div> : <Grid list={shown} loading={loading} {...gp} />}
     </div></div>
@@ -2332,8 +2343,8 @@ function ShopScreen({ shop, prods, loading, back, gp, follow, keepCode = null })
   const shown = useMemo(() => { const k = q.trim().toLowerCase(); return k ? list.filter(x => `${x.name} ${x.brand || ''} ${x.tag || ''}`.toLowerCase().includes(k)) : list }, [list, q])
   const name = shop.name || 'Shop'
   return <><Hdr title={name} back={back} /><div className="scr">
-    {shop.cover_url && <div className="shp-cv"><img src={shop.cover_url} alt="" decoding="async" {...fp('high')} draggable="false" /></div>}
-    <div className={'shp' + (shop.cover_url ? ' has-cv' : '')}><span className="shp-lg">{shop.logo_url ? <img src={shop.logo_url} alt="" decoding="async" draggable="false" /> : <em>{name.trim().charAt(0).toUpperCase()}</em>}</span>
+    {shop.cover_url && <div className="shp-cv"><img src={small(shop.cover_url, LARGE)} alt="" decoding="async" {...fp('high')} draggable="false" /></div>}
+    <div className={'shp' + (shop.cover_url ? ' has-cv' : '')}><span className="shp-lg">{shop.logo_url ? <img src={small(shop.logo_url)} alt="" decoding="async" draggable="false" /> : <em>{name.trim().charAt(0).toUpperCase()}</em>}</span>
       <div className="shp-t"><b>{name}<i className="vf">✓</i></b><small>{shop.city ? 'Seller · ' + shop.city : 'Verified seller on Everymarkt'}</small><span className="shp-n">{loading ? 'Loading…' : list.length + (list.length === 1 ? ' product' : ' products')}{fc != null && ' · ' + fc + (fc === 1 ? ' follower' : ' followers')}</span></div>
       {shop.id && follow && <button className={'fol' + (followed ? ' on' : '')} aria-pressed={followed} onClick={async () => { const r = await follow.toggle(shop.id); if (r != null) setFc(c => c == null ? c : Math.max(0, c + (r ? 1 : -1))) }}>{followed ? 'Following ✓' : '+ Follow'}</button>}</div>
     <ShopVouchers shopId={shop.id} keepCode={keepCode} />
@@ -2406,7 +2417,7 @@ function ProductScreen({ p, back, addToCart, count, go, liked, like, prods = [],
       <ul className="pd-perks"><li><Icon n="truck" />Delivered by Everymarkt</li><li><Icon n="card" /><PolicyLink topics={['payment']}>Cash on delivery</PolicyLink></li><li><Icon n="box" /><PolicyLink topics={['check', 'change']}>Check before you accept</PolicyLink></li></ul>
       {stockOf(p) === 0 ? <div className="stl so" role="status"><i />Sold out · check back soon</div> : vs == null && st != null && st <= LOW ? <div className="stl" role="status"><i />Only {st} left in stock · order soon</div> : null}
       {opts && <div ref={optEl}><OptionPicker p={p} sel={sel} onPick={pickOpt} ask={ask} lowAt={LOW} /></div>}
-      {shop ? (() => { const sh = shop.id ? shop : { id: p.shop_id, name: 'Marketplace seller' }; const openShop = () => go('shop', { shop: sh }); return <div className="store link" role="button" tabIndex={0} aria-label={'View shop ' + (sh.name || '')} onClick={openShop} onKeyDown={e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); openShop() } }}><span className="sl shop">{sh.logo_url ? <img src={sh.logo_url} alt="" decoding="async" draggable="false" /> : <em>{(sh.name || 'S').trim().charAt(0).toUpperCase()}</em>}</span><div><b>{sh.name || 'Marketplace seller'}<i className="vf">✓</i></b><small>{sh.city ? 'Seller · ' + sh.city : 'Verified seller on Everymarkt'}</small></div><span className="fl">View shop</span></div> })()
+      {shop ? (() => { const sh = shop.id ? shop : { id: p.shop_id, name: 'Marketplace seller' }; const openShop = () => go('shop', { shop: sh }); return <div className="store link" role="button" tabIndex={0} aria-label={'View shop ' + (sh.name || '')} onClick={openShop} onKeyDown={e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); openShop() } }}><span className="sl shop">{sh.logo_url ? <img src={small(sh.logo_url)} alt="" decoding="async" draggable="false" /> : <em>{(sh.name || 'S').trim().charAt(0).toUpperCase()}</em>}</span><div><b>{sh.name || 'Marketplace seller'}<i className="vf">✓</i></b><small>{sh.city ? 'Seller · ' + sh.city : 'Verified seller on Everymarkt'}</small></div><span className="fl">View shop</span></div> })()
         : <div className="store"><span className="sl"><Glyph v="🛡️" /></span><div><b><span className="bp">Every</span><span className="bi">markt</span> Store<i className="vf">✓</i></b><small>Official store</small></div><span className="fl">Verified</span></div>}
       {p.shop_id && <ShopVouchers shopId={p.shop_id} keepCode={keepCode} />}
       {p.shop_id && <Fulfil shop={shop?.id ? shop : null} />}

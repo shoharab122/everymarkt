@@ -25,6 +25,7 @@ const loadTrace = () => import('./Trace.jsx')
 const LTrace = lazy(loadTrace)
 const LScan = lazy(() => loadTrace().then(m => ({ default: m.ScanFlow })))
 const LRisk = lazy(() => loadTrace().then(m => ({ default: m.RiskCard })))
+const LBrands = lazy(() => import('./Brands.jsx').catch(() => ({ default: () => null })))
 const LProdTrace = lazy(() => loadTrace().then(m => ({ default: m.ProductTraceModal })))
 // adding many products at once: also only when it is opened. Right after an update the old file can be gone: then a refresh helps
 const LBulk = lazy(() => import('./AdminBulk.jsx').catch(() => ({ default: () => <div className="cd"><p className="a-p">Everymarkt was just updated, or your internet dropped. Refresh the page and open it again.</p><button className="bt sm" onClick={() => location.reload()}>Refresh</button></div> })))
@@ -473,7 +474,7 @@ function Shell({ user }) {
     <div className="sp" /><button className="lo" onClick={() => adminOut()}><i aria-hidden="true"><Ic n="out" s={15} /></i>Log out</button></nav>
     <main className="mn"><header className="top"><h1>{title}</h1><div className="ta"><button className="ib2 scn" aria-label="Scan a QR code or barcode" title="Scan (or use a handheld scanner anywhere)" onClick={() => openScan('look')}><Ic n="scan" s={21} /></button><button className={'ib2 bell' + (todo ? ' has' : '')} aria-label={todo ? todo + ' items need attention' : 'Notifications'} aria-haspopup="dialog" onClick={() => setNOpen(true)}><Ic n="bell" s={21} />{todo > 0 ? <i>{todo > 99 ? '99+' : todo}</i> : unread > 0 && <i className="dot" />}</button><button className={'ib2' + (rf ? ' spinning' : '')} aria-label="Refresh" onClick={refresh}><Ic n="refresh" s={20} /></button><button className="ib2 mo" aria-label="Sign out" onClick={() => adminOut()}><Ic n="out" s={20} /></button></div></header>
       <div className="scr">
-      {ld ? <div className="ctr"><i className="spin" /></div> : tab === 'dash' ? <V.Dash {...p} /> : tab === 'orders' ? <V.Orders {...p} pre={opre} clearPre={clearPre} /> : tab === 'trace' ? <Suspense fallback={<div className="ctr"><i className="spin" /></div>}><LTrace {...p} /></Suspense> : tab === 'returns' ? <V.Returns {...p} focus={rfocus} clearFocus={clearRfocus} /> : tab === 'wish' ? <V.Wish {...p} /> : tab === 'products' ? <V.Products {...p} /> : tab === 'cats' ? <V.Cats {...p} /> : tab === 'notify' ? <V.Notify {...p} /> : tab === 'promo' ? <V.Promos {...p} /> : tab === 'pathao' ? <PathaoPage {...p} /> : tab === 'shops' ? <V.Shops {...p} /> : tab === 'photos' ? <V.Photos {...p} /> : tab === 'riders' ? <V.Riders {...p} /> : tab === 'safety' ? <Safety say={say} reload={load} /> : tab === 'hero' ? <V.Hero say={say} d={d} /> : <V.Dash {...p} />}</div></main></div>
+      {ld ? <div className="ctr"><i className="spin" /></div> : tab === 'dash' ? <V.Dash {...p} /> : tab === 'orders' ? <V.Orders {...p} pre={opre} clearPre={clearPre} /> : tab === 'trace' ? <Suspense fallback={<div className="ctr"><i className="spin" /></div>}><LTrace {...p} /></Suspense> : tab === 'returns' ? <V.Returns {...p} focus={rfocus} clearFocus={clearRfocus} /> : tab === 'wish' ? <V.Wish {...p} /> : tab === 'products' ? <V.Products {...p} /> : tab === 'cats' ? <V.Cats {...p} /> : tab === 'notify' ? <V.Notify {...p} /> : tab === 'promo' ? <V.Promos {...p} /> : tab === 'pathao' ? <PathaoPage {...p} /> : tab === 'shops' ? <V.Shops {...p} /> : tab === 'photos' ? <V.Photos {...p} /> : tab === 'riders' ? <V.Riders {...p} /> : tab === 'safety' ? <Safety say={say} reload={load} /> : tab === 'hero' ? <><V.Hero say={say} d={d} /><Suspense fallback={null}><LBrands say={say} products={d.products || NONE} upload={upload} /></Suspense></> : <V.Dash {...p} />}</div></main></div>
     {nOpen && <Notifs orders={d.orders} shops={d.shops || []} rets={d.returns || []} ho={d.ho || []} onReturn={openReturn} onShop={() => { setNOpen(false); go('shops') }} notes={notes} onClose={() => setNOpen(false)} onOrder={openOrder} onWish={() => { setNOpen(false); go('wish') }} onRead={readAll} onClear={() => setNotes([])} />}
     {scan && <Suspense fallback={null}><LScan d={d} risk={risk} setFw={setFw} reload={load} say={say} openOrder={openOrder} mode0={scan.mode} code0={scan.code} onClose={closeScan} /></Suspense>}
     <Toast api={toastR} /></div>
@@ -1761,7 +1762,11 @@ function Hero({ say, d }) {
     setBusy(true)
     const used = usedPics(s); for (const u of used) await heroSizes(u)
     const px = Object.fromEntries(used.filter(u => PXS[u]).map(u => [u, PXS[u]]))
-    const { error } = await sb.from('site_settings').upsert({ key: 'hero', value: { px, slides, auto: cfg.auto, speed: cfg.speed, products: cfg.products === true }, updated_at: new Date().toISOString() }, { onConflict: 'key' })
+    // the brands stand in the same place (Brands.jsx): take them along, and never save when they could not be read
+    const was = await sb.from('site_settings').select('value').eq('key', 'hero').maybeSingle()
+    if (was.error) { setBusy(false); return say(was.error.message) }
+    const brands = was.data?.value?.brands
+    const { error } = await sb.from('site_settings').upsert({ key: 'hero', value: { ...(brands ? { brands } : {}), px, slides, auto: cfg.auto, speed: cfg.speed, products: cfg.products === true }, updated_at: new Date().toISOString() }, { onConflict: 'key' })
     setBusy(false)
     if (error) return say(error.message)
     setLack(false); setSaved(snap(s, cfg)); say('Banner saved. It is live on the storefront.')

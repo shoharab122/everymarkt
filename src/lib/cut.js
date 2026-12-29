@@ -78,13 +78,19 @@ export function cutOut(src, nw, nh, bg, size, make) {
   return { cv, top: box[1] < 2, r: Math.round(W / H * 100) / 100 }
 }
 
-// url → { tone, blob }: blob, a small picture of only the product, when it could be cut out. known: the tone from an earlier visit.
+// urls → { tone, blob, nr }: blob, a small picture of only the product, when it could be cut out. known: the tone from an earlier visit.
 // (A normal picture and not a canvas: a phone hands every canvas to the screen again on each frame of a scroll.)
-export async function study(url, size, known, make) {
-  const r = await fetch(url, { mode: 'cors', credentials: 'omit', cache: 'force-cache' }); if (!r.ok) throw new Error('no picture')
-  const bmp = await createImageBitmap(await r.blob())
+// urls: the small version and the original; the answer says which one it was (nr).
+async function load(urls, first) {
+  for (let nr = 0; ; nr++) try {
+    const r = await fetch(urls[nr], { mode: 'cors', credentials: 'omit', cache: 'force-cache', priority: first ? 'high' : 'low' }); if (!r.ok) throw new Error('no picture')
+    return { nr, bmp: await createImageBitmap(await r.blob()) }
+  } catch (e) { if (nr + 1 >= urls.length) throw e }
+}
+export async function study(urls, size, known, make, first) {
+  const { nr, bmp } = await load(urls, first)
   try {
     const tone = known || toneFrom(bmp, make), x = tone.t === 'cut' ? cutOut(bmp, bmp.width, bmp.height, tone.c, size, make) : null, cv = x?.cv, as = { type: 'image/webp', quality: .9 }
-    return { tone, top: x?.top, r: x?.r, blob: !cv ? null : cv.convertToBlob ? await cv.convertToBlob(as) : await new Promise(ok => cv.toBlob(ok, as.type, as.quality)) }
+    return { nr, tone, top: x?.top, r: x?.r, blob: !cv ? null : cv.convertToBlob ? await cv.convertToBlob(as) : await new Promise(ok => cv.toBlob(ok, as.type, as.quality)) }
   } finally { bmp.close?.() }
 }

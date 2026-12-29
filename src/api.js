@@ -2,6 +2,8 @@ import { createClient } from '@supabase/supabase-js'
 import { goGoogle } from './lib/googleLogin.js'
 import { netFetch, isLost, settle, wait } from './lib/net.js'
 import { early } from './lib/heroEarly.js'
+import { takeEarly } from './lib/shopEarly.js'
+import { setBrandCfg } from './lib/brandCfg.js'
 // Read the email-link state before supabase-js strips it from the URL
 const hashq = typeof location !== 'undefined' ? location.hash + location.search : ''
 export const RECOVERY_LINK = /type=recovery/.test(hashq)
@@ -23,7 +25,10 @@ export const supabase = url && key ? createClient(url, key, {
 const shopDb = url && key ? createClient(url, key, {
   auth: { persistSession: false, autoRefreshToken: false, detectSessionInUrl: false, storageKey: 'pk-guest' },
   db: { retry: false },
-  global: { fetch: (u, o = {}) => netFetch(u, { ...o, cache: 'no-store' }) },
+  global: { fetch: async (u, o = {}) => {
+    const p = takeEarly(String(u), o); if (p) try { const r = await p; if (r.ok) return r } catch { /* ask in the normal way */ } // already on its way since the first file (shopEarly.js)
+    return netFetch(u, { ...o, cache: 'no-store' })
+  } },
 }) : null
 // Admin and Seller Centre call this after a product was changed. Store tabs open in the same browser update at once;
 // gone = ids that were deleted or hidden, they leave the screen without waiting for the network.
@@ -345,6 +350,7 @@ export async function getHeroFull() {
     let v = null; const p = early.p; early.p = null // already on its way since the first file (heroEarly.js)
     if (p && Date.now() - early.t < 15000) try { v = await p } catch { /* ask in the normal way */ }
     if (!v) { const { data } = await shopDb.from('site_settings').select('value').eq('key', 'hero').maybeSingle(); v = data?.value || {} }
+    setBrandCfg(v.brands)
     const slides = (v.slides || []).filter(x => x.on !== false && ((x.lines || '').trim() || (x.layout === 'full' && x.image))).map(x => ({ ...x, lines: String(x.lines || '').split('\n').map(l => l.trim()).filter(Boolean).join('|') }))
     return slides.length ? { slides, auto: v.auto !== false, speed: Math.min(10, Math.max(2, Number(v.speed) || 4)), products: v.products === true, px: v.px && typeof v.px === 'object' ? v.px : undefined } : null
   } catch { return null }

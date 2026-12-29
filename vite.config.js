@@ -46,14 +46,15 @@ const earlyShop = () => { let env = {}; return {
   name: 'early-shop', apply: 'build', configResolved(c) { env = c.env || {} },
   writeBundle(o, bundle) {
     try {
-      const all = Object.values(bundle).filter(f => f.type === 'chunk'), shop = all.find(f => /\/src\/App\.jsx$/.test(String(f.facadeModuleId).replace(/\\/g, '/'))), entry = all.find(f => f.isEntry)
+      const all = Object.values(bundle).filter(f => f.type === 'chunk'), shop = all.find(f => (f.moduleIds || []).some(m => /\/src\/App\.jsx$/.test(m.replace(/\\/g, '/')))), entry = all.find(f => f.isEntry)
       const file = resolve(o.dir, '_headers'); if (!shop || !entry || !existsSync(file)) return
       const js = new Set(), css = new Set(), add = n => { const f = bundle[n]; if (!f || js.has(n)) return; js.add(n); f.viteMetadata?.importedCss?.forEach(c => css.add(c)); f.imports.forEach(add) }
       add(entry.fileName); add(shop.fileName)
-      const link = [...[...css].map(c => `</${c}>; rel=preload; as=style; crossorigin`), ...[...js].map(c => `</${c}>; rel=modulepreload; crossorigin`)].join(', ')
-      // the banner settings too (same address as in src/lib/heroEarly.js), on a line of their own
-      const u = env.VITE_SUPABASE_URL, k = env.VITE_SUPABASE_ANON_KEY, hero = u && k ? `\n  Link: <${u}/rest/v1/site_settings?select=value&key=eq.hero&apikey=${encodeURIComponent(k)}>; rel=preload; as=fetch; crossorigin` : ''
-      if (link.length < 1900) appendFileSync(file, `\n/\n  Link: ${link}${hero}\n`)
+      const files = [...[...css].map(c => `</${c}>; rel=preload; as=style; crossorigin`), ...[...js].map(c => `</${c}>; rel=modulepreload; crossorigin`)], lines = ['']
+      for (const f of files) { const n = lines.length - 1; if (lines[n].length + f.length > 1800) lines.push(f); else lines[n] += (lines[n] ? ', ' : '') + f } // Cloudflare reads lines of up to 2,000 characters
+      // the banner settings, the products and the shops too (same addresses as in src/lib/heroEarly.js and shopEarly.js), each on a line of its own
+      const u = env.VITE_SUPABASE_URL, k = env.VITE_SUPABASE_ANON_KEY, early = u && k ? ['site_settings?select=value&key=eq.hero&', 'products?select=*&or=(is_active.is.null,is_active.eq.true)&order=created_at.desc,id.asc&offset=0&limit=1000&', 'rpc/public_shops?', 'rpc/pk_live_shops?'].map(q => `<${u}/rest/v1/${q}apikey=${encodeURIComponent(k)}>; rel=preload; as=fetch; crossorigin`) : []
+      appendFileSync(file, `\n/\n${[...lines, ...early].map(l => '  Link: ' + l).join('\n')}\n`)
     } catch (e) { console.warn('early-shop skipped:', e.message) } // only a speed-up: the build never fails because of it
   },
 } }

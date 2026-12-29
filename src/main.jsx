@@ -1,6 +1,7 @@
 import './lib/retry.js'
 import './lib/install.js'
 import { heroEarly } from './lib/heroEarly.js'
+import { shopEarly } from './lib/shopEarly.js'
 import React from 'react'
 import { createRoot } from 'react-dom/client'
 const root = createRoot(document.getElementById('root'))
@@ -34,4 +35,4 @@ else if (path.startsWith('/adminmainpath')) import('./admin/Admin.jsx').then(m =
 else if (path.startsWith('/merchant')) import('./seller/Seller.jsx').then(m => root.render(<m.default />))
 else if (path.startsWith('/rider')) import('./rider/Rider.jsx').then(m => root.render(<m.default />))
 // App.jsx imports styles.css and app.css itself, in the right order, so they arrive with the store code
-else { heroEarly(); import('./App.jsx').then(m => root.render(<m.default />)) }
+else { heroEarly(); shopEarly(); import('./App.jsx').then(m => root.render(<m.default />)) }

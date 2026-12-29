@@ -70,6 +70,8 @@ export function lookOf(p) {
   if (p && typeof p === 'object') seen.set(p, x)
   return x
 }
+// the name of a group, for the cards of the shops: 'shoes' → Shoes
+export const nameOfLook = g => G[g]?.[0] || ''
 // look: { g: 'shoes', who: 'm' | 'w', s: 'boots' }: does this product belong on that page?
 export const inLook = (p, k) => { const x = lookOf(p); return (!k.g || x.g === k.g) && (!k.who || (x[k.who] && !!x.s)) && (!k.s || x.s === k.s) }
 
