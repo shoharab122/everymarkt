@@ -7,8 +7,9 @@ import { TypePicker, OptionsEditor, TextEditor, DetailsEditor, usesOptions, tota
 import { startExtras, packExtras, guessType, axesFor } from '../lib/catalog.js'
 import { tracked, variantsOf, optStock } from '../lib/options.js'
 import { PolicyAgree, PolicyFacts, PolicyLink } from '../lib/Policies.jsx'
+import LinkAdd from '../lib/LinkAdd.jsx'
 import '../lib/legal.css'
-import { photoState, inStore, getMyShop, createShop, resubmitShop, updateShop, removeCover, getCategoriesList, myProducts, saveProduct, deleteProduct, sellerOrders, validPhone, validNid, PHOTOS, existingImages, sellerQuestions, answerQuestion, preparePhoto, sellerReturns, respondReturn, hasContact, setStock, setProductActive, sellerHandovers, markPacked, confirmPickup, getSellerOps, productStats, OPS0, telHref, setShopLocation, riderLocation, sellerExtras, courierHanded, myCoupons, saveCoupon, setCouponActive, deleteCoupon, uploadImage, productById } from './sellerApi.js'
+import { photoState, inStore, getMyShop, createShop, resubmitShop, updateShop, removeCover, getCategoriesList, myProducts, saveProduct, deleteProduct, sellerOrders, validPhone, validNid, PHOTOS, photosNeeded, existingImages, sellerQuestions, answerQuestion, preparePhoto, sellerReturns, respondReturn, hasContact, setStock, setProductActive, sellerHandovers, markPacked, confirmPickup, getSellerOps, productStats, OPS0, telHref, setShopLocation, riderLocation, sellerExtras, courierHanded, myCoupons, saveCoupon, setCouponActive, deleteCoupon, uploadImage, productById } from './sellerApi.js'
 // "Add many products" downloads only when it is opened. Right after an update of Everymarkt the old file can be gone: then a refresh helps
 const LBulk = lazy(() => import('../lib/BulkAdd.jsx').catch(() => ({ default: () => <div className="sl-card"><p>Everymarkt was just updated, or your internet dropped. Refresh the page and open it again.</p><button className="sl-btn sm" onClick={() => location.reload()}>Refresh</button></div> })))
 const NONE4 = [null, null, null, null]
@@ -295,7 +296,7 @@ function PhotoSlot({ n, file, saved, onPick }) {
   )
 }
 
-function ProductForm({ shop, cats, product, copy, onSaved, onCancel }) {
+function ProductForm({ shop, cats, product, copy, onSaved, onCancel, need = PHOTOS }) {
   const src = product || copy
   const [f, setF] = useState({ name: copy ? copy.name + ' (copy)' : src?.name || '', brand: src?.brand || '', tag: src?.tag || '', category_id: src?.category_id || '', price: (dealLive(src) ? src.old_price : src?.price) ?? '', stock: copy ? '' : src?.stock ?? '', is_active: src?.is_active !== false, dealPrice: product && dealLive(product) ? product.price : '', dealEnds: product && dealLive(product) ? toLocalInput(product.deal_ends_at) : '' })
   // description, sizes, colours and details: what is asked depends on the product type (guessed from the category)
@@ -316,7 +317,10 @@ function ProductForm({ shop, cats, product, copy, onSaved, onCancel }) {
     addEventListener('beforeunload', h); return () => removeEventListener('beforeunload', h)
   }, [busy, prep])
   const saved = useMemo(() => existingImages(src), [src])
-  const filled = files.filter((f, i) => f || saved[i]).length
+  const filled = files.filter((f, i) => f || saved[i]).length, min = product ? Math.min(need, saved.length || 1) : need
+  // a photo from a link takes the first empty place
+  const slot = useRef(null); slot.current = () => files.findIndex((f, i) => !f && !saved[i])
+  const fromLink = async file => { const i = slot.current(); if (i < 0) return; const out = await preparePhoto(file); setFiles(a => { const k = a[i] ? a.findIndex((f, j) => !f && !saved[j]) : i; return a.map((x, j) => (j === k ? out : x)) }); await new Promise(r => setTimeout(r, 0)) }
   const set = k => v => setF(p => ({ ...p, [k]: v }))
   const bad = hasContact(f.name) || hasContact(f.brand) || hasContact(f.tag), badText = hasContact(x.desc) || x.pts.some(hasContact)
   const urls = useFileUrls(files), shots = files.map((_, i) => urls[i] || saved[i] || null)
@@ -327,22 +331,25 @@ function ProductForm({ shop, cats, product, copy, onSaved, onCancel }) {
   const go = async e => {
     e.preventDefault(); setErr('')
     if (prep) return setErr('Photos are still being prepared. Wait a second.')
-    if (filled < PHOTOS) return setErr(`Add all ${PHOTOS} product photos (${filled}/${PHOTOS} added).`)
+    if (filled < min) return setErr(min === 1 ? 'Add a product photo.' : `Add ${min} product photos (${filled}/${min} added).`)
     if (bad || badText) return setErr(CONTACT_WARN)
     let extras
     try { extras = packExtras(x, f.price, { need: { desc: true, details: true, stock: true } }) } catch (e2) { return setErr(msg(e2)) }
+    // an empty place between the photos closes up: a photo that is linked to a colour keeps its colour
+    const at = files.map((_, i) => i).filter(i => files[i] || saved[i])
+    if (extras.attrs?.pics && at.some((i, k) => i !== k)) extras.attrs.pics = extras.attrs.pics.map(([c, i]) => [c, at.indexOf(i)]).filter(p => p[1] >= 0)
     setBusy(true)
     // stock the seller did not touch is not sent: orders placed while this form was open keep their count
     const stock = product && product.stock != null && String(f.stock) === String(product.stock) ? null : f.stock
-    try { onSaved(await saveProduct(shop, { ...f, stock }, files, product, copy, extras)) } catch (e2) { setErr(msg(e2)) }
+    try { onSaved(await saveProduct(shop, { ...f, stock, min_photos: need }, files, product, copy, extras)) } catch (e2) { setErr(msg(e2)) }
     setBusy(false)
   }
   return (
     <form className="sl-card sl-pform" onSubmit={go}>
       <div className="sl-head"><div><h2>{product ? 'Edit product' : copy ? 'Duplicate product' : 'Add product'}</h2><p className="sl-mut">{copy ? 'Photos and details are copied. Change what is different and save.' : 'Clear photos and a good name sell more. New photos go live after Everymarkt checks them.'}</p></div><button type="button" className="sl-btn ghost sm" onClick={cancel}>Cancel</button></div>
       {product && photoState(product) === 'rejected' && <p className="sl-prv bad"><Ico n="alert" s={14} /><span><b>Last photos not approved:</b> {product.photo_note || 'Please upload clearer photos.'}</span></p>}
-      <div className="sl-f"><span>Product photos: add {PHOTOS} (any photo, resized automatically) · {filled}/{PHOTOS} added</span>
-        <div className="sl-photos">{files.map((f, i) => <PhotoSlot key={i} n={i + 1} file={f} saved={saved[i]} onPick={nf => pick(i, nf)} />)}</div></div>
+      <div className="sl-f"><span>Product photos: {min < PHOTOS ? `add ${min} to ${PHOTOS}` : `add ${PHOTOS}`} (any photo, resized automatically) · {filled}/{PHOTOS} added</span>
+        <div className="sl-photos">{files.map((f, i) => <PhotoSlot key={i} n={i + 1} file={f} saved={saved[i]} onPick={nf => pick(i, nf)} />)}</div><LinkAdd room={PHOTOS - filled} onBusy={on => setPrep(n => n + (on ? 1 : -1))} onFile={fromLink} /></div>
       <h3 className="sl-sec">1 · Basics</h3>
       <Inp label="Product name" value={f.name} onChange={set('name')} maxLength={120} required />
       {bad && <p className="sl-warn" role="alert"><Ico n="alert" s={15} />{CONTACT_WARN}</p>}
@@ -447,7 +454,7 @@ const PTile = memo(function PTile({ p, sold, saved, act, restock }) {
 })
 const PF = [['all', 'All'], ['live', 'Live'], ['hidden', 'Hidden'], ['low', 'Low stock'], ['deal', 'On deal']]
 const PS = { new: ['Newest', (a, b) => new Date(b.created_at) - new Date(a.created_at)], sold: ['Best selling', null], stock: ['Lowest stock', (a, b) => (a.stock ?? 0) - (b.stock ?? 0)], price: ['Price', (a, b) => a.price - b.price] }
-function Products({ shop, list, put, cats, reload, sold, saves, say }) {
+function Products({ shop, list, put, cats, reload, sold, saves, say, ops }) {
   const [edit, setEdit] = useState(null), [many, setMany] = useState(false), [err, setErr] = useState(''), [q, setQ] = useState(''), [pf, setPf] = useState('all'), [ps, setPs] = useState('new'), [lim, setLim] = useState(24)
   const names = useMemo(() => (list || []).map(p => p.name), [list])
   const dq = useDeferredValue(q)
@@ -464,10 +471,10 @@ function Products({ shop, list, put, cats, reload, sold, saves, say }) {
     const r = (list || []).filter(p => (pf === 'all' || (pf === 'live' ? inStore(p) : pf === 'hidden' ? p.is_active === false : pf === 'low' ? (p.stock ?? 0) <= 5 : dealLive(p))) && (!k || `${p.name} ${p.brand || ''} ${p.tag || ''}`.toLowerCase().includes(k)))
     return [...r].sort(ps === 'sold' ? (a, b) => (sold[b.name] || 0) - (sold[a.name] || 0) : PS[ps][1])
   }, [list, dq, pf, ps, sold])
-  if (edit) return <ProductForm shop={shop} cats={cats} product={edit.p || null} copy={edit.copy || null} onCancel={() => setEdit(null)} onSaved={saved} />
+  if (edit) return <ProductForm shop={shop} cats={cats} product={edit.p || null} copy={edit.copy || null} onCancel={() => setEdit(null)} onSaved={saved} need={photosNeeded(ops)} />
   // the same rules, the same upload and the same saving as one product: only many of them after each other
-  if (many) return <Suspense fallback={<div className="sl-skel" />}><LBulk cats={cats} shop={shop} names={names} min={PHOTOS} strict stockNeeded contact={hasContact} draftKey={'shop-' + shop.id} say={say} prepare={preparePhoto} upload={f => uploadImage(shop.id, f)}
-    save={(p, urls, id) => saveProduct(shop, p.form, NONE4, null, { images: urls, id }, p.extras)} find={productById}
+  if (many) return <Suspense fallback={<div className="sl-skel" />}><LBulk cats={cats} shop={shop} names={names} min={photosNeeded(ops)} strict stockNeeded contact={hasContact} draftKey={'shop-' + shop.id} say={say} prepare={preparePhoto} upload={f => uploadImage(shop.id, f)}
+    save={(p, urls, id) => saveProduct(shop, { ...p.form, min_photos: photosNeeded(ops) }, NONE4, null, { images: urls, id }, p.extras)} find={productById}
     onAdded={n => put(l => (l.some(x => x.id === n.id) ? l : [n, ...l]))} onFinish={n => { if (n) { productsChanged(); reload() } }} onClose={() => { setMany(false); setErr('') }}
     doneText={r => (r.live === r.n ? 'They are live in the store now.' : 'They go live after Everymarkt checks the photos.')} /></Suspense>
   return (
@@ -1117,7 +1124,7 @@ function Dashboard({ shop, user, setShop, logout }) {
           {!shop.logo_url && tab !== 'shop' && tab !== 'overview' && <div className="sl-card sl-nudge"><span className="sl-av">{initial(shop.name)}</span><div><b>Add your shop logo</b><p className="sl-mut">Customers see your logo and name on every product. It takes a few seconds.</p></div><button className="sl-btn sm" onClick={() => go('shop')}>Add logo</button></div>}
           {tab === 'overview' && <Overview shop={shop} go={go} retN={retN} {...D} />}
           {tab === 'orders' && <Orders orders={D.orders} ho={D.ho} hoOn={D.hoOn} hoErr={D.ho === undefined} ops={D.ops} shop={shop} img={D.img} reload={D.load} say={say} err={D.err} />}
-          {tab === 'products' && <Products shop={shop} list={D.prods} put={D.putProds} cats={D.cats} reload={D.loadProds} sold={D.sold} saves={D.saves} say={say} />}
+          {tab === 'products' && <Products shop={shop} list={D.prods} put={D.putProds} cats={D.cats} reload={D.loadProds} sold={D.sold} saves={D.saves} say={say} ops={D.ops} />}
           {tab === 'returns' && <Returns onCount={setRetN} />}
           {tab === 'questions' && <Questions rows={D.qs} reload={D.load} say={say} />}
           {tab === 'shop' && <ShopSettings shop={shop} onSaved={setShop} />}

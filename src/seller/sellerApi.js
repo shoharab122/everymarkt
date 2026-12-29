@@ -253,6 +253,8 @@ export async function productById(id) {
   return data
 }
 export const PHOTOS = 4
+// photos a seller must add to a new product: set in Admin → Merchants → Seller rules, 4 when nothing is set
+export const photosNeeded = ops => Math.min(PHOTOS, Math.max(1, Math.round(+ops?.min_photos) || PHOTOS))
 // Photos already saved on a product (older products only have the single cover image_url).
 // Photos waiting for Everymarkt's review count as the product's photos while the seller edits it.
 const list = v => (Array.isArray(v) ? v.filter(Boolean) : [])
@@ -291,11 +293,13 @@ export async function saveProduct(shop, form, photos, existing, base = null, ext
   if (photos) {
     const old = existingImages(existing || base)
     const slots = Array.from({ length: PHOTOS }, (_, i) => photos[i] || null)
-    if (slots.some((f, i) => !f && !old[i])) throw new Error(`Add all ${PHOTOS} product photos.`)
+    // how many are needed is a seller rule (Admin → Merchants → Seller rules). A product that was added with fewer can still be edited.
+    const want = Math.min(photosNeeded({ min_photos: form.min_photos }), existing ? existingImages(existing).length || 1 : PHOTOS), all = slots.map((f, i) => f || old[i]).filter(Boolean)
+    if (all.length < want) throw new Error(want === 1 ? 'Add a product photo.' : `Add ${want} product photos (${all.length} added).`)
     slots.forEach(f => f && checkFile(f))
     // one photo at a time: on weak mobile data four parallel uploads all time out together
     const urls = []
-    for (let i = 0; i < slots.length; i++) urls.push(slots[i] ? await uploadImage(shop.id, slots[i]) : old[i])
+    for (const f of all) urls.push(typeof f === 'string' ? f : await uploadImage(shop.id, f))
     row.images = urls
     row.image_url = urls[0]
   }
@@ -323,7 +327,7 @@ export async function saveProduct(shop, form, photos, existing, base = null, ext
     if (newOpts && !optionsKept(data, opts)) throw new Error(NOT_READY)
     return data
   }
-  if (!photos) throw new Error(`Add ${PHOTOS} product photos.`)
+  if (!photos) throw new Error('Add product photos.')
   const t0 = Date.now()
   const fresh = !base?.created_at && base?.id
   let { data, error } = await supabase.from('products').insert({ ...(fresh ? { id: fresh } : {}), ...row, shop_id: shop.id, variants: opts || [{ label: 'Standard', mult: 1 }], features: extras?.features || [], ...(opts ? { stock: opts.reduce((t, v) => t + (Number(v.stock) || 0), 0) } : {}) }).select().single()
@@ -448,7 +452,7 @@ export async function confirmPickup(orderId, code) {
 }
 
 // ---------------- Seller rules set by Everymarkt (admin) ----------------
-export const OPS0 = { mode: 'pickup', hub_address: '', hours: 'Sat–Thu, 10am–6pm', pack_hours: 24, commission: 10, notice: '' }
+export const OPS0 = { mode: 'pickup', hub_address: '', hours: 'Sat–Thu, 10am–6pm', pack_hours: 24, commission: 10, notice: '', min_photos: 4 }
 export async function getSellerOps() {
   if (!supabase) return OPS0
   try { const { data } = await supabase.from('site_settings').select('value').eq('key', 'seller_ops').maybeSingle(); return { ...OPS0, ...(data?.value || {}) } } catch { return OPS0 }

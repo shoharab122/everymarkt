@@ -4,10 +4,13 @@
 import { memo, useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import './bulk.css'
 import { TypePicker, OptionsEditor, TextEditor, DetailsEditor } from './ProductFields.jsx'
-import { combos, guessType, LIM, startExtras, usesOptions } from './catalog.js'
-import { MAX_ROWS, applyShared, axisText, axisOf, catById, fillRow, gate, isBlank, isLogin, isNet, newId, newRow, norm, parseLine, parseText, payload, placePhotos, problems, reflow, rowsFrom, setCat, setName, setText, setType, sharedOf, uuid, withHints, writeText } from './bulk.js'
+import { combos, guessType, LIM, startExtras, typeOf, usesOptions } from './catalog.js'
+import { MAX_ROWS, applyShared, axisText, axisOf, catById, fillRow, gaps, gate, isBlank, isLogin, isNet, nameOf, newId, newRow, norm, parseLine, parseText, payload, placePhotos, problems, reflow, rowsFrom, setCat, setName, setText, setType, sharedOf, strangeCats, uuid, withHints, writeText } from './bulk.js'
+import { hostOf, linksIn } from './links.js'
+import { forgetSites, photoFromLink as fromLink } from './photoLink.js'
 import { dropDraft, keepPic, keepRows, readDraft } from './bulkDraft.js'
 
+const DEAD = new Set(['gone', 'page', 'kind', 'big', 'link'])
 const MAXP = 4, PAGE = 30, FIELDS = ['name', 'cat', 'price', 'stock', 'c', 's', 'brand', 'desc']
 const P = {
   cam: <><rect x="3" y="6" width="18" height="14" rx="3" /><circle cx="12" cy="13" r="3.6" /><path d="M8.5 6l1.4-2.2h4.2L15.5 6" /></>,
@@ -16,6 +19,7 @@ const P = {
   plus: <path d="M12 5v14M5 12h14" />, same: <><path d="M4 7h16M4 12h10M4 17h7" /><path d="M17 13v7M14 17l3 3 3-3" /></>,
   undo: <><path d="M9 14L4 9l5-5" /><path d="M4 9h10.5a5.5 5.5 0 0 1 0 11H11" /></>, dl: <><path d="M12 4v11M7 10l5 5 5-5" /><path d="M4 20h16" /></>,
   x: <path d="M6 6l12 12M18 6L6 18" />, chev: <path d="M6 9l6 6 6-6" />, ok: <path d="M5 12.5l4.5 4.5L19 7.5" />, copy: <><rect x="8" y="8" width="12" height="12" rx="2.5" /><path d="M16 8V6a2 2 0 0 0-2-2H6a2 2 0 0 0-2 2v8a2 2 0 0 0 2 2h2" /></>,
+  link: <><path d="M10 14a4.5 4.5 0 0 0 6.4 0l3-3a4.5 4.5 0 0 0-6.4-6.4l-1.2 1.2" /><path d="M14 10a4.5 4.5 0 0 0-6.4 0l-3 3a4.5 4.5 0 0 0 6.4 6.4l1.2-1.2" /></>, again: <><path d="M20 11a8 8 0 1 0-2.3 6.3" /><path d="M20 5v6h-6" /></>,
   bin: <path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13M10 11v5M14 11v5" />, star: <path d="M12 4l2.4 5 5.6.7-4.1 3.8 1.1 5.5-5-2.8-5 2.8 1.1-5.5L4 9.7l5.6-.7z" />, pen: <><path d="M4 20l4-1L19 8l-3-3L5 16z" /><path d="M14 7l3 3" /></>, warn: <><path d="M12 4l9.5 16h-19z" /><path d="M12 10v4M12 17h.01" /></>, down: <path d="M12 5v14M6 13l6 6 6-6" />,
 }
 const Ic = ({ n, s = 18 }) => <svg className="bk-ic" width={s} height={s} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">{P[n]}</svg>
@@ -43,7 +47,9 @@ function Vals({ v, onSet, ...p }) {
 }
 
 const Row = memo(function Row({ r, i, miss, open, sel, cats, a, busy, pull, twice, have, strict, stockNeeded }) {
-  const f = { 'data-i': i }, need = k => miss.some(m => m.k === k), opt = usesOptions(r.x), full = r.ph.length >= MAXP, sz = axisOf(r.x, 's')?.n || 'Size', on = r.st === 'up', wait = r.st === 'wait', si = r.ph.findIndex(p => p.id === sel)
+  const [ln, setLn] = useState(null) // the box for picture links: null = closed
+  const f = { 'data-i': i }, need = k => miss.some(m => m.k === k), opt = usesOptions(r.x), full = r.ph.length >= MAXP, sz = axisOf(r.x, 's')?.n || 'Size', on = r.st === 'up', wait = r.st === 'wait', si = r.ph.findIndex(p => p.id === sel), sp = r.ph[si]
+  const getLinks = () => { if (a.links(ln, r.k)) setLn(null) }
   const goTo = m => { if (m.k === 'bad') return a.sel(r.ph.find(p => p.st === 'bad')?.id || ''); if (m.k === 'ph') return document.getElementById('bkf' + r.k)?.click(); if (['d', 'desc', 'opt', 'contact'].includes(m.k)) { a.open(r.k, true); const id = r.k; return void setTimeout(() => { const l = [...document.querySelectorAll(`#bkr${id} .bk-more .pxf-f`)].find(e => m.k === 'desc' ? e.querySelector('textarea') : e.querySelector('span')?.textContent.replace(' *', '') === m.t), el = l?.querySelector('select,input,textarea'); if (el) { el.focus({ preventScroll: true }); el.scrollIntoView({ block: 'center' }) } }, 80) } document.querySelector(`.bk [data-i="${i}"][data-f="${m.k}"]`)?.focus() }
   const drop = e => { e.preventDefault(); e.stopPropagation(); e.currentTarget.classList.remove('over'); const id = e.dataTransfer.getData('text/bk'); if (id) a.move(id, r.k); else if (e.dataTransfer.files.length) a.files(e.dataTransfer.files, r.k) }
   return <article id={'bkr' + r.k} className={'bk-row' + (open ? ' open' : '') + (on ? ' up' : '') + (r.err ? ' wrong' : miss.length ? '' : ' fine')} aria-label={`Product ${i + 1}`} aria-busy={on}>
@@ -52,8 +58,10 @@ const Row = memo(function Row({ r, i, miss, open, sel, cats, a, busy, pull, twic
         {r.ph.map((p, n) => <button type="button" key={p.id} className={'bk-t' + (sel === p.id ? ' on' : '') + (p.st === 'bad' ? ' er' : '')} draggable={p.st === 'ok'} onDragStart={e => { e.dataTransfer.setData('text/bk', p.id); e.dataTransfer.effectAllowed = 'move' }} aria-pressed={sel === p.id} aria-label={`Photo ${n + 1}${n ? '' : ', cover'}${p.st === 'bad' ? ', cannot be used: ' + p.err : ''}`} title={p.st === 'bad' ? p.err : p.name} onClick={() => a.sel(sel === p.id ? '' : p.id)}>
           {p.thumb ? <img src={p.thumb} alt="" loading="lazy" decoding="async" draggable={false} /> : p.st === 'bad' ? <Ic n="warn" /> : <i className="bk-spin" />}{n === 0 && <em>Cover</em>}</button>)}
         {!full && <label className={'bk-t add' + (need('ph') ? ' need' : '')} title="Add photos"><Ic n="plus" s={20} /><input id={'bkf' + r.k} type="file" accept="image/*" multiple aria-label={`Add photos to product ${i + 1}`} onChange={e => { a.files(e.target.files, r.k); e.target.value = '' }} /></label>}
+        {!full && ln === null && <button type="button" className="bk-lk bk-ln" onClick={() => setLn('')}><Ic n="link" s={15} />From a link</button>}
       </div>
-      {si >= 0 && <div className="bk-pa" role="group" aria-label="What to do with this photo">{si > 0 && <button type="button" onClick={() => a.cover(r.k, sel)}><Ic n="star" s={15} />Cover</button>}{r.b && si > 0 && <button type="button" onClick={() => a.cut(r.k, si)}><Ic n="down" s={15} />Next product starts here</button>}<button type="button" onClick={() => a.unphoto(r.k, sel)}><Ic n="bin" s={15} />Remove</button></div>}
+      {ln !== null && !full && <div className="bk-url"><input type="text" inputMode="url" autoFocus autoComplete="off" aria-label={`Picture link for product ${i + 1}`} placeholder="Paste a picture link: https://…" value={ln} onChange={e => setLn(e.target.value)} onKeyDown={e => { if (e.key === 'Enter') { e.preventDefault(); e.stopPropagation(); getLinks() } if (e.key === 'Escape') setLn(null) }} /><button type="button" className="bk-b p" disabled={!ln.trim()} onClick={getLinks}>Get photo</button><button type="button" className="bk-b i" aria-label="Close" onClick={() => setLn(null)}><Ic n="x" s={15} /></button></div>}
+      {si >= 0 && <div className="bk-pa" role="group" aria-label="What to do with this photo">{sp.st === 'bad' && <p>{sp.err}</p>}{sp.st === 'bad' && sp.link && <button type="button" onClick={() => a.again([sp.id])}><Ic n="again" s={15} />Try again</button>}{si > 0 && <button type="button" onClick={() => a.cover(r.k, sel)}><Ic n="star" s={15} />Cover</button>}{r.b && si > 0 && <button type="button" onClick={() => a.cut(r.k, si)}><Ic n="down" s={15} />Next product starts here</button>}<button type="button" onClick={() => a.unphoto(r.k, sel)}><Ic n="bin" s={15} />Remove</button></div>}
       {pull && si < 0 && <button type="button" className="bk-lk bk-pull" onClick={() => a.pull(r.k)}>Move the next photos up to fill this product</button>}
       <div className="bk-g">
         <label className={'bk-f k-nm' + (need('name') ? ' need' : '')}><span>{i + 1}. Product name</span><input {...f} data-f="name" value={r.name} maxLength={120} autoComplete="off" enterKeyHint="next" placeholder="e.g. Men's leather wallet, black" onChange={e => a.name(r.k, e.target.value)} /></label>
@@ -83,7 +91,7 @@ const Row = memo(function Row({ r, i, miss, open, sel, cats, a, busy, pull, twic
 })
 
 export default function BulkAdd({ cats, shop, names = [], min = 1, strict = false, stockNeeded = false, contact, prepare, upload, save, find, onAdded, onFinish, onClose, say, draftKey, head, ready = '', doneText }) {
-  const [rows, setRows] = useState([]), ref = useRef(rows), [per, setPer] = useState(MAXP), [panel, setPanel] = useState(''), [text, setText2] = useState(''), [todo, setTodo] = useState(false), [open, setOpen] = useState(''), [sel, setSel] = useState(''), [undo, setUndo] = useState(null), [draft, setDraft] = useState(null), [lim, setLim] = useState(PAGE), [run, setRun] = useState(null), [res, setRes] = useState(null), [note, setNote] = useState(''), [over, setOver] = useState(false)
+  const [rows, setRows] = useState([]), ref = useRef(rows), [per, setPer] = useState(MAXP), [panel, setPanel] = useState(''), [text, setText2] = useState(''), [todo, setTodo] = useState(false), [open, setOpen] = useState(''), [sel, setSel] = useState(''), [undo, setUndo] = useState(null), [draft, setDraft] = useState(null), [lim, setLim] = useState(PAGE), [run, setRun] = useState(null), [res, setRes] = useState(null), [note, setNote] = useState(''), [over, setOver] = useState(false), [rest, setRest] = useState([]), [once, setOnce] = useState({})
   const put = useCallback(fn => { const n = fn(ref.current); if (n !== ref.current) { ref.current = n; setRows(n) } }, [])
   const patch = useCallback((k, fn) => put(l => l.map(r => (r.k === k ? { ...(typeof fn === 'function' ? fn(r) : { ...r, ...fn }) } : r))), [put])
   // a step that can be taken back (removing, pasting over, filling in many lines)
@@ -100,34 +108,66 @@ export default function BulkAdd({ cats, shop, names = [], min = 1, strict = fals
   useEffect(() => { let on = true; setAsked(false); readDraft(draftKey).then(d => { if (on) { setDraft(d); setAsked(true) } }); return () => { on = false } }, [draftKey])
   useEffect(() => {
     if (!asked) return
-    dirty.current = true; const t = setTimeout(() => keepR.current(), 700)
+    dirty.current = true; const t = setTimeout(() => keepR.current(), Date.now() - kept.current > 1500 ? 60 : 700) // also while 200 pictures come in one after another
     return () => clearTimeout(t)
   }, [rows, asked, draftKey])
   // also in the last second: another tab of the Seller Centre, the Close button, or a phone that switches to another app
   const dirty = useRef(false), keepR = useRef(null)
   // products of last time that the seller has not decided about yet are kept together with the new ones
   const old = useRef(null); old.current = draft
-  const keep = () => { dirty.current = false; const l = [...(old.current?.rows || []), ...ref.current.filter(r => !isBlank(r))]; return l.length ? keepRows(draftKey, l) : dropDraft(draftKey) }
+  const kept = useRef(Date.now()), keep = () => { dirty.current = false; kept.current = Date.now(); const l = [...(old.current?.rows || []), ...ref.current.filter(r => !isBlank(r))]; return l.length ? keepRows(draftKey, l) : dropDraft(draftKey) }
   keepR.current = () => { if (dirty.current) keep() }
   const discard = async () => { if (!confirm('Delete these unfinished products?')) return; await dropDraft(draftKey); old.current = null; setDraft(null); ref.current.forEach(r => r.ph.forEach(p => p.file && keepPic(draftKey, p))); keep() }
   useEffect(() => { const f = () => keepR.current(), h = () => { if (document.hidden) f() }; addEventListener('pagehide', f); document.addEventListener('visibilitychange', h); return () => { removeEventListener('pagehide', f); document.removeEventListener('visibilitychange', h); if (!running.current) f() } }, [])
-  const resume = () => { const l = draft.rows.map(r => ({ ...r, st: '', ph: r.ph.map(p => { const b = p.small || p.file; if (!b) return { ...p, thumb: p.url }; const u = URL.createObjectURL(b); urls.current.push(u); return { ...p, thumb: u } }) })); put(o => [...l, ...o.filter(r => !isBlank(r))].slice(0, MAX_ROWS)); setDraft(null) }
+  const resume = () => { const l = draft.rows.map(r => ({ ...r, st: '', ph: r.ph.map(p => { const b = p.small || p.file; if (!b) return p.url ? { ...p, st: 'ok', thumb: p.url } : p; const u = URL.createObjectURL(b); urls.current.push(u); return { ...p, st: 'ok', err: '', thumb: u } }) })); put(o => [...l, ...o.filter(r => !isBlank(r))].slice(0, MAX_ROWS)); setDraft(null); fetchAll(l) }
   useEffect(() => { if (!run) return; const h = e => { e.preventDefault(); e.returnValue = '' }; addEventListener('beforeunload', h); return () => removeEventListener('beforeunload', h) }, [!!run]) // eslint-disable-line react-hooks/exhaustive-deps
 
   // ---------------- photos: made smaller straight away, while the seller types ----------------
   const later = useRef({ m: new Map(), t: 0 }), known = useRef(new Map())
   const flush = useCallback(() => { const q = later.current; clearTimeout(q.t); q.t = 0; if (!q.m.size) return; const m = q.m; q.m = new Map(); put(l => l.map(r => (r.ph.some(p => m.has(p.id)) ? { ...r, ph: r.ph.map(p => (m.has(p.id) ? { ...p, ...m.get(p.id) } : p)) } : r))) }, [put])
   const pic = useCallback((id, o) => { const q = later.current; q.m.set(id, { ...q.m.get(id), ...o }); known.current.set(id, { ...known.current.get(id), ...o }); if (!q.t) q.t = setTimeout(flush, 90) }, [flush])
-  const prep = useCallback((id, file) => {
-    jobs.current.set(id, pg.current(async () => {
-      if (!live.current) return
-      try {
-        const out = await prepare(file), s = await small(out); if (!live.current) return
-        if (!s) throw new Error('This photo cannot be opened. Remove it and choose another one.')
-        const u = URL.createObjectURL(s); urls.current.push(u); pic(id, { st: 'ok', file: out, small: s, thumb: u }); keepPic(draftKey, { id, file: out, small: s })
-      } catch (e) { pic(id, { st: 'bad', err: msg(e) }) }
-    }))
+  const small1 = useCallback(async (id, file) => {
+    if (!live.current) return
+    try {
+      const out = await prepare(file), s = await small(out); if (!live.current) return
+      if (!s) throw new Error('This photo cannot be opened. Remove it and choose another one.')
+      const u = URL.createObjectURL(s); urls.current.push(u); pic(id, { st: 'ok', err: '', file: out, small: s, thumb: u }); keepPic(draftKey, { id, file: out, small: s })
+    } catch (e) { pic(id, { st: 'bad', err: msg(e) }) }
   }, [prepare, pic, draftKey])
+  const prep = useCallback((id, file) => { jobs.current.set(id, pg.current(() => small1(id, file))) }, [small1])
+  // ---------------- photos from links: a few at a time, and not more than 3 from the same website ----------------
+  const auto = useRef(0), lines = useRef(null); if (!lines.current) lines.current = { all: gate(6, 8), by: new Map() }
+  const prepLink = useCallback((id, link) => {
+    const h = hostOf(link), L = lines.current; if (!L.by.has(h)) L.by.set(h, gate(3, 4)); const turn = L.by.get(h)
+    const get = async url => {
+      const out = await turn(() => L.all(async () => { if (!live.current) return null; const p = ref.current.some(r => r.ph.some(x => x.id === id && x.link === url)); if (!p) return null; try { return { file: await fromLink(url) } } catch (e) { return { e } } }))
+      if (!out || !live.current) return
+      if (out.file) return pg.current(() => small1(id, out.file))
+      // this picture will never come (deleted, or not a picture) and the product has more links than photos: the next link comes in, at the end
+      let next = ''
+      if (DEAD.has(out.e?.why)) put(l => l.map(r => { if (next || !r.more?.length || !r.ph.some(p => p.id === id)) return r; next = r.more[0]; return { ...r, more: r.more.slice(1), ph: [...r.ph.filter(p => p.id !== id), { id, link: next, name: nameOf(next), st: 'prep' }] } }))
+      if (next) return get(next)
+      pic(id, { st: 'bad', err: msg(out.e), why: out.e?.why || '', host: h })
+    }
+    jobs.current.set(id, get(link))
+  }, [pic, put, small1])
+  // links of a line → photos of that line
+  const linkRows = l => l.map(r => { if (!r.links?.length) return r; const { links, ...o } = r, use = links.slice(0, MAXP - r.ph.length); return { ...o, more: links.slice(use.length), ph: [...r.ph, ...use.map(u => ({ id: newId('p'), name: nameOf(u), link: u, st: 'prep' }))] } })
+  const fetchAll = useCallback(l => l.forEach(r => r.ph.forEach(p => { if (p.link && p.st === 'prep' && !p.file) prepLink(p.id, p.link) })), [prepLink])
+  const again1 = useCallback(ids => {
+    const want = new Set(ids), go = []; flush(); forgetSites()
+    put(l => l.map(r => (r.ph.some(p => want.has(p.id)) ? { ...r, err: '', ph: r.ph.map(p => { if (!want.has(p.id) || !p.link || p.st !== 'bad') return p; go.push(p); known.current.delete(p.id); return { ...p, st: 'prep', err: '' } }) } : r)))
+    go.forEach(p => prepLink(p.id, p.link))
+  }, [flush, prepLink, put])
+  // photos that a website did not give, chosen by hand: they find their place by their file name
+  const byHand = useCallback(fl => {
+    const bare = s => norm(String(s || '').replace(/\.[a-z0-9]{2,5}$/i, '').replace(/\s*\(\d+\)$/, '')), have = new Map([...(fl || [])].filter(isImg).map(f => [bare(f.name), f])), got = []; let left = 0
+    if (!have.size) return
+    flush()
+    put(l => l.map(r => (r.ph.some(p => p.st === 'bad' && p.link) ? { ...r, err: '', ph: r.ph.map(p => { if (p.st !== 'bad' || !p.link) return p; const f = have.get(bare(p.name)); if (!f) { left++; return p } got.push([p.id, f]); known.current.delete(p.id); return { ...p, st: 'prep', err: '', link: undefined } }) } : r)))
+    got.forEach(([id, f]) => prep(id, f))
+    sayR.current(got.length ? `${pl(got.length, 'photo')} found their product${left ? `. ${left} still missing` : ''}` : 'None of these photos has the name of a missing picture. Keep the file names as they are on the website.')
+  }, [flush, prep, put])
   const files = useCallback((fl, k) => {
     const list = [...(fl || [])].filter(isImg); if (!list.length) return fl?.length ? sayR.current('Choose photos (JPG or PNG)') : undefined
     const ph = list.map(f => ({ id: newId('p'), name: f.name || '', st: 'prep' })), src = new Map(ph.map((p, i) => [p.id, list[i]]))
@@ -143,14 +183,15 @@ export default function BulkAdd({ cats, shop, names = [], min = 1, strict = fals
   }, [cats, patch, per, prep, step])
 
   // ---------------- Excel, CSV, a list ----------------
-  const addRows = useCallback((l, what) => {
+  const addRows = useCallback((l0, what) => {
+    const l = linkRows(l0); auto.current = 0
     if (!l.length) return sayR.current('No products found in it')
     const free = MAX_ROWS - ref.current.filter(r => !isBlank(r)).length, use = l.slice(0, Math.max(0, free))
-    step(what, o => [...o.filter(r => !isBlank(r)), ...use]); setPanel(''); setRes(null)
-    sayR.current(l.length > use.length ? `${MAX_ROWS} products at a time: the first ${use.length} are here. Add the rest after these.` : `${pl(use.length, 'product')} read`)
-  }, [step])
+    step(what, o => [...o.filter(r => !isBlank(r)), ...use]); setPanel(''); setRes(null); setRest(l0.slice(use.length)); fetchAll(use)
+    sayR.current(l.length > use.length ? `${MAX_ROWS} products at a time: the first ${use.length} are here. The other ${l.length - use.length} wait and come after these.` : `${pl(use.length, 'product')} read`)
+  }, [step, fetchAll]) // eslint-disable-line react-hooks/exhaustive-deps
   const table = useCallback(async file => {
-    try { const m = await import('./sheet.js'), t = await m.readTable(file), r = rowsFrom(t, cats); addRows(r.rows, 'File'); setNote(r.unused.length ? `Not used from your file: ${r.unused.slice(0, 6).join(', ')}.` : '') } catch (e) { sayR.current(msg(e)); setNote(msg(e)) }
+    try { const m = await import('./sheet.js'), t = await m.readTable(file), r = rowsFrom(t, cats); addRows(r.rows, 'File'); setNote([r.unused.length ? `Not used from your file: ${r.unused.slice(0, 6).join(', ')}.` : '', r.ours?.length ? `${r.ours.slice(0, 4).join(', ')}: Everymarkt has the same rules for every shop, so this is not taken from your file.` : ''].filter(Boolean).join(' ')) } catch (e) { sayR.current(msg(e)); setNote(msg(e)) }
   }, [addRows, cats])
   const fromText = () => {
     const t = parseText(text), tab = t.sep === '\t' || t.rows[0]?.filter(c => TITLE.test(c.trim())).length > 1
@@ -167,6 +208,7 @@ export default function BulkAdd({ cats, shop, names = [], min = 1, strict = fals
     clean: (k, f, v) => { if (/[০-৯.]/.test(v)) patch(k, r => fillRow(r, { [f]: v }, cats)) },
     vals: (k, f, v) => patch(k, r => ({ ...r, err: '', x: setText(r.x, f, v) })), x: (k, fn) => patch(k, r => { const x = typeof fn === 'function' ? fn(r.x) : fn; return { ...(x.type !== r.x.type ? withHints({ ...r, x }) : { ...r, x }), err: '' } }),
     open: (k, on) => setOpen(on ? k : ''), sel: setSel, files,
+    again: again1, links: (text, k) => { const l = linksIn(text), r = ref.current.find(x => x.k === k); if (!l.length) { sayR.current('Paste a link that starts with https://'); return false } if (!r) return true; const room = MAXP - r.ph.length, add = l.filter(u => !r.ph.some(p => p.link === u)).slice(0, room).map(u => ({ id: newId('p'), name: nameOf(u), link: u, st: 'prep' })); patch(k, o => ({ ...o, err: '', ph: [...o.ph, ...add] })); add.forEach(p => prepLink(p.id, p.link)); if (l.length > room) sayR.current(`A product has at most ${MAXP} photos`); return true },
     remove: k => step('Remove', l => l.filter(r => r.k !== k)),
     copy: k => put(l => { const i = l.findIndex(r => r.k === k); return i < 0 || l.length >= MAX_ROWS ? l : [...l.slice(0, i + 1), { ...l[i], k: newId('r'), ph: [], want: [], b: undefined, err: '', tried: undefined, pid: undefined, x: { ...l[i].x, pics: {} } }, ...l.slice(i + 1)] }),
     cover: (k, id) => patch(k, r => withPh(r, [r.ph.find(p => p.id === id), ...r.ph.filter(p => p.id !== id)])),
@@ -175,7 +217,7 @@ export default function BulkAdd({ cats, shop, names = [], min = 1, strict = fals
     move: (id, k) => put(l => { const to = l.find(r => r.k === k), from = l.find(r => r.ph.some(p => p.id === id)); if (!to || !from || to === from || to.ph.length >= MAXP) return l; const p = from.ph.find(q => q.id === id); return l.map(r => (r === from ? withPh(r, r.ph.filter(q => q.id !== id)) : r === to ? { ...r, ph: [...r.ph, p], err: '' } : r)) }),
     write: k => patch(k, r => ({ ...r, x: { ...r.x, desc: writeText(r, shopR.current) } })),
     below: k => { const l = ref.current, i = l.findIndex(r => r.k === k), s = sharedOf(l[i]), n = l.length - i - 1; if (n < 1) return sayR.current('This is the last product'); step('Fill in', o => o.map((r, j) => (j > i ? applyShared(r, { ...s, stock: '' }, cats, true) : r))); setOpen(''); sayR.current(`Filled in for ${pl(n, 'product')} below`) },
-  }), [cats, files, patch, put, step]) // eslint-disable-line react-hooks/exhaustive-deps
+  }), [cats, files, patch, put, step, again1, prepLink]) // eslint-disable-line react-hooks/exhaustive-deps
   const perR = useRef(per), shopR = useRef(shop.name); perR.current = per; shopR.current = shop.name
 
   // ---------------- works like a sheet: Enter goes down, pasted cells spread out ----------------
@@ -204,6 +246,39 @@ export default function BulkAdd({ cats, shop, names = [], min = 1, strict = fals
   }
 
   // ---------------- the same for all ----------------
+  // pictures that come from links: how far, and which websites do not give them
+  const net = useMemo(() => {
+    const o = { all: 0, ok: 0, bad: [], why: new Map(), off: 0 }
+    rows.forEach(r => r.ph.forEach(p => { if (!p.link) return; o.all++; if (p.st === 'ok') o.ok++; else if (p.st === 'bad') { o.bad.push(p.id); o.why.set(p.err, (o.why.get(p.err) || 0) + 1); if (p.why === 'net') o.off++ } })); o.wait = o.all - o.ok - o.bad.length; return o
+  }, [rows])
+  // the internet is back: pictures that failed because of it are fetched by themselves
+  useEffect(() => { const f = () => { const l = ref.current.flatMap(r => r.ph).filter(p => p.st === 'bad' && p.link && p.why === 'net').map(p => p.id); if (l.length) again1(l) }; addEventListener('online', f); return () => removeEventListener('online', f) }, [again1])
+  // a website that was only slow or busy for a moment is asked again by itself, two times
+  useEffect(() => {
+    if (net.wait || run || auto.current > 1) return
+    const l = ref.current.flatMap(r => r.ph).filter(p => p.st === 'bad' && p.link && /^(down|slow|busy)$/.test(p.why || '')).map(p => p.id); if (!l.length) return
+    const t = setTimeout(() => { auto.current++; again1(l) }, 1500 * (auto.current + 1)); return () => clearTimeout(t)
+  }, [net, run, again1])
+  const dropBad = () => { setSel(''); step('Photos', l => l.map(r => (r.ph.some(p => p.st === 'bad' && p.link) ? { ...withPh(r, r.ph.filter(p => !(p.st === 'bad' && p.link))), err: '' } : r))) }
+  // what many products miss, filled in once
+  const filled = useMemo(() => rows.filter(r => !isBlank(r)), [rows])
+  const gap = useMemo(() => (filled.length < 3 ? [] : gaps(filled.map(r => ({ r, miss: missOf(r) })))), [filled, missOf]), odd = useMemo(() => strangeCats(filled), [filled]), oddLeft = odd.filter(o => o.left)
+  const setOne = (k, v) => setOnce(o => ({ ...o, [k]: v })), hasOnce = Object.values(once).some(v => String(v).trim())
+  const fillOnce = () => {
+    settleTyping()
+    const o = once; let n = 0
+    step('Fill in', l => l.map(r => {
+      if (isBlank(r)) return r
+      let q = r; const miss = missOf(r)
+      const c = !r.cat && r.from && o['c|' + r.from]; if (c) q = setCat(q, cats, c)
+      if (String(o.stock || '').trim() && miss.some(m => m.k === 'stock')) q = fillRow(q, { stock: o.stock }, cats)
+      const d = {}; miss.forEach(m => { const v = m.k === 'd' && o[`d|${r.x.type}|${m.t}`]; if (v) d[m.t] = v })
+      if (Object.keys(d).length) q = { ...q, x: { ...q.x, d: { ...q.x.d, ...d } } }
+      if (q === r) return r
+      n++; return { ...q, err: '' }
+    }))
+    setOnce({}); say(n ? `Filled in for ${pl(n, 'product')}` : 'Nothing to fill in')
+  }
   const [s, setS] = useState(() => ({ cat: '', brand: '', stock: '', price: '', c: '', s: '', desc: '', x: startExtras(null, 'other') }))
   const sset = o => setS(p => ({ ...p, ...o })), scat = id => { const c = catById(cats, id); setS(p => ({ ...p, cat: id, x: setType(p.x, guessType(c?.name)) })) }
   const share = all => { settleTyping(); const l = ref.current.filter(r => !isBlank(r)); if (!l.length) return; step('Fill in', o => o.map(r => (isBlank(r) ? r : { ...applyShared(r, s, cats, all), err: '' }))); setPanel(''); say(`Filled in for ${pl(l.length, 'product')}`) }
@@ -266,7 +341,7 @@ export default function BulkAdd({ cats, shop, names = [], min = 1, strict = fals
   const shown = rows.map((r, i) => [r, i]).filter(([r]) => !todo || r.st || (!isBlank(r) && missOf(r).length) || r.err || r.k === open), empty = !rows.length
   const eta = run && run.p > 3 && run.pt > run.p ? Math.round((Date.now() - run.t0) / run.p * (run.pt - run.p) / 1000) : 0, pct = run ? Math.round((run.pt ? run.p / run.pt * 0.7 : 0.7) * 100 + run.done / run.total * 30) : 0
   const pickPhotos = c => <label className={c}><Ic n="cam" s={c === 'bk-w main' ? 26 : 18} />{c === 'bk-w main' ? <span><b>Choose photos</b><small>{min >= MAXP || per === MAXP ? `Pick the photos of all products at once. Every ${per} photos become 1 product.` : per === 1 ? 'Pick all photos at once. Every photo becomes 1 product.' : `Pick all photos at once. Every ${per} photos become 1 product.`}</small></span> : 'Photos'}<input type="file" accept="image/*" multiple disabled={!!run} aria-label="Choose photos of many products" onChange={e => { files(e.target.files); e.target.value = '' }} /></label>
-  const pickFile = c => <label className={c}><Ic n="xls" s={c === 'bk-w' ? 26 : 18} />{c === 'bk-w' ? <span><b>Excel or Google Sheets</b><small>Choose a file (.xlsx or .csv). Any column order is fine.</small></span> : 'Excel file'}<input type="file" accept=".xlsx,.xlsm,.xls,.csv,.tsv,.txt,text/csv,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" disabled={!!run} aria-label="Choose an Excel or CSV file" onChange={e => { const f = e.target.files[0]; e.target.value = ''; if (f) table(f) }} /></label>
+  const pickFile = c => <label className={c}><Ic n="xls" s={c === 'bk-w' ? 26 : 18} />{c === 'bk-w' ? <span><b>Excel or Google Sheets</b><small>Choose a file (.xlsx or .csv). Any column order is fine. Picture links work too.</small></span> : 'Excel file'}<input type="file" accept=".xlsx,.xlsm,.xls,.csv,.tsv,.txt,text/csv,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" disabled={!!run} aria-label="Choose an Excel or CSV file" onChange={e => { const f = e.target.files[0]; e.target.value = ''; if (f) table(f) }} /></label>
   return <section className={'bk' + (over ? ' over' : '')} ref={root} onKeyDown={key} onPaste={paste} onDragOver={e => { if (e.dataTransfer.types.includes('Files')) { e.preventDefault(); setOver(true) } }} onDragLeave={e => { if (!e.currentTarget.contains(e.relatedTarget)) setOver(false) }} onDrop={dropped}>
     <header className="bk-h"><div><h2>Add many products</h2><p>{empty ? 'Choose how you want to start. You can mix all three.' : 'Nothing is added until you press the orange button. Your work is kept on this device.'}</p></div><button type="button" className="bk-b" onClick={leave}>{empty ? 'Back' : 'Close'}</button></header>
     {typeof head === 'function' ? head(!!run) : head}
@@ -274,20 +349,29 @@ export default function BulkAdd({ cats, shop, names = [], min = 1, strict = fals
     {res && <div className={'bk-r' + (res.n ? '' : ' er')} role="status"><Ic n={res.n ? 'ok' : 'warn'} s={24} /><div><b>{res.n ? `${pl(res.n, 'product')} added` : 'Nothing was added yet'}</b><p>{res.n > 0 && (doneText ? doneText(res) + ' ' : '')}{res.why === 'net' ? `Your internet is weak or gone. ${pl(res.left, 'product')} ${res.left === 1 ? 'is' : 'are'} still here. It goes on by itself when you are back online, or press Add again.` : res.why === 'login' ? 'Please log in again. The rest is kept on this device.' : res.why === 'stop' ? `You stopped. ${pl(res.left, 'product')} ${res.left === 1 ? 'is' : 'are'} still here.` : res.fail ? `${pl(res.fail, 'product')} could not be added. The reason is written below.` : ''}</p></div>{!used.length && <button type="button" className="bk-b p" onClick={onClose}>See products</button>}</div>}
 
     {empty ? <>
-      <div className="bk-ws">{pickPhotos('bk-w main')}{pickFile('bk-w')}<button type="button" className="bk-w" onClick={() => setPanel(panel === 'list' ? '' : 'list')}><Ic n="list" s={26} /><span><b>Type or paste a list</b><small>One product per line: name, price, stock.</small></span></button></div>
+      <div className="bk-ws">{pickPhotos('bk-w main')}{pickFile('bk-w')}<button type="button" className="bk-w" onClick={() => setPanel(panel === 'list' ? '' : 'list')}><Ic n="list" s={26} /><span><b>Type or paste a list</b><small>One product per line: name, price, stock, picture link.</small></span></button></div>
       <div className="bk-x">{min < MAXP && <span className="bk-per" role="radiogroup" aria-label="Photos of one product">Photos of one product{[1, 2, 3, 4].map(n => <button type="button" role="radio" aria-checked={per === n} className={per === n ? 'on' : ''} key={n} onClick={() => setPer(n)}>{n}</button>)}</span>}<button type="button" className="bk-lk" onClick={template}><Ic n="dl" s={16} />Download the Excel template</button><button type="button" className="bk-lk" onClick={() => { blank(5); at(0, 'name') }}><Ic n="plus" s={16} />Start with empty lines</button></div>
     </> : <div className="bk-tb" role="toolbar" aria-label="Add more">{pickPhotos('bk-b')}{pickFile('bk-b')}<button type="button" className="bk-b" disabled={!!run} aria-expanded={panel === 'list'} onClick={() => setPanel(panel === 'list' ? '' : 'list')}><Ic n="list" />List</button><button type="button" className="bk-b" disabled={!!run || rows.length >= MAX_ROWS} onClick={() => { blank(1); setTodo(false); if (rows.length >= lim) setLim(rows.length + 1); at(rows.length, 'name') }}><Ic n="plus" />Line</button><button type="button" className={'bk-b' + (panel === 'same' ? ' on' : '')} disabled={!!run} aria-expanded={panel === 'same'} onClick={() => setPanel(panel === 'same' ? '' : 'same')}><Ic n="same" />Same for all</button>{undo && !run && <button type="button" className="bk-b" onClick={() => { const u = undo.rows.map(r => ({ ...r, ph: r.ph.map(p => ({ ...p, ...known.current.get(p.id) })) })); setUndo(null); setSel(''); put(() => u) }}><Ic n="undo" />Undo</button>}</div>}
     {note && <p className="bk-mut">{note} <button type="button" className="bk-lk" onClick={() => setNote('')}>OK</button></p>}
 
-    {panel === 'list' && <div className="bk-p"><label className="bk-f"><span>One product per line: name, price, stock. Or paste rows copied from Excel.</span><textarea rows={6} autoFocus value={text} placeholder={'Leather wallet black, 650, 20\nCotton panjabi navy, 1250, 12\nCanvas backpack, 1450, 8'} onChange={e => setText2(e.target.value)} /></label><div className="bk-fill"><button type="button" className="bk-b p" disabled={!text.trim()} onClick={fromText}>Make products</button><button type="button" className="bk-b" onClick={() => setPanel('')}>Close</button><button type="button" className="bk-lk" onClick={template}><Ic n="dl" s={16} />Excel template</button></div></div>}
+    {panel === 'list' && <div className="bk-p"><label className="bk-f"><span>One product per line: name, price, stock, picture link. Or paste rows copied from Excel.</span><textarea rows={6} autoFocus value={text} placeholder={'Leather wallet black, 650, 20\nCotton panjabi navy, 1250, 12\nCanvas backpack, 1450, 8'} onChange={e => setText2(e.target.value)} /></label><div className="bk-fill"><button type="button" className="bk-b p" disabled={!text.trim()} onClick={fromText}>Make products</button><button type="button" className="bk-b" onClick={() => setPanel('')}>Close</button><button type="button" className="bk-lk" onClick={template}><Ic n="dl" s={16} />Excel template</button></div></div>}
     {panel === 'same' && <div className="bk-p"><p className="bk-mut">Fill in what your products have in common. Leave the rest empty.</p>
       <div className="bk-3"><label className="bk-f"><span>Category</span><select value={s.cat} onChange={e => scat(e.target.value)}><option value="">Do not change</option>{cats.map(c => <option key={c.id} value={c.id}>{c.name}</option>)}</select></label><label className="bk-f"><span>Brand</span><input value={s.brand} maxLength={60} placeholder="Brand, or No brand" onChange={e => sset({ brand: e.target.value })} /></label><label className="bk-f"><span>Price ৳</span><input value={s.price} inputMode="decimal" maxLength={12} onChange={e => sset({ price: e.target.value })} /></label><label className="bk-f"><span>Stock</span><input value={s.stock} inputMode="numeric" maxLength={6} onChange={e => sset({ stock: e.target.value })} /></label><label className="bk-f"><span>Colours</span><input value={s.c} placeholder="Black, White" onChange={e => sset({ c: e.target.value })} /></label><label className="bk-f"><span>Sizes</span><input value={s.s} placeholder="M, L, XL or M-XXL" onChange={e => sset({ s: e.target.value })} /></label></div>
       {s.cat && <><h4>Details</h4><DetailsEditor x={{ ...s.x, axes: [] }} set={fn => setS(p => ({ ...p, x: { ...(typeof fn === 'function' ? fn(p.x) : fn), axes: p.x.axes } }))} required={strict} /></>}
       <div className="bk-fill"><button type="button" className="bk-b p" onClick={() => share(false)}>Fill the empty boxes of {pl(used.length, 'product')}</button><button type="button" className="bk-b" onClick={() => share(true)}>Replace in all</button><button type="button" className="bk-b" onClick={() => setPanel('')}>Close</button></div></div>}
+    {!run && net.wait > 0 && <div className="bk-n bk-net" role="status"><i className="bk-spin" /><p><b>Getting pictures from links: {net.ok + net.bad.length} of {net.all}</b> You can go on filling in. Keep this page open.</p><i className="bk-line"><i style={{ width: Math.round((net.ok + net.bad.length) / net.all * 100) + '%' }} /></i></div>}
+    {!run && net.wait === 0 && net.bad.length > 0 && <div className="bk-n bk-net er" role="alert"><Ic n="warn" /><p><b>{pl(net.bad.length, 'picture')} could not be fetched.</b> {[...net.why].sort((a, b) => b[1] - a[1]).slice(0, 3).map(([t, n]) => <span key={t}>{t}{net.why.size > 1 ? ` (${n})` : ''} </span>)}<br />{net.off === net.bad.length ? 'They are fetched by themselves when your internet is back.' : 'Save them on this device with the same file names, and choose them here. Every photo finds its own product.'}</p>
+      <div className="bk-fill"><label className="bk-b p"><Ic n="cam" s={16} />Choose the photos<input type="file" accept="image/*" multiple aria-label="Choose the missing photos" onChange={e => { byHand([...e.target.files]); e.target.value = '' }} /></label><button type="button" className="bk-b" onClick={() => again1(net.bad)}><Ic n="again" s={16} />Try again</button><button type="button" className="bk-b" onClick={dropBad}>Remove them</button></div></div>}
+    {!run && panel !== 'same' && (gap.length > 0 || oddLeft.length > 0) && <div className="bk-p bk-once"><div><h4>Fill in once for many products</h4><p className="bk-mut">Only empty boxes are filled. You can change every product afterwards.</p></div>
+      <div className="bk-3">{oddLeft.map(o => <label className="bk-f" key={o.from}><span>“{o.from}” in your file: category for {pl(o.left, 'product')}</span><select value={once['c|' + o.from] || ''} onChange={e => setOne('c|' + o.from, e.target.value)}><option value="">Choose</option>{cats.map(c => <option key={c.id} value={c.id}>{c.name}</option>)}</select></label>)}
+        {gap.map(g => <label className="bk-f" key={g.id}><span>{g.t} · {g.k === 'd' ? typeOf(g.type).n + ' · ' : ''}{pl(g.n, 'product')}</span>{g.o ? <select value={once[g.id] || ''} onChange={e => setOne(g.id, e.target.value)}><option value="">Choose</option>{g.o.map(o => <option key={o}>{o}</option>)}</select> : <input value={once[g.id] || ''} inputMode="numeric" maxLength={6} autoComplete="off" placeholder="e.g. 10" onChange={e => setOne(g.id, e.target.value.replace(/[^\d০-৯]/g, ''))} onKeyDown={e => { if (e.key === 'Enter' && hasOnce) fillOnce() }} />}</label>)}</div>
+      <div className="bk-fill"><button type="button" className="bk-b p" disabled={!hasOnce} onClick={fillOnce}>Fill in</button></div></div>}
+    {!run && odd.some(o => o.n > o.left) && <p className="bk-mut">{odd.filter(o => o.n > o.left).slice(0, 4).map(o => `“${o.from}” is not an Everymarkt category: ${o.n - o.left} sorted by product name.`).join(' ')} Check the categories below.</p>}
     {!run && noText.length > 0 && <div className="bk-n"><Ic n="pen" /><p><b>{pl(noText.length, 'product')} without a description.</b> We can write them from the name and details. You can change them.</p><button type="button" className="bk-b p" onClick={writeAll}>Write them for me</button></div>}
 
     {shown.length > 0 && <div className="bk-l">{shown.slice(0, lim).map(([r, i]) => <Row key={r.k} r={r} i={i} miss={missOf(r)} open={open === r.k} sel={r.ph.some(p => p.id === sel) ? sel : ''} cats={cats} a={a} busy={!!run} strict={strict} stockNeeded={stockNeeded} pull={!!r.b && r.ph.length < per && rows[i + 1]?.b === r.b && rows[i + 1].ph.length > 0} twice={twice.get(norm(r.name)) > 1} have={have.has(norm(r.name))} />)}</div>}
     {shown.length > lim && <button type="button" className="bk-b k-more" onClick={() => setLim(l => l + PAGE)}>Show more · {shown.length - lim} left</button>}
+    {rest.length > 0 && !run && rows.length < MAX_ROWS && <div className="bk-n"><Ic n="xls" /><p><b>{pl(rest.length, 'more product')} from your file are waiting.</b> {used.length ? 'Add the ones above first, then continue.' : ''}</p><button type="button" className="bk-b p" onClick={() => addRows(rest, 'File')}>Next {Math.min(rest.length, MAX_ROWS - used.length)}</button></div>}
     {todo && !shown.length && !empty && <p className="bk-mut">Everything is filled in. <button type="button" className="bk-lk" onClick={() => setTodo(false)}>Show all products</button></p>}
 
     {(used.length > 0 || run) && <footer className="bk-bar" style={{ bottom: 10 - pad }}>{run ? <><div className="bk-pg" role="status"><b>Adding {Math.min(run.done + 1, run.total)} of {run.total}</b><small>{eta > 3 ? (eta > 90 ? `about ${Math.round(eta / 60)} minutes left` : `about ${eta} seconds left`) : 'Keep this page open'}</small><i><i style={{ width: Math.min(100, pct) + '%' }} /></i></div><button type="button" className="bk-b" onClick={() => { stop.current = 'stop' }}>Stop</button></>

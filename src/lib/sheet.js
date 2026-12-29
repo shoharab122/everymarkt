@@ -52,8 +52,8 @@ export async function readXlsx(buf) {
       for (const c of all(r, 'c')) {
         const ref = c.getAttribute('r'); if (ref) i = colNo(ref)
         if (i > 200) break
-        const k = c.getAttribute('t'), v = all(c, 'v')[0]?.textContent ?? ''
-        out[i++] = k === 's' ? shared[+v] ?? '' : k === 'inlineStr' ? textOf(c) : k === 'e' ? '' : k === 'b' || k === 'str' ? v : v !== '' && Number.isFinite(+v) ? String(+(+v).toPrecision(12)) : v
+        const k = c.getAttribute('t'), v = all(c, 'v')[0]?.textContent ?? '', pic = /\bIMAGE\s*\(\s*"(https?:[^"]+)"/i.exec(all(c, 'f')[0]?.textContent || '')?.[1] // =IMAGE("https://…")
+        out[i++] = pic ? pic : k === 's' ? shared[+v] ?? '' : k === 'inlineStr' ? textOf(c) : k === 'e' ? '' : k === 'b' || k === 'str' ? v : v !== '' && Number.isFinite(+v) ? String(+(+v).toPrecision(12)) : v
       }
       const line = Array.from(out, c => String(c ?? '').trim()); if (line.some(Boolean)) rows.push(line)
     }
@@ -94,14 +94,15 @@ const X = s => String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '
 const NS = 'http://schemas.openxmlformats.org/spreadsheetml/2006/main', HEAD = '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>'
 const cellX = (v, r, c, s) => { const ref = String.fromCharCode(65 + c) + r; return typeof v === 'number' ? `<c r="${ref}"><v>${v}</v></c>` : `<c r="${ref}" t="inlineStr"${s ? ` s="${s}"` : ''}><is><t xml:space="preserve">${X(v)}</t></is></c>` }
 const sheetX = (rows, widths, extra = '', head = true) => `${HEAD}<worksheet xmlns="${NS}"><sheetViews><sheetView workbookViewId="0">${head ? '<pane ySplit="1" topLeftCell="A2" activePane="bottomLeft" state="frozen"/>' : ''}</sheetView></sheetViews><cols>${widths.map((w, i) => `<col min="${i + 1}" max="${i + 1}" width="${w}" customWidth="1"/>`).join('')}</cols><sheetData>${rows.map((r, i) => `<row r="${i + 1}">${r.map((v, c) => (v === '' || v == null ? '' : cellX(v, i + 1, c, head && !i ? 1 : 0))).join('')}</row>`).join('')}</sheetData>${extra}</worksheet>`
-export const T_COLS = ['Name', 'Category', 'Price', 'Stock', 'Colours', 'Sizes', 'Brand', 'Description', 'Photo names']
+export const T_COLS = ['Name', 'Category', 'Price', 'Stock', 'Colours', 'Sizes', 'Brand', 'Description', 'Photos', 'Net weight or volume', 'Expiry date']
 
 export function makeTemplate(cats) {
-  const names = cats.map(c => c.name), w = [38, 24, 11, 10, 24, 20, 18, 60, 44], a = names[0] || 'Fashion', b = names[1] || a
+  const names = cats.map(c => c.name), w = [38, 24, 11, 10, 24, 20, 18, 60, 60, 22, 14], a = names[0] || 'Fashion', b = names[1] || a
   const ex = [T_COLS,
-    ['Cotton panjabi, navy', a, 1250, 5, 'Navy, White', 'M, L, XL, XXL', 'No brand', 'Soft cotton panjabi for Eid and Friday prayers. Light fabric with fine embroidery on the collar.', 'panjabi-1.jpg, panjabi-2.jpg, panjabi-3.jpg, panjabi-4.jpg'],
-    ['Leather wallet for men', b, 650, 20, 'Black, Brown', '', 'No brand', 'Slim leather wallet with 6 card pockets and a coin pocket. Fits every pocket.', '']]
-  const help = [['How it works'], ['1. Fill in the sheet “Products”. One line is one product. Only the name and the price are needed to start.'], ['2. Stock: with colours or sizes, this is the stock of each one.'], ['3. Colours and sizes: put a comma between them. M-XXL also works.'], ['4. Photo names are not needed. Leave them empty and add the photos on the page.'], ['5. Save the file and choose it on the page “Add many products”.']]
+    ['Cotton panjabi, navy', a, 1250, 5, 'Navy, White', 'M, L, XL, XXL', 'No brand', 'Soft cotton panjabi for Eid and Friday prayers. Light fabric with fine embroidery on the collar.', 'https://yourshop.com/photos/panjabi-1.jpg, https://yourshop.com/photos/panjabi-2.jpg', '', ''],
+    ['Leather wallet for men', b, 650, 20, 'Black, Brown', '', 'No brand', 'Slim leather wallet with 6 card pockets and a coin pocket. Fits every pocket.', 'wallet-1.jpg, wallet-2.jpg', '', ''],
+    ['Rice face wash', cats.find(c => /skin|face|beauty|cosmetic/i.test(c.name))?.name || a, 480, 12, '', '', 'No brand', 'Gentle face wash with rice water for normal and dry skin. Use it in the morning and in the evening.', '', '100 ml', '30/10/2029']]
+  const help = [['How it works'], ['1. Fill in the sheet “Products”. One line is one product. Only the name and the price are needed to start.'], ['2. Stock: with colours or sizes, this is the stock of each one.'], ['3. Colours and sizes: put a comma between them. M-XXL also works.'], ['4. Photos: links of your pictures (https://…) or the names of your photo files, with a comma between them. Or leave it empty and add the photos on the page.'], ['5. A picture link opens only the picture, not a web page. Use pictures that belong to you.'], ['6. Net weight or volume, and Expiry date (day/month/year): for cosmetics, perfume and food.'], ['7. Save the file and choose it on the page “Add many products”.']]
   const list = names.length ? `<dataValidations count="1"><dataValidation type="list" allowBlank="1" showErrorMessage="0" sqref="B2:B1000"><formula1>Categories!$A$1:$A$${names.length}</formula1></dataValidation></dataValidations>` : ''
   const sheets = [['Products', sheetX([T_COLS], w, list)], ['Example', sheetX(ex, w)], ['Categories', sheetX(names.map(n => [n]), [34], '', false)], ['Help', sheetX(help, [110])]]
   const R = 'http://schemas.openxmlformats.org/officeDocument/2006/relationships', P = 'http://schemas.openxmlformats.org/package/2006', T = 'application/vnd.openxmlformats-officedocument.spreadsheetml.'

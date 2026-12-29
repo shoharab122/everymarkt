@@ -1,8 +1,12 @@
 {
   "name": "everymarkt",
+  "main": "worker/index.js",
   "compatibility_date": "2026-06-01",
   "assets": {
     "directory": "./dist",
-    "not_found_handling": "single-page-application"
+    "binding": "ASSETS",
+    "not_found_handling": "single-page-application",
+    // Cloudflare serves every page and file itself. Only /api/ goes to worker/index.js.
+    "run_worker_first": ["/api/*"]
   }
 }

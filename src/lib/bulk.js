@@ -9,11 +9,12 @@
 // =====================================================================
 import { TYPES, LIM, axesFor, cleanValue, combos, guessType, packExtras, startExtras, textsOf, typeOf, usesOptions } from './catalog.js'
 import { COLOURS, isColour } from './options.js'
+import { linksIn, looksLikePicture, nameOf } from './links.js'
 
 export const MAX_ROWS = 200 // products at a time: more would fill the memory of a small phone with photos
 const BN = '০১২৩৪৫৬৭৮৯'
 export const enDigits = v => String(v ?? '').replace(/[০-৯]/g, d => BN.indexOf(d))
-const tidy = (v, m = 200) => String(v ?? '').replace(/\s+/g, ' ').trim().slice(0, m)
+const tidy = (v, m = 200) => String(v ?? '').replace(/\s+/g, ' ').trim().slice(0, m).trimEnd()
 export const norm = v => String(v ?? '').toLowerCase().replace(/['’`]/g, '').replace(/[^a-z0-9\u0980-\u09ff]+/g, ' ').trim()
 // "৳ 1,200.00 tk" → "1200". Empty when there is no single clear number in it
 export const num = v => {
@@ -27,6 +28,8 @@ let seq = 0
 export const uuid = () => crypto.randomUUID?.() || '10000000-1000-4000-8000-100000000000'.replace(/[018]/g, c => (+c ^ (crypto.getRandomValues(new Uint8Array(1))[0] & (15 >> (+c / 4)))).toString(16))
 export const newId = p => p + (++seq) + '-' + Date.now().toString(36)
 // ph: photos [{ id, name, file, thumb, url, st }] · x: what ProductFields.jsx edits · want: photo names from the Excel file
+// links: picture links from the file, before they become photos · more: links that are left over (used when one of the first does not work)
+// size: { l, v } "50 ml" from the file · from: the category name in the file, when Everymarkt has no such category
 // b: photos that were divided by their order belong to one batch, so they can be divided again · auto: details filled in from the name
 export const newRow = (o = {}) => ({ k: newId('r'), name: '', price: '', stock: '', brand: '', tag: '', cat: '', catText: '', ph: [], want: [], x: startExtras(null, 'other'), auto: {}, st: '', err: '', ...o })
 export const isBlank = r => !r.name.trim() && !r.price && !r.stock && !r.brand && !r.ph.length && !r.x.desc.trim() && !usesOptions(r.x)
@@ -41,13 +44,25 @@ export function findCat(cats, text) {
   const k = guessType(text), l = k === 'other' ? [] : cats.filter(c => guessType(c.name) === k)
   return l.length === 1 ? l[0] : null
 }
-// the category a product name points to, only when exactly one category fits
+// two categories can mean the same kind of product ("Accessories" and "jewelry"): this one is the closest
+const CLOSEST = { jewellery: /jewel|ornament|গহনা/i, beauty: /skin|beauty|hair/i, makeup: /make ?-?up/i, baby: /toy|kid/i, clothing: /cloth/i }
+const WEARS = /\bhair\b|\bclips?\b|\bbelts?\b|\bcaps?\b|sunglass|hijab|scarf|\btie\b/i // hair clips, belts and caps are accessories more than jewellery
+const WHO = /^(wom[ae]ns?|mens?|females?|males?|ladies|gents|boys?|girls?)$/, VAGUE = /^(products?|items?|special|others?|more|with|best|new|the|for)$/
+const oneOf = (l, k, name) => {
+  if (l.length < 2) return l[0] || null
+  const one = re => { const m = l.filter(c => re.test(c.name)); return m.length === 1 ? m[0] : null }
+  return (k === 'jewellery' && WEARS.test(name) && one(/accessor/i)) || (CLOSEST[k] ? one(CLOSEST[k]) : null)
+}
+// "Bag, Wallet and Luggages" is three words that count each · "Face wash" is one: a product with only "face" in its name is not a face wash
+const partsOf = c => String(c.name).toLowerCase().split(/[,&/+]|\band\b/).map(p => norm(p).split(' ').filter(w => w.length > 2 && !VAGUE.test(w))).filter(p => p.length)
+// the category a product name points to, only when it is clear
 export function catFromName(cats, name) {
   const t = ' ' + norm(name) + ' '; if (t.length < 5) return null
-  const word = cats.filter(c => norm(c.name).split(' ').some(w => w.length > 3 && !/^(products?|items?|special|others?|more|with|best|new)$/.test(w) && (t.includes(' ' + w + ' ') || t.includes(' ' + w.replace(/s$/, '') + ' '))))
-  if (word.length === 1) return word[0]
+  const has = w => t.includes(' ' + w + ' ') || t.includes(' ' + w.replace(/s$/, '') + ' ') || t.includes(' ' + w + 's '), hit = who => cats.filter(c => partsOf(c).some(p => p.every(has) && (who || !p.some(w => WHO.test(w)))))
+  const word = hit(false); if (word.length === 1) return word[0]
   const k = guessType('', name), l = k === 'other' ? [] : cats.filter(c => guessType(c.name) === k)
-  return l.length === 1 ? l[0] : null
+  if (l.length && k !== 'clothing') return oneOf(word.length ? word.filter(c => l.includes(c)).concat(l.filter(c => !word.includes(c) && !word.length)) : l, k, name)
+  const any = hit(true); return any.length === 1 ? any[0] : oneOf(l, k, name)
 }
 
 // ---------------- colours and sizes typed as text ----------------
@@ -94,7 +109,12 @@ export function setType(x, type, picked) {
 // ---------------- details from the name ----------------
 // Only what the name really says. Promises (authentic, warranty, new, official) are never filled in: the seller must say those.
 const NEVER = /authentic|condition|warranty|official|origin|expiry|care|halal|organic|included|resistan|safe|safety|licen|bsti|dgda/i
-const SAME = { women: ['women', 'woman', 'womens', 'ladies', 'lady', 'female'], men: ['men', 'man', 'mens', 'gents', 'gent', 'male'], boys: ['boy', 'boys'], girls: ['girl', 'girls'], kids: ['kid', 'kids', 'children', 'baby'] }
+const SAME = { women: ['women', 'woman', 'womens', 'ladies', 'lady', 'female'], men: ['men', 'man', 'mens', 'gents', 'gent', 'male'], boys: ['boy', 'boys'], girls: ['girl', 'girls'], kids: ['kid', 'kids', 'children', 'baby'],
+  // how sellers write these in a name
+  'body mist': ['body mist', 'body splash', 'fragrance mist'], 'body spray': ['body spray'], 'eau de parfum': ['eau de parfum', 'edp'], 'eau de toilette': ['eau de toilette', 'edt'],
+  'cleanser / face wash': ['cleanser', 'cleansing', 'face wash', 'facewash', 'facial wash', 'micellar water'], moisturiser: ['moisturiser', 'moisturizer', 'moisturizing cream', 'moisturising cream', 'day cream', 'night cream'], serum: ['serum', 'essence', 'ampoule'], sunscreen: ['sunscreen', 'sun screen', 'sunblock', 'sun block', 'sun cream'], 'face mask': ['face mask', 'facial mask', 'sheet mask', 'sleeping mask', 'gel mask', 'clay mask'], 'lip care': ['lip care', 'lip mask', 'lipmask', 'lip balm'],
+  lipstick: ['lipstick', 'lip stick'], 'lip gloss / tint': ['lip gloss', 'lipgloss', 'lip tint', 'lip oil', 'fat oil'], powder: ['powder'], eyeliner: ['eyeliner', 'eye liner'], eyeshadow: ['eyeshadow', 'eye shadow'], 'brush / tool': ['brush', 'powder puff', 'blender', 'sponge'],
+  earrings: ['earring', 'earrings', 'earing', 'earings', 'ear ring', 'ear rings'], necklace: ['necklace', 'pendant', 'pendent', 'locket'], bracelet: ['bracelet', 'braclet', 'braclete'], 'hair accessory': ['hair clip', 'hair band', 'hair ban', 'hair tie', 'scrunchie', 'small clip', 'claw clip'] }
 export function hints(type, name) {
   const t = ' ' + norm(name) + ' ', out = {}
   if (t.length < 5) return out
@@ -227,22 +247,30 @@ export function reflow(rows, i, per, keep = 0) {
 
 // ---------------- Excel, Google Sheets, a pasted list → products ----------------
 const COLS = [
-  ['skip', /^(sl|s l|serial|serial no|no|nr|id|sku|code|item code|product code|ক্রমিক|নং|#)$/],
+  ['skip', /^(sl|s l|sr|serial|serial (no|number)|no|nr|id|sku|code|item code|product (code|id)|handle|barcode|gtin|ক্রমিক|নং|#)$/],
   ['name', /^(product ?names?|names?|title|products?|items?|item names?|product title|পণ্যের নাম|পণ্য|নাম|প্রোডাক্ট)$/],
-  ['price', /^((selling |sale |sell |unit |retail |main |regular )?price.*|mrp|rate|amount|taka|tk|bdt|দাম|মূল্য|বিক্রয় মূল্য)$/],
-  ['stock', /^(stock.*|quantity|quantities|qty|pcs|pieces|available|in stock|স্টক|পরিমাণ|পিস)$/],
-  ['cat', /^(categor(y|ies)|product category|department|ক্যাটাগরি|বিভাগ)$/],
-  ['brand', /^(brands?|brand name|company|maker|ব্র্যান্ড|কোম্পানি)$/],
+  ['price2', /^(regular price|compare at price|old price|list price|mrp|variant compare at price)$/],
+  ['price', /^((selling |sale |sell |unit |retail |main |variant |offer |discount(ed)? )?price.*|rate|amount|taka|tk|bdt|দাম|মূল্য|বিক্রয় মূল্য)$/],
+  ['stock', /^(stock.*|quantity|quantities|qty|pcs|pieces|available|in stock|variant inventory qty|inventory|স্টক|পরিমাণ|পিস)$/],
+  ['cat', /^((main |product )?categor(y|ies)( names?)?|department|collection|ক্যাটাগরি|বিভাগ)$/],
+  ['brand', /^(brands?|brand names?|company|maker|vendor|manufacturer|ব্র্যান্ড|কোম্পানি)$/],
   ['c', /^(colou?rs?|available colou?rs?|shades?|রঙ|রং|কালার)$/],
+  ['su', /^(size|weight|volume|pack|net)? ?units?$|^uom$/],
+  ['sa', /^((size|weight|volume|pack|net) (amounts?|values?|qty|quantity|numbers?)|net (weight|content|volume|wt)|weight or volume|net weight or volume)$/],
   ['s', /^(sizes?|available sizes?|weights?|volumes?|সাইজ|মাপ)$/],
-  ['desc', /^(descriptions?|product description|about|বিবরণ|বর্ণনা)$/],
+  ['desc', /^((full |long |product )?descriptions?|about|body( html)?|details|বিবরণ|বর্ণনা)$/],
+  ['desc2', /^short descriptions?$/],
   ['pts', /^(highlights?|features?|key points?)$/],
   ['tag', /^(tags?|labels?)$/],
-  ['want', /^(photos?|photo ?names?|images?|image ?names?|pictures?|file ?names?|ছবি)( \d)?$/],
+  ['d:Expiry date', /^(exp|expiry|expire|expires|exp(iry|iration|ire)? dates?|best before|মেয়াদ)$/],
+  ['d:Country of origin', /^(origin|country|made in|country of origin)$/],
+  ['want', /^((main|more|other|extra|all|additional|gallery|product|featured|cover) ?)?(photos?|images?|pictures?|pics?|img|thumbnail|gallery|ছবি) ?(names?|files?|url|urls|link|links|src|links? or file names?)?( ?\d{1,2})?$|^file ?names?$/],
   ['type', /^(product type|type)$/],
 ]
+// titles that Everymarkt decides itself: returns, exchange, delivery
+const OURS = /^(returns?|exchange|refund|return (policy|type|days)|exchange (policy|type)|warranty policy|delivery( charge)?|shipping)$/
 const LABELS = new Map(TYPES.flatMap(t => t.f.map(f => [norm(f[0]), f[0]])).filter(([k]) => k !== 'product'))
-const colOf = h => { const n = norm(h); if (!n && String(h).trim() !== '#') return null; if (String(h).trim() === '#') return 'skip'; const k = COLS.find(c => c[1].test(n)); return k ? k[0] : LABELS.has(n) ? 'd:' + LABELS.get(n) : null }
+const colOf = h => { const n = norm(String(h).replace(/([a-z])([A-Z])/g, '$1 $2')); if (!n && String(h).trim() !== '#') return null; if (String(h).trim() === '#') return 'skip'; const k = COLS.find(c => c[1].test(n)); return k ? k[0] : LABELS.has(n) ? 'd:' + LABELS.get(n) : null }
 
 // "a","b" and tabs, commas or semicolons → rows of cells
 export function parseText(text) {
@@ -261,7 +289,11 @@ export function parseText(text) {
   return { sep, rows: rows.map(r => r.map(c => c.trim())).filter(r => r.some(Boolean)) }
 }
 // One product per line, the way people type it: "Red panjabi, 1200, 10" · "Red panjabi 1200 10" · "Red panjabi - ৳1,200 - 10 pcs"
-export function parseLine(line) {
+export function parseLine(raw) {
+  const links = linksIn(raw), line = links.length ? String(raw).replace(/\b(https?:\/\/|www\.)\S+/gi, ' ').replace(/[\s,;|]+$/, '') : raw
+  const o = parsePlain(line); return links.length && (o || !String(line).trim()) ? { name: '', price: '', stock: '', ...o, links } : o
+}
+function parsePlain(line) {
   const s = enDigits(line).replace(/^\s*(\d{1,3}[.)]\s+|[•*-]\s+)/, '').trim(); if (!s) return null
   const N = '(?:৳|tk\\.?|bdt)?\\s*(\\d{1,3}(?:,\\d{2,3})+(?:\\.\\d+)?|\\d+(?:\\.\\d+)?)\\s*(?:৳|tk\\.?|taka|bdt|টাকা|/-|/=)?', Q = '(\\d{1,6})\\s*(?:pcs?\\.?|pieces?|টি|পিস)?', S = '\\s*[,;|\\t:=–—x×-]*\\s+|\\s*[,;|\\t:=–—x×-]+\\s*'
   let m = s.match(new RegExp(`^(.*?[^\\s,;|:=–—-])(?:${S})${N}(?:${S})${Q}$`, 'i'))
@@ -282,7 +314,48 @@ function inferCols(rows, cats) {
   if (nums[0]) cols[nums[0].i] = 'price'; if (nums[1]) cols[nums[1].i] = 'stock'
   return cols
 }
-// rows of cells → { rows: products, unused: titles that were not understood }
+const DATES = new Set(TYPES.flatMap(t => t.f.filter(f => f[1] === 'date').map(f => f[0])))
+// "30/10/2029", "Oct 2029", "2029-10-30" or the number Excel uses for a day → 2029-10-30. Empty when it is not clear.
+export function isoDate(v) {
+  const s = enDigits(v).trim(), out = (y, m, d) => { const t = new Date(Date.UTC(y, m - 1, d)); return y > 1999 && y < 2100 && t.getUTCMonth() === m - 1 && t.getUTCDate() === d ? t.toISOString().slice(0, 10) : '' }, last = (y, m) => new Date(Date.UTC(y, m, 0)).getUTCDate()
+  let m
+  if (/^\d{5}(\.\d+)?$/.test(s) && +s > 36000 && +s < 73000) return new Date(Math.round((Math.floor(+s) - 25569) * 864e5)).toISOString().slice(0, 10)
+  if ((m = s.match(/^(\d{4})[-/.](\d{1,2})[-/.](\d{1,2})/))) return out(+m[1], +m[2], +m[3])
+  if ((m = s.match(/^(\d{1,2})[-/. ](\d{1,2})[-/. ](\d{2,4})$/))) { const y = +m[3] < 100 ? 2000 + +m[3] : +m[3]; return +m[2] > 12 ? out(y, +m[1], +m[2]) : out(y, +m[2], +m[1]) } // day first, as in Bangladesh
+  const MON = ['jan', 'feb', 'mar', 'apr', 'may', 'jun', 'jul', 'aug', 'sep', 'oct', 'nov', 'dec'], w = s.toLowerCase().match(/(\d{1,2})?(?:st|nd|rd|th)?[\s,-]*(jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)[a-z]*[\s,.-]*(?:(\d{1,2})(?:st|nd|rd|th)?[\s,]+)?(\d{4})/)
+  if (w) { const mo = MON.indexOf(w[2]) + 1, y = +w[4]; return out(y, mo, +(w[1] || w[3] || last(y, mo))) }
+  if ((m = s.match(/^(\d{1,2})[-/.](\d{4})$/)) && +m[1] < 13) return out(+m[2], +m[1], last(+m[2], +m[1])) // only a month: its last day
+  return ''
+}
+// "135" + "ml", "250ml", "15" + "pair" → where it belongs in the details, and how it is written
+export const NET = 'Net weight or volume', PACK = 'Pieces in the pack'
+const UNITS = { ml: 'ml', cl: 'cl', l: 'L', ltr: 'L', litre: 'L', liter: 'L', g: 'g', gm: 'g', gms: 'g', gram: 'g', grams: 'g', kg: 'kg', kgs: 'kg', mg: 'mg', oz: 'oz' }, COUNT = { pc: 'pcs', pcs: 'pcs', piece: 'pcs', pieces: 'pcs', pair: 'pairs', pairs: 'pairs', set: 'sets', sets: 'sets', টি: 'pcs', পিস: 'pcs' }
+export function sizeOf(amount, unit) {
+  const m = enDigits(`${amount ?? ''} ${unit ?? ''}`).trim().toLowerCase().match(/^(\d+(?:\.\d+)?)\s*([a-z\u0980-\u09ff]+)/); if (!m || !+m[1]) return null
+  const n = String(+m[1]), u = UNITS[m[2].replace(/\.$/, '')], c = COUNT[m[2]]
+  return u ? { l: NET, v: `${n} ${u}` } : c ? { l: PACK, v: `${n} ${+n === 1 ? c.replace(/s$/, '') : c}` } : null
+}
+// Text from other programs → plain text: no HTML, no ** or \n codes, and no "?" where an emoji got lost
+const ENT = { amp: '&', lt: '<', gt: '>', quot: '"', apos: "'", nbsp: ' ', ndash: '–', mdash: '—', rsquo: '’', lsquo: '‘', ldquo: '“', rdquo: '”', bull: '•', hellip: '…', trade: '™', reg: '®', copy: '©', deg: '°', times: '×' }
+export function plainText(v) {
+  let s = String(v ?? '').replace(/\r\n?/g, '\n').replace(/\\+r/g, '').replace(/\\+n/g, '\n').replace(/\\+t/g, ' ').replace(/\\+(["'/])/g, '$1')
+  if (/<\/?[a-z][^>]*>/i.test(s)) s = s.replace(/<(script|style)[\s\S]*?<\/\1>/gi, '').replace(/<li[^>]*>/gi, '\n• ').replace(/<br\s*\/?>|<\/(p|div|h\d|ul|ol|tr|table)>/gi, '\n').replace(/<[^>]+>/g, '')
+  s = s.replace(/&(#x?[0-9a-f]+|[a-z]+);/gi, (m, e) => { if (e[0] !== '#') return ENT[e.toLowerCase()] ?? m; const n = /^#x/i.test(e) ? parseInt(e.slice(2), 16) : +e.slice(1); try { return n > 31 ? String.fromCodePoint(n) : ' ' } catch { return m } })
+  s = s.replace(/(\*\*|__)(?=\S)([^\n]*?\S)\1/g, '$2').replace(/\*\*/g, '').replace(/^\s{0,3}#{1,6}\s+/gm, '').replace(/\ufffd/g, '')
+  s = s.split('\n').map(l => {
+    const b = /^\s*[•*\-▪●·]\s*/.test(l)
+    l = l.replace(/^\s*[•*▪●·]?\s*\?{1,4}\s+(?=\S)/, b ? '• ' : '').replace(/\s+\?{2,6}\s*$/, '').replace(/^\s*[•▪●·]\s*(?=\S)/, '• ').replace(/^\s*\*\s+/, '• ')
+    return l.replace(/[ \t\u00a0]+/g, ' ').trimEnd().replace(/^ +/, '')
+  }).join('\n')
+  return s.replace(/\n{3,}/g, '\n\n').trim()
+}
+// The file has a category that Everymarkt does not have ("Female"): the product name decides when it is clear, the seller sees it
+function unknownCat(r, cats, text) {
+  const from = tidy(text, 60), c = catFromName(cats, r.name)
+  return c ? { ...setCat(r, cats, c.id), from } : { ...r, cat: '', catText: from, from }
+}
+
+// rows of cells → { rows: products, unused: titles that were not understood, ours: titles about things Everymarkt decides }
 export function rowsFrom(table, cats, { cols: given } = {}) {
   let cols = given, body = table, unused = []
   if (!cols) {
@@ -292,6 +365,8 @@ export function rowsFrom(table, cats, { cols: given } = {}) {
     if (at >= 0) {
       const seen = new Set(); cols = table[at].map(h => { const k = colOf(h); if (!k || k === 'skip') { if (!k && String(h).trim()) unused.push(String(h).trim()); return null } if (k !== 'want' && seen.has(k)) return null; seen.add(k); return k })
       body = table.slice(at + 1)
+      // a column with an unknown title that is full of picture links
+      cols.forEach((k, i) => { if (k) return; const l = body.slice(0, 60).map(r => r[i]).filter(Boolean); if (l.length && l.filter(v => linksIn(v).some(looksLikePicture)).length >= l.length * 0.6) { cols[i] = 'want'; unused = unused.filter(u => u !== String(table[at][i]).trim()) } })
       if (!cols.includes('name')) { const g = inferCols(body, cats), i = g.indexOf('name'); if (i >= 0 && !cols[i]) cols[i] = 'name' }
     } else {
       const plain = r => !r.some(num)
@@ -300,27 +375,42 @@ export function rowsFrom(table, cats, { cols: given } = {}) {
     }
   }
   const rows = []
-  body.forEach(c => { const o = {}; cols.forEach((k, i) => { const v = c[i]; if (!k || v == null || String(v).trim() === '') return; if (k === 'want') (o.want = o.want || []).push(...String(v).split(/[,;\n|]+/).map(s => s.trim()).filter(s => s && !/^https?:/i.test(s))); else o[k] = String(v).trim() }); if (Object.keys(o).length && (o.name || o.price)) rows.push(fillRow(newRow(), o, cats)) })
-  return { rows, unused, cols }
+  body.forEach(c => {
+    const o = {}
+    cols.forEach((k, i) => {
+      const v = c[i]; if (!k || v == null || String(v).trim() === '') return
+      if (k !== 'want') { o[k] = String(v).trim(); return }
+      const l = linksIn(v); if (l.length) (o.links = o.links || []).push(...l)
+      else if (!/^[[\]{}"'\s]*$|^(null|none|n\/?a|-)$/i.test(v)) (o.want = o.want || []).push(...String(v).split(/[,;\n|]+/).map(s => s.trim()).filter(Boolean))
+    })
+    if (o.name || o.price || o.price2) rows.push(fillRow(newRow(), o, cats))
+    // Shopify and others: a line with only a picture belongs to the product above it
+    else if (o.links && rows.length) { const r = rows[rows.length - 1]; r.links = [...new Set([...(r.links || []), ...o.links])].slice(0, 12) }
+  })
+  return { rows, unused: unused.filter(u => !OURS.test(norm(u))), ours: unused.filter(u => OURS.test(norm(u))), cols }
 }
 // cells → fields of one line. Only the cells that are there are changed.
 export function fillRow(r, o, cats) {
   let n = r
   if ('stock' in o) n = { ...n, stock: num(o.stock).replace(/\.\d+$/, '') || (String(o.stock).trim() ? String(o.stock).trim().slice(0, 12) : '') }
+  if (!('price' in o) && 'price2' in o) o = { ...o, price: o.price2 }
   if ('price' in o) n = { ...n, price: num(o.price) || String(o.price).trim().slice(0, 12) }
   if ('brand' in o) n = { ...n, brand: tidy(o.brand, 60) }
   if ('tag' in o) n = { ...n, tag: tidy(o.tag, 30) }
   if (o.want) n = { ...n, want: o.want.slice(0, 8) }
-  if ('name' in o) n = { ...n, name: tidy(o.name, 120) }
-  if ('cat' in o) { const c = findCat(cats, o.cat); n = c ? setCat(n, cats, c.id) : { ...n, cat: '', catText: tidy(o.cat, 60) } }
+  if (o.links) n = { ...n, links: [...new Set(o.links)].slice(0, 12) }
+  if ('name' in o) n = { ...n, name: tidy(plainText(o.name).replace(/\s+[-–—|,:;]+\s*$/, ''), 120) }
+  if ('cat' in o) { const c = findCat(cats, o.cat); n = c ? { ...setCat(n, cats, c.id), from: '' } : unknownCat(n, cats, o.cat) }
   if ('type' in o) { const t = TYPES.find(y => norm(y.n) === norm(o.type)); if (t) n = { ...n, x: setType(n.x, t.k, true) } }
   if ('name' in o) n = setName(n, cats, n.name)
   let x = n.x
   if ('c' in o) x = setText(x, 'c', o.c)
   if ('s' in o) x = setText(x, 's', o.s)
-  if ('desc' in o) x = { ...x, desc: String(o.desc).slice(0, LIM.desc) }
-  if ('pts' in o) { const p = String(o.pts).split(/[\n;|•]+/).map(s => tidy(s, LIM.point)).filter(Boolean).slice(0, LIM.points); if (p.length) x = { ...x, pts: p } }
-  const d = {}; for (const k in o) if (k.startsWith('d:')) d[k.slice(2)] = String(o[k]).slice(0, 1000)
+  if (!('desc' in o) && 'desc2' in o) o = { ...o, desc: o.desc2 }
+  if ('desc' in o) x = { ...x, desc: plainText(o.desc).slice(0, LIM.desc) }
+  if ('pts' in o) { const p = plainText(o.pts).split(/[\n;|•]+/).map(s => tidy(s, LIM.point)).filter(Boolean).slice(0, LIM.points); if (p.length) x = { ...x, pts: p } }
+  const d = {}; for (const k in o) if (k.startsWith('d:')) d[k.slice(2)] = DATES.has(k.slice(2)) ? isoDate(o[k]) : String(o[k]).slice(0, 1000)
+  const size = sizeOf(o.sa, o.su); if (size) { d[size.l] = size.v; n = { ...n, size } }
   if (Object.keys(d).length) x = { ...x, d: { ...x.d, ...d } }
   return x === n.x ? n : { ...n, x }
 }
@@ -343,7 +433,8 @@ export const sharedOf = r => ({ cat: r.cat, brand: r.brand, stock: r.stock, c: a
 
 // ---------------- what is missing, and what is sent ----------------
 // stock in the line counts for every option that has no own number
-const forSave = r => (usesOptions(r.x) ? { ...r.x, rows: Object.fromEntries(combos(r.x.axes).map(c => { const o = { p: '', s: '', off: false, ...r.x.rows[c.label] }; return [c.label, { ...o, s: String(o.s).trim() === '' ? r.stock : o.s }] })) } : r.x)
+const withSize = (r, x) => (!r.size || typeOf(x.type).f.some(f => f[0] === r.size.l) || x.pts.some(p => p.includes(r.size.v)) ? x : { ...x, pts: [...x.pts.filter(p => p.trim()), `${r.size.l}: ${r.size.v}`] })
+const forSave = r => withSize(r, usesOptions(r.x) ? { ...r.x, rows: Object.fromEntries(combos(r.x.axes).map(c => { const o = { p: '', s: '', off: false, ...r.x.rows[c.label] }; return [c.label, { ...o, s: String(o.s).trim() === '' ? r.stock : o.s }] })) } : r.x)
 // ctx: { min: photos needed, strict: description and details are required, stock: may not stay empty, contact: text → true when it holds a phone number or link }
 export function problems(r, ctx) {
   const p = [], add = (k, t, o) => p.push(o ? { k, t, o } : { k, t }), price = +r.price
@@ -379,3 +470,20 @@ export function gate(start = 3, max = 8) {
 }
 export const isNet = e => /internet|connection|signal|wi-?fi|fetch|network|timed? ?out/i.test(String(e?.message || e))
 export const isLogin = e => /log in again|sign in again|login has expired/i.test(String(e?.message || e))
+
+// What many products still miss, to fill in once for all of them: [{ id, t, n, k, type, o }]
+// Not here: things that are different for each product (name, price, photos, the expiry date).
+export function gaps(list, least = 3) {
+  const m = new Map()
+  for (const { r, miss } of list) for (const p of miss) {
+    const id = p.k === 'stock' ? 'stock' : p.k === 'd' && p.o && p.t !== 'Product' ? `d|${r.x.type}|${p.t}` : ''; if (!id) continue
+    const g = m.get(id) || { id, k: p.k, t: p.t, n: 0, type: r.x.type, o: p.o }; g.n++; m.set(id, g)
+  }
+  return [...m.values()].filter(g => g.n >= least).sort((a, b) => (a.k === 'stock' ? -1 : b.k === 'stock' ? 1 : b.n - a.n)).slice(0, 11)
+}
+// the categories of the file that Everymarkt does not have: [{ from, n, left }]
+export function strangeCats(rows) {
+  const m = new Map(); rows.forEach(r => { if (!r.from) return; const g = m.get(r.from) || { from: r.from, n: 0, left: 0 }; g.n++; if (!r.cat) g.left++; m.set(r.from, g) })
+  return [...m.values()].sort((a, b) => b.left - a.left || b.n - a.n)
+}
+export { nameOf }

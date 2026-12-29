@@ -1,4 +1,5 @@
 import { lazy, memo, Suspense, useCallback, useDeferredValue, useEffect, useMemo, useRef, useState } from 'react'
+import LinkAdd from '../lib/LinkAdd.jsx'
 import { createPortal } from 'react-dom'
 import { supabase as sb, productsChanged } from '../api'
 import './admin.css'
@@ -46,7 +47,7 @@ const fmt = d => new Date(d).toLocaleString([], { dateStyle: 'medium', timeStyle
 const wa = (p, t) => { const n = (p || '').replace(/\D/g, ''); return 'https://wa.me/' + (n.startsWith('0') ? '88' + n : n) + (t ? '?text=' + encodeURIComponent(t) : '') }
 // Seller handovers: sellers pack, an Everymarkt rider collects with the pickup code. Admin controls riders and rules.
 const HO = { new: ['Seller packing', 's0'], packed: ['Ready for pickup', 's1'], picked: ['Picked up', 's3'], cancelled: ['Cancelled', 'bad'] }
-const OPS0 = { mode: 'pickup', hub_address: '', hours: 'Sat–Thu, 10am–6pm', pack_hours: 24, commission: 10, notice: '' }
+const OPS0 = { mode: 'pickup', hub_address: '', hours: 'Sat–Thu, 10am–6pm', pack_hours: 24, commission: 10, notice: '', min_photos: 4 }
 const hoOpen = (o, hs) => (o.status || 0) < 2 && o.status !== 4 && (hs || []).some(h => h.status === 'new' || h.status === 'packed')
 const readRiders = () => { try { const a = JSON.parse(localStorage.getItem('adm-riders') || '[]'); return Array.isArray(a) ? a.slice(0, 12) : [] } catch { return [] } }
 const NAV = [['dash', 'Overview'], ['orders', 'Orders'], ['trace', 'Scan & trace'], ['returns', 'Returns'], ['wish', 'Wishlist'], ['products', 'Products'], ['shops', 'Merchants'], ['photos', 'Photos'], ['riders', 'Riders'], ['pathao', 'Pathao'], ['cats', 'Categories'], ['promo', 'Promotions'], ['notify', 'Notify'], ['hero', 'Hero'], ['safety', 'Reports']]
@@ -174,9 +175,10 @@ function Img4({ value, onChange, shop, say, onBusy }) {
     for (const f of l) { try { const u = await uploadFor(shop, f); onChange([...cur.current, u].slice(0, 4)); cur.current = [...cur.current, u].slice(0, 4) } catch (x) { say(x.message || 'Upload failed') } setB(n => n - 1) }
     onBusy(false)
   }
-  return <div className="im4">{value.map((u, i) => <span key={u}><img src={u} alt={'Photo ' + (i + 1)} />{i === 0 && <em>Cover</em>}<button type="button" aria-label={'Remove photo ' + (i + 1)} onClick={() => onChange(value.filter(x => x !== u))}><Ic n="close" s={13} /></button></span>)}
+  return <><div className="im4">{value.map((u, i) => <span key={u}><img src={u} alt={'Photo ' + (i + 1)} />{i === 0 && <em>Cover</em>}<button type="button" aria-label={'Remove photo ' + (i + 1)} onClick={() => onChange(value.filter(x => x !== u))}><Ic n="close" s={13} /></button></span>)}
     {Array.from({ length: b }, (_, i) => <span key={'b' + i}><i className="spin" /></span>)}
     {value.length + b < 4 && <label><Ic n="plus" s={20} /><small>{value.length ? value.length + '/4' : 'Add photos'}</small><input type="file" accept="image/*" multiple hidden disabled={b > 0} onChange={pick} /></label>}</div>
+    {value.length + b < 4 && <LinkAdd room={4 - value.length - b} onBusy={onBusy} onFile={async f => { const u = await uploadFor(shop, f); onChange([...cur.current, u].slice(0, 4)); cur.current = [...cur.current, u].slice(0, 4) }} />}</>
 }
 
 const F = ({ l, err, children }) => <label className={'f' + (err ? ' bad' : '')}><span>{l}</span>{children}{err && <em className="fe">{err}</em>}</label>
@@ -1137,13 +1139,13 @@ function SellerOps({ ops, say, reload, hoErr }) {
   const set = k => e => setF(x => ({ ...x, [k]: e.target.value }))
   const dirty = JSON.stringify({ ...OPS0, ...ops }) !== JSON.stringify(f)
   const save = async () => {
-    const v = { mode: 'pickup', hub_address: String(f.hub_address || '').trim().slice(0, 200), hours: String(f.hours || '').trim().slice(0, 80), pack_hours: Math.min(168, Math.max(1, Math.round(+f.pack_hours || 24))), commission: Math.min(60, Math.max(0, +f.commission || 0)), notice: String(f.notice || '').trim().slice(0, 400) }
+    const v = { mode: 'pickup', hub_address: String(f.hub_address || '').trim().slice(0, 200), hours: String(f.hours || '').trim().slice(0, 80), pack_hours: Math.min(168, Math.max(1, Math.round(+f.pack_hours || 24))), commission: Math.min(60, Math.max(0, +f.commission || 0)), min_photos: Math.min(4, Math.max(1, Math.round(+f.min_photos) || 4)), notice: String(f.notice || '').trim().slice(0, 400) }
     setBusy(true)
     const { error } = await sb.from('site_settings').upsert({ key: 'seller_ops', value: v, updated_at: new Date().toISOString() }, { onConflict: 'key' })
     setBusy(false); if (error) return say(error.message)
     say('Seller rules saved. Sellers see them now.'); reload()
   }
-  return <section className="cd sop"><button className="sop-h" aria-expanded={open} onClick={() => setOpen(v => !v)}><span className="mq-i"><Ic n="gear" s={20} /></span><span className="g1"><b>Seller rules</b><small>Riders and Pathao collect from sellers · pack within {ops.pack_hours || 24}h · {+ops.commission || 0}% commission</small></span><Ic n="chev" s={18} /></button>
+  return <section className="cd sop"><button className="sop-h" aria-expanded={open} onClick={() => setOpen(v => !v)}><span className="mq-i"><Ic n="gear" s={20} /></span><span className="g1"><b>Seller rules</b><small>Riders and Pathao collect from sellers · pack within {ops.pack_hours || 24}h · {+ops.commission || 0}% commission · {+ops.min_photos || 4} photo{+ops.min_photos === 1 ? '' : 's'} per product</small></span><Ic n="chev" s={18} /></button>
     {open && <div className="sop-b">
       {hoErr && <div className="a-p wn">Pickups are not set up yet. Run <b>supabase-launch-v7.sql</b> in the Supabase SQL editor.</div>}
       <div className="fg"><F l="How parcels are collected"><input className="in" readOnly value="Riders and Pathao go to the seller" /></F>
@@ -1151,6 +1153,7 @@ function SellerOps({ ops, say, reload, hoErr }) {
       <F l="Office address (optional, not used for pickups)"><input className="in" maxLength={200} value={f.hub_address} onChange={set('hub_address')} placeholder="e.g. Everymarkt Hub, House 12, Road 3, Nasirabad, Chattogram" /></F>
       <div className="fg"><F l="Sellers must pack within (hours)"><input className="in" type="number" min="1" max="168" inputMode="numeric" value={f.pack_hours} onChange={set('pack_hours')} /></F>
         <F l="Everymarkt commission (%)"><span className="pf"><i>%</i><input className="in" type="number" min="0" max="60" step="0.5" inputMode="decimal" value={f.commission} onChange={set('commission')} /></span></F></div>
+      <F l="Photos a seller must add to a new product"><select className="in" value={f.min_photos || 4} onChange={set('min_photos')}><option value="1">1 photo or more</option><option value="2">2 photos or more</option><option value="3">3 photos or more</option><option value="4">4 photos</option></select></F>
       <F l={`Notice to all sellers (optional) · ${String(f.notice || '').length}/400`}><textarea className="in" rows="2" maxLength={400} value={f.notice} onChange={set('notice')} placeholder="e.g. Eid rush: pack orders within 12 hours this week." /></F>
       <div className="a-p mut">Sellers can only hand parcels to an Everymarkt rider who tells them the pickup code. Customer details are never shown to sellers, and phone numbers or links are blocked in their shop, products and answers.</div>
       <div className="acts"><button className="bt" disabled={busy || !dirty} onClick={save}>{busy ? 'Saving…' : 'Save seller rules'}</button>{dirty && <button className="bt g" onClick={() => setF({ ...OPS0, ...ops })}>Undo changes</button>}</div>
@@ -1511,7 +1514,7 @@ function Products({ d, reload, say, openOrder, addTo, clearAddTo }) {
       <section className="fs"><h3>Price & stock</h3>
         <div className="fg"><F l="Base price (৳) *" err={er.price}><span className="pf"><i>৳</i><input className="in" type="number" min="0" inputMode="decimal" enterKeyHint="next" value={e.price} onChange={x => s('price', x.target.value)} /></span></F>
           {opt && e.x.axes.some(a => a.v.length) && Object.values(e.x.rows).some(r => !r.off && String(r.s).trim() !== '') ? <F l="Stock"><input className="in" disabled value={totalStock(e.x) + ' in total (from the options)'} /></F> : <F l="Stock (blank = unlimited)"><span className="st"><button type="button" className="ib3" aria-label="Decrease stock" onClick={() => step(-1)}><Ic n="minus" s={18} /></button><input className="in" type="number" min="0" inputMode="numeric" placeholder="Unlimited" value={e.stock} onChange={x => s('stock', x.target.value)} /><button type="button" className="ib3" aria-label="Increase stock" onClick={() => step(1)}><Ic n="plus" s={18} /></button></span></F>}</div></section>
-      <section className="fs"><h3>{!e.id && e.shop_id ? 'Photos' : 'Image'}</h3>{!e.id && e.shop_id ? <Img4 value={e.images || []} shop={e.shop_id} say={say} onBusy={setUp} onChange={v => setE(o => o && ({ ...o, images: v, image_url: v[0] || '' }))} /> : <Img value={e.image_url} folder="products" say={say} onBusy={setUp} onChange={v => s('image_url', v)} />}<F l="Emoji shown when there is no image"><input className="in sm" maxLength={8} value={e.emoji} onChange={x => s('emoji', x.target.value)} /></F></section>
+      <section className="fs"><h3>{!e.id && e.shop_id ? 'Photos' : 'Image'}</h3>{!e.id && e.shop_id ? <Img4 value={e.images || []} shop={e.shop_id} say={say} onBusy={setUp} onChange={v => setE(o => o && ({ ...o, images: v, image_url: v[0] || '' }))} /> : <><Img value={e.image_url} folder="products" say={say} onBusy={setUp} onChange={v => s('image_url', v)} /><LinkAdd onBusy={setUp} onFile={async f => s('image_url', await upload(f, 'products'))} /></>}<F l="Emoji shown when there is no image"><input className="in sm" maxLength={8} value={e.emoji} onChange={x => s('emoji', x.target.value)} /></F></section>
       <section className="fs"><h3>Sizes and colours</h3><OptionsEditor x={e.x} set={setX} price={e.price} photos={(e.images?.length ? e.images : [e.image_url]).filter(Boolean)} stockOptional /></section>
       {!opt && !hasOpts(e) && <section className="fs"><h3>Simple options (packs)</h3>
         {e.variants.map((v, i) => <div className="vr" key={i}><input className="in" aria-label="Variant name" placeholder="e.g. 10 pcs" value={v.label} onChange={x => sv(i, 'label', x.target.value)} /><input className="in" aria-label="Price multiplier" type="number" step="0.05" min="0" inputMode="decimal" value={v.mult} onChange={x => sv(i, 'mult', x.target.value)} /><b>{taka(+e.price * (+v.mult || 1))}</b><button type="button" className="ib3 dg" aria-label="Remove variant" onClick={() => setE(x => ({ ...x, variants: x.variants.filter((_, j) => j !== i) }))}><Ic n="close" s={16} /></button></div>)}
