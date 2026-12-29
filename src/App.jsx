@@ -1910,8 +1910,6 @@ export default function App() {
   }, [dq, hits, hc, prods])
   // the coloured cards: what the products are decides, not the category a seller picked; the photos follow the mix, so every visit shows others
   const look = useMemo(() => looks(mix('home:all', prods), { isOut: p => stockOf(p) === 0, isDeal: api.dealLive, off: api.dealPct }), [prods])
-  // the departments in the footer: the ones that have products now, the biggest first
-  const footDeps = useMemo(() => [...['w', 'm'].filter(k => look.rows.some(r => r.some(c => c.id === k))).map(k => [depPage(k).name, pageOfLook({ who: k })]), ...look.tall.filter(c => c.to.c).slice(0, 6).map(c => [depPage(c.to.c.look.g).name, c.to.c])], [look])
   const goLook = useCallback(to => (to.p ? open(to.p) : to.c ? go('category', { c: to.c }) : to.cats ? tab('categories') : go('search', { q: '', ...(to.fresh ? { sort: 'new' } : { f: to.deal ? { ...F0, deal: true } : { ...F0, max: String(to.max) } }) })), [go, open, tab])
   const shopList = useMemo(() => shopCards(shops, mix('home:all', prods), p => stockOf(p) === 0), [shops, prods]); shopNames.m = shops || {}
   const bcfg = useBrandCfg(), brandList = useMemo(() => topBrands(mix('home:all', prods), bcfg, { isOut: p => stockOf(p) === 0 }), [prods, bcfg]), goBrand = useCallback(b => go('category', { c: { id: '~b' + b.k, name: b.n, look: { b: b.k } } }), [go])
@@ -2177,10 +2175,10 @@ export default function App() {
       {bestList.length > 0 && <Rail title={bestT} list={bestList} {...gp} />}
       {rvList.length > 0 && <Rail title="Recently viewed" action={rvAct} list={rvList} {...gp} />}
       <SiteFooter onTop={() => document.querySelector('.main .scr')?.scrollTo({ top: 0, behavior: lite() ? 'auto' : 'smooth' })} cols={[
-        ['Shop', [...footDeps.map(([n, c]) => [n, () => go('category', { c }), lookPage(c).path]), deals.length > 0 && ['Flash deals', () => go('search', { q: '', f: { ...F0, deal: true } }), '/deals'], ['All categories', () => tab('categories'), '/categories']]],
-        ['Let us help you', [['My orders', () => tab('orders')], ['Wishlist', () => go('wishlist')], ['Delivery address', () => go('address')], ['My account', () => tab('profile')], appLink()]],
+        ['Shop', [['All categories', () => tab('categories'), '/categories'], deals.length > 0 && ['Flash deals', () => go('search', { q: '', f: { ...F0, deal: true } }), '/deals'], ['Wishlist', () => go('wishlist')]]],
+        ['Let us help you', [['My orders', () => tab('orders')], ['Delivery address', () => go('address')], ['My account', () => tab('profile')], appLink()]],
         ['Policies', [['Buyer Policy', () => go('policies', { who: 'buyer' }), '/buyer-policy'], ['Seller Policy', () => go('policies', { who: 'seller' }), '/seller-policy'], ['Privacy Policy', '/privacy'], ['Content rules', '/content-rules'], ['Delete my account', '/delete-account']]],
-        ['Earn with us', [['Become a Seller', '/sell'], ['Seller Centre login', '/merchant'], ['Deliver with Everymarkt', '/rider']]],
+        ['Earn with us', [['Sell on Everymarkt', '/sell'], ['Deliver with Everymarkt', '/rider']]],
       ]} />
     </>}</div>
 

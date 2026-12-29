@@ -82,6 +82,12 @@
 .plc .plc-legal{display:flex;flex-wrap:wrap;align-items:center;gap:6px 16px;margin:0 20px;padding:16px 0 20px;border-top:1px solid #ffffff24;font-size:13px;color:#b9aea6}
 .plc-wm{font-size:17px;font-weight:800;letter-spacing:-.03em;color:#fff}.plc-wm b{color:#ff7a3d}
 @media(hover:hover){.plc .plc-top:hover{background:#3a312b}.plc .plc-fcols li>*:hover{color:#fff;text-decoration:underline;text-underline-offset:3px}.plc .plc-btn:hover{background:#d9480f}.plc .plc-x:hover{background:var(--soft)}.plc .plc-toc button:hover{color:var(--c6)}}
+/* phones: a little wider second column so every line fits, and lines that are easy to tap */
+@media(max-width:759px){
+  .plc-fcols{grid-template-columns:minmax(0,1fr) minmax(0,1.28fr);gap:20px 14px;padding:22px 18px 14px}
+  .plc .plc-fcols h2{margin-bottom:4px}.plc .plc-fcols li>*{width:100%;min-height:40px;letter-spacing:-.008em}
+  .plc .plc-legal{margin:0 18px;padding:14px 0 16px}
+}
 @media(min-width:760px){.plc-fcols{grid-template-columns:repeat(4,1fr);padding:32px 36px 28px}.plc .plc-legal{margin:0 36px}}
 @media(prefers-reduced-motion:reduce){.plc-bg,.plc-sheet{animation:none}}
 @media print{.plc-tabs,.plc-toc,.plc-next{display:none!important}}
