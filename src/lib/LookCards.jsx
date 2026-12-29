@@ -4,6 +4,8 @@ import { memo, useEffect, useRef, useState } from 'react'
 import './looks.css'
 import { ask, grey, have, paint, toneOf } from './tone.js'
 import { CARD, LARGE, small } from './small.js'
+import { pathTo } from './pages.js'
+import { link } from './link.js'
 
 const taka = n => '৳' + Number(n).toLocaleString('en-IN')
 const sharp = () => Math.min(2, window.devicePixelRatio || 1)
@@ -25,22 +27,25 @@ export function Shot({ src, size, onTone }) {
 
 export const BigCard = memo(function BigCard({ c, go }) {
   const [tone, setTone] = useState(() => toneOf(c.pic)), sub = c.sub || 'From ' + taka(c.from), dull = tone?.t === 'scene' && grey(tone.c), kind = dull ? 'sc du' : tone?.t === 'scene' ? 'sc' : tone ? 'cu' : 'no'
-  return <button type="button" className={'lkb ' + kind} style={kind === 'sc' ? paint(tone.c) : { '--a': c.tint[0], '--b': c.tint[dull ? 0 : 1], '--t': '#fff' }} aria-label={c.title + '. ' + sub} onClick={() => go(c.to)}>
+  const href = pathTo(c.to), A = href ? 'a' : 'button'
+  return <A className={'lkb ' + kind} style={kind === 'sc' ? paint(tone.c) : { '--a': c.tint[0], '--b': c.tint[dull ? 0 : 1], '--t': '#fff' }} aria-label={c.title + '. ' + sub} {...link(href, () => go(c.to))}>
     <span className="lkb-p" key={c.pic}><Shot src={c.pic} size={330} onTone={setTone} /></span>
     <span className="lkb-t"><b>{c.title}</b><small>{sub}</small></span>
-  </button>
+  </A>
 })
 
 const Tile = memo(function Tile({ t, go }) {
   const [tone, setTone] = useState(() => toneOf(t.pic)), note = t.note || (t.from != null ? 'From ' + taka(t.from) : taka(t.price))
-  return <button type="button" className="lkq-i" aria-label={t.label + ', ' + note} onClick={() => go(t.to)}>
+  const href = pathTo(t.to), A = href ? 'a' : 'button'
+  return <A className="lkq-i" aria-label={t.label + ', ' + note} {...link(href, () => go(t.to))}>
     <span className={'lkq-p' + (tone?.t === 'cut' ? ' cu' : '')} key={t.pic}><Shot src={t.pic} size={180} onTone={setTone} /></span>
     <b>{t.label}</b><small>{note}</small>
-  </button>
+  </A>
 })
 
 export const SmallCard = memo(function SmallCard({ c, go, i }) {
-  return <section className={'lkq h' + (i % 8)}><button type="button" className="lkq-h" onClick={() => go(c.to)}><h3>{c.title}</h3><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M9 5l7 7-7 7" /></svg></button>
+  const href = pathTo(c.to), A = href ? 'a' : 'button'
+  return <section className={'lkq h' + (i % 8)}><A className="lkq-h" {...link(href, () => go(c.to))}><h3>{c.title}</h3><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M9 5l7 7-7 7" /></svg></A>
     <div className={'lkq-g n' + c.tiles.length}>{c.tiles.map(t => <Tile key={t.id} t={t} go={go} />)}</div></section>
 })
 

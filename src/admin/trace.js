@@ -45,10 +45,10 @@ export function scanIndex(products = [], orders = []) {
 export function parseScan(raw, ix) {
   const code = clean(raw)
   if (!code || !ix) return { kind: 'none', code }
-  // a link: product page (?p=) or anything else with an order number in it
+  // a link: product page (/p/…/<id>, or the older ?p=) or anything else with an order number in it
   if (/^https?:\/\//i.test(code)) {
     try {
-      const u = new URL(code), p = u.searchParams.get('p'), o = u.searchParams.get('o') || u.searchParams.get('order')
+      const u = new URL(code), p = u.searchParams.get('p') || (u.pathname.match(/^\/p\/(?:.*\/)?([0-9a-f-]{36})\/?$/i) || [])[1]?.toLowerCase(), o = u.searchParams.get('o') || u.searchParams.get('order')
       if (p && ix.pid.has(p)) return { kind: 'product', item: ix.pid.get(p), code }
       if (o && ix.ono.has(o.toUpperCase())) return { kind: 'order', item: ix.ono.get(o.toUpperCase()), code }
     } catch { /* not a valid link */ }

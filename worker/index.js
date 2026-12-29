@@ -1,14 +1,17 @@
 // =====================================================================
 // Everymarkt · the small server part of everymarkt.com (a Cloudflare Worker, published with every push).
-// All pages and files are served by Cloudflare as before. Only addresses that start with /api/ come here.
+// Pages and files are served by Cloudflare itself. Only the addresses in wrangler.jsonc (run_worker_first) come here:
 //
 //   POST /api/photo  { "u": "https://shop.com/photo.jpg" }  →  the picture
+//   /p/… /c/… /shop/… and /sitemap.xml  →  worker/pages.js: the page with its own title, photo and price for Google and WhatsApp
 //
 // Why: a browser may not read pictures of another website, a server may. This is how a seller can add products with picture links.
 // Kept safe: only for people who are logged in on everymarkt.com · only real pictures (checked by their first bytes) ·
 // never a web page, never an address inside a private network · limits on size, time and number.
 // =====================================================================
 import { directLink, picKind } from '../src/lib/links.js'
+import { routeOf } from '../src/lib/pages.js'
+import { servePage, sitemap } from './pages.js'
 
 const BACKEND = 'https://kkhgxivzppkabinnvtyw.supabase.co'
 const MAX = 15e6, HOPS = 5, WAIT = 15000, PER_HOUR = 2000
@@ -97,6 +100,12 @@ export default {
     const { pathname } = new URL(req.url)
     if (pathname === '/api/photo') return photo(req)
     if (pathname.startsWith('/api/')) return new Response('{"why":"gone"}', { status: 404, headers: { ...safe, 'content-type': 'application/json' } })
+    if (req.method === 'GET' || req.method === 'HEAD') {
+      try {
+        if (pathname === '/sitemap.xml') return await sitemap(req, env)
+        const r = routeOf(pathname); if (r.k === 'p' || r.k === 'c' || r.k === 'shop') return await servePage(req, env, r)
+      } catch { /* the normal page */ }
+    }
     return env.ASSETS.fetch(req) // everything else: exactly as before
   },
 }

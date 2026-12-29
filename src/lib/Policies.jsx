@@ -5,11 +5,12 @@
 //   <PolicySheet>  a sheet over the current screen: one topic, or the full policy
 //   <PolicyAgree>  "By placing your order you agree to …"
 //   <SiteFooter>   the footer of the store's home page
-// Public links: /?policy=buyer and /?policy=seller
+// Public links: /buyer-policy and /seller-policy (the older /?policy=buyer and /?policy=seller keep working)
 // =====================================================================
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 import './policies.css'
+import { link } from './link.js'
 
 export const POLICY_VERSION = 'Version 1 · 18 December 2026'
 export const POLICY = {
@@ -108,7 +109,7 @@ export const PolicyAgree = ({ who = 'buyer', act, more }) => <p className="plc p
 export function SiteFooter({ cols, onTop }) {
   return <footer className="plc plc-foot">
     <button type="button" className="plc-top" onClick={onTop}><I n="up" />Back to top</button>
-    <div className="plc-fcols">{cols.map(([t, l]) => <div key={t}><h2>{t}</h2><ul>{l.filter(Boolean).map(([x, to]) => <li key={x}>{typeof to === 'string' ? <a href={to}>{x}</a> : <button type="button" onClick={to}>{x}</button>}</li>)}</ul></div>)}</div>
+    <div className="plc-fcols">{cols.map(([t, l]) => <div key={t}><h2>{t}</h2><ul>{l.filter(Boolean).map(([x, to, href]) => <li key={x}>{typeof to === 'string' ? <a href={to}>{x}</a> : href ? <a {...link(href, to)}>{x}</a> : <button type="button" onClick={to}>{x}</button>}</li>)}</ul></div>)}</div>
     <p className="plc-legal"><span className="plc-wm"><b>Every</b>markt</span><span>© {new Date().getFullYear()} Everymarkt</span></p>
   </footer>
 }

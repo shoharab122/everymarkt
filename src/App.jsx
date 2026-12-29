@@ -17,8 +17,12 @@ import { PolicyAgree, PolicyDoc, PolicyLink, SiteFooter } from './lib/Policies.j
 import { ReportLink, visible } from './lib/Report.jsx'
 import { GetApp, GetAppBar, appLink } from './lib/GetApp.jsx'
 import { blend, createMixer, kindOf } from './lib/mix.js'
-import { inLook, looks } from './lib/looks.js'
-import { brandOf, named, topBrands } from './lib/brands.js'
+import { inLook, looks, pageOfLook } from './lib/looks.js'
+import { FIXED, HOME, catBySlug, catPage, depPage, lookPage, prodPage, prodPath, routeOf, shopPage, shopSlug } from './lib/pages.js'
+import { setHead } from './lib/head.js'
+import { link, plainTap } from './lib/link.js'
+import './lib/pages.css'
+import { brandName, brandOf, named, topBrands } from './lib/brands.js'
 import { BrandPick, BrandRow, shopCards, ShopRow, useBrandCfg } from './lib/HomeRows.jsx'
 import { LARGE, small } from './lib/small.js'
 import { BigCard, SmallCard, WaitCards } from './lib/LookCards.jsx'
@@ -31,12 +35,38 @@ const taka = n => '৳' + Math.round(n).toLocaleString()
 const FPK = parseInt(REACT_V, 10) >= 19 ? 'fetchPriority' : 'fetchpriority'
 const fp = v => (v ? { [FPK]: v } : null)
 const NONE = [] // shared empty list: keeps memoised children from redrawing
-// Shared product links look like /?p=<id>: remember the id, then tidy the address bar.
+// Older shared product links look like /?p=<id>: remember the id, then tidy the address bar.
 const DEEP = (() => { try { const u = new URL(location.href), p = u.searchParams.get('p'); if (p) { u.searchParams.delete('p'); history.replaceState(history.state, '', u.pathname + u.search + u.hash) } return p } catch { return null } })()
 // Links in our emails look like /?o=<order number>: they open that order.
 const DEEPO = (() => { try { const u = new URL(location.href), o = u.searchParams.get('o'); if (o) { u.searchParams.delete('o'); history.replaceState(history.state, '', u.pathname + u.search + u.hash) } const v = o || (api.AUTH_RETURN && sessionStorage.getItem('pk_order')); sessionStorage.removeItem('pk_order'); return v && /^[\w#-]{2,40}$/.test(v) ? v : null } catch { return null } })()
 // Public policy links: /?policy=buyer and /?policy=seller
 const DEEPP = (() => { try { const u = new URL(location.href), p = u.searchParams.get('policy'); if (p == null) return null; u.searchParams.delete('policy'); history.replaceState(history.state, '', u.pathname + u.search + u.hash); return p === 'seller' ? 'seller' : 'buyer' } catch { return null } })()
+
+// ===== Every page has an address of its own (src/lib/pages.js) =====
+// START: the page this visit begins with. A link from Google or WhatsApp opens that page at once, and "back" goes back to where the customer came from.
+const START = DEEP ? { k: 'p', id: String(DEEP), name: '' } : DEEPP ? { k: 'pol', who: DEEPP } : routeOf(location.pathname)
+const BOOT = Math.random().toString(36).slice(2) // marks the steps of this visit in the browser's history; after a reload the address says which page it was
+// → the screen for an address. 'open': it can only be shown when the products, categories or shops are there.
+const screenOf = r => {
+  if (r.k === 'look') { const c = r.look.b ? (brandName(r.look.b) ? { id: '~b' + r.look.b, name: brandName(r.look.b), look: r.look } : null) : pageOfLook(r.look); return c ? { s: 'category', c } : r.look.b ? { s: 'open', r } : { s: 'home' } }
+  if (r.k === 'deals') return { s: 'search', q: '', f: { ...F0, deal: true } }
+  if (r.k === 'cats') return { s: 'categories' }
+  if (r.k === 'pol') return { s: 'policies', who: r.who }
+  return r.k === 'home' ? { s: 'home' } : { s: 'open', r }
+}
+const LANDS = new Set(['open', 'category', 'shop', 'search', 'policies']) // opened straight from Google or a shared link: the phone shows the bar with Home, Categories and Cart here too
+const catName = c => (c.look?.who && !c.look.s ? depPage(c.look.who).name : c.name) // "For women" on a card is the page Women’s Fashion
+// → address, title and text of the screen that is open. Cart, orders and account have no address of their own: those pages are private.
+const OWN = { categories: 'categories', policies: 1 }, PRIVATE = { cart: 'Cart', checkout: 'Checkout', payment: 'Payment', orders: 'My orders', tracking: 'Order status', profile: 'My account', wishlist: 'Wishlist', notifications: 'Notifications', auth: 'Log in', search: 'Search' }
+const pageOf = (cur, cats) => {
+  const { s } = cur
+  if (s === 'category') return cur.c.look ? lookPage(cur.c) : catPage(cur.c, cats)
+  if (s === 'product') return prodPage(cur.p)
+  if (s === 'shop' && cur.shop?.id) return shopPage(cur.shop)
+  if (s === 'search' && !cur.q && cur.f?.deal) return FIXED.deals
+  if (OWN[s]) return FIXED[s === 'policies' ? (cur.who === 'seller' ? 'seller' : 'buyer') + '-policy' : OWN[s]]
+  return PRIVATE[s] ? { ...HOME, title: PRIVATE[s] + ' | Everymarkt' } : HOME
+}
 
 // ===== Delivery zone (Bahaddarhat hub, Chattogram): shared with admin, rider and seller apps =====
 // ≤ 4 km: an Everymarkt rider delivers · 4–30 km: Pathao or a partner courier delivers (see src/lib/zone.js)
@@ -450,7 +480,7 @@ function Toast({ api: r }) {
   }, [r])
   return m ? <div className="toast" role="status">{m}</div> : null
 }
-const Hdr = ({ title, back, right }) => <div className="hdr"><button className="ib" aria-label="Back" onClick={back}><Icon n="back" /></button><span className="ht">{title}</span>{right || <span className="ib ghost" />}</div>
+const Hdr = ({ title, back, right, H = 'h1' }) => <div className="hdr"><button className="ib" aria-label="Back" onClick={back}><Icon n="back" /></button><H className="ht">{title}</H>{right || <span className="ib ghost" />}</div>
 const Heart = ({ on, toggle, inl }) => <button className={'heart' + (on ? ' on' : '') + (inl ? ' inl' : '')} aria-label="Wishlist" aria-pressed={on} onClick={e => { e.stopPropagation(); toggle() }}>{on ? '♥' : '♡'}</button>
 
 function Money({ v }) {
@@ -601,7 +631,7 @@ const Banner = memo(BannerImpl)
 // Smoothness: the drop and the buttons move with transform only (GPU compositor), so they keep gliding even while
 // the next page is being built. The tap updates the bar at once; the page switch renders as a low-priority
 // React transition right after, so the finger never waits for the page. All layout reads happen in one batch.
-const Nav = memo(({ s: sp, count, tab, onSearch, top }) => {
+const Nav = memo(({ s: sp, count, tab, onSearch, top, bar }) => {
   const ref = useRef(null), blob = useRef(null), last = useRef({ i: -1, pos: null })
   // the tab shown in the bar: changes instantly on tap, and follows the app when it moves on its own
   const [s, setS] = useState(sp), [seen, setSeen] = useState(sp)
@@ -658,7 +688,7 @@ const Nav = memo(({ s: sp, count, tab, onSearch, top }) => {
     const k = e => { if (e.key !== '/' || e.metaKey || e.ctrlKey || e.altKey) return; const t = e.target; if (t && (t.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(t.tagName))) return; e.preventDefault(); onSearch() }
     addEventListener('keydown', k); return () => removeEventListener('keydown', k)
   }, [onSearch])
-  return <nav ref={ref} className={'enav' + (TABS.includes(s) ? '' : ' hide-m') } aria-label="Main">
+  return <nav ref={ref} className={'enav' + (bar || TABS.includes(s) ? '' : ' hide-m') } aria-label="Main">
     <button type="button" className="en-brand" aria-label="Everymarkt home" onClick={() => go('home')}><img src="/logo-mark.webp?v=4" width="38" height="38" alt="" decoding="async" /><span className="wm"><span className="bp">Every</span><span className="bi">markt</span></span></button>
     {top && <TopSearch {...top} />}
     <div className="en-tabs"><i ref={blob} className="en-ind" aria-hidden="true" />{NAV.map(([k, ic, l]) => <button key={k} data-k={k} className={s === k ? 'on' : ''} aria-current={s === k ? 'page' : undefined} aria-label={l} onClick={() => go(k)}><span className="en-ic"><Icon n={ic} />{k === 'cart' && count > 0 && <em key={count}>{count > 99 ? '99+' : count}</em>}</span><b className="nl">{l}</b></button>)}</div>
@@ -722,7 +752,7 @@ function QA({ p, user, say, login }) {
 const ProductCard = memo(({ p, i, add, open, liked, like, eager }) => {
   const so = stockOf(p) === 0, deal = api.dealLive(p) // worked out once per card, not three times
   return <div className={'card rise' + (so ? ' so' : '')} style={{ '--i': Math.min(i, 12) }} onPointerDown={() => warm(imgsOf(p).slice(0, 2).map(u => small(u, LARGE)))} onClick={() => open(p)}><Heart on={liked} toggle={() => like(p.id)} />{deal ? <span className="dl">-{api.dealPct(p)}%</span> : isNew(p) && <span className="dl nw">New</span>}<div className="pwrap"><Pic p={p} eager={eager} /><StockTag p={p} /></div>
-    <div className="cinfo"><small className="cbr">{p.brand || p.tag || shopLabel(p) || 'Everymarkt'}</small><h4>{p.name}</h4>{+p.rating > 0 && +p.reviews > 0 && <Stars v={p.rating} n={+p.reviews} />}<div className="cfoot"><b>{taka(p.price)}{deal && <s>{taka(p.old_price)}</s>}</b><button className="add" aria-label={so ? 'Sold out' : needsPick(p) ? 'Choose options' : 'Add to cart'} onClick={e => { e.stopPropagation(); add(p) }}><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" aria-hidden="true"><path d="M12 5v14M5 12h14" /></svg></button></div>{deal && <span className="csave">Limited-time deal</span>}</div></div>
+    <div className="cinfo"><small className="cbr">{p.brand || p.tag || shopLabel(p) || 'Everymarkt'}</small><h4><a href={prodPath(p)} draggable={false} onClick={e => (plainTap(e) ? e.preventDefault() : e.stopPropagation())}>{p.name}</a></h4>{+p.rating > 0 && +p.reviews > 0 && <Stars v={p.rating} n={+p.reviews} />}<div className="cfoot"><b>{taka(p.price)}{deal && <s>{taka(p.old_price)}</s>}</b><button className="add" aria-label={so ? 'Sold out' : needsPick(p) ? 'Choose options' : 'Add to cart'} onClick={e => { e.stopPropagation(); add(p) }}><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" aria-hidden="true"><path d="M12 5v14M5 12h14" /></svg></button></div>{deal && <span className="csave">Limited-time deal</span>}</div></div>
 })
 
 // Different kinds of products next to each other, a new mix on every visit (see src/lib/mix.js). Used wherever the customer has not chosen an order.
@@ -1464,18 +1494,19 @@ export default function App() {
     try { history.go(-n) } catch { after.current = null; return fn() }
     setTimeout(() => { const f = after.current; if (f) { after.current = null; f() } }, 400)
   }, [])
+  const ahead = useRef([]) // pages the customer went back from: the forward button of the browser opens them again
   const srchNow = useRef(null) // the search page as the customer left it: words, filters, order
   const go = useCallback((s, p = {}) => {
     if (s === 'category') { setQ(''); setCf(F0); setChip('All') }
-    setDir('fwd'); depth.current++
-    try { history.pushState({ ms: depth.current }, '') } catch { /* history blocked */ }
+    setDir('fwd'); depth.current++; ahead.current = []
+    try { history.pushState({ ms: depth.current, b: BOOT }, '') } catch { /* history blocked */ }
     const at = whereNow(); setStack(a => [...a.slice(0, -1), { ...a[a.length - 1], ...(a[a.length - 1].s === 'search' ? srchNow.current : null), at }, { s, ...p }])
   }, [])
   // going back: the page opens where the customer left it, also the rows that were swiped
   const level = stack.length
   useLayoutEffect(() => { if (dir === 'back' && cur.at) return backTo(cur.at) }, [level]) // eslint-disable-line react-hooks/exhaustive-deps
   const tab = useCallback(s => { setQ(''); setDir('fade'); setStack([{ s }]); collapse(() => {}) }, [collapse])
-  const popOne = useCallback(() => { if (depth.current > 0) { depth.current--; setDir('back'); setStack(a => (a.length > 1 ? a.slice(0, -1) : a)) } }, [])
+  const popOne = useCallback(() => { if (depth.current > 0) { ahead.current[depth.current] = topR.current; depth.current--; setDir('back'); setStack(a => (a.length > 1 ? a.slice(0, -1) : a)) } }, [])
   const back = useCallback(() => {
     if (depth.current > 0) {
       popped.current = false
@@ -1487,12 +1518,24 @@ export default function App() {
     const h = () => {
       popped.current = true
       const f = after.current
-      if (f) { after.current = null; f(); return }
+      if (f) { after.current = null; f(); setTimeout(() => sync.current(), 0); return }
+      const st = history.state
+      if (st?.b !== BOOT) { // a step from before a reload: its address says which page it was
+        if (location.pathname === want.current) return // only a jump inside the page
+        depth.current = 0; ahead.current = []; markHere(); setQ(''); setCf(F0); setChip('All'); setDir('back'); setStack([screenOf(routeOf(location.pathname))]); return
+      }
+      if (st.ms > depth.current) { const x = ahead.current[st.ms] || screenOf(routeOf(location.pathname)); depth.current = st.ms; if (x.s === 'category') { setQ(''); setCf(F0); setChip('All') } setDir('fwd'); setStack(a => [...a, x]); return } // the forward button
       popOne()
     }
+    markHere()
     window.addEventListener('popstate', h)
     return () => window.removeEventListener('popstate', h)
   }, [popOne])
+  const markHere = () => { try { history.replaceState({ ms: 0, b: BOOT }, '') } catch { /* history blocked */ } }
+  // the address bar follows the page that is open (nothing is loaded again)
+  const topR = useRef(cur); topR.current = cur
+  const want = useRef(location.pathname), sync = useRef(null)
+  sync.current = () => { try { if (location.pathname !== want.current) history.replaceState(history.state, '', want.current) } catch { /* history blocked */ } }
   const say = useCallback((m, ms = 1800) => { const o = toastR.current; if (o.fn) o.fn(m, ms); else o.pend = [m, ms] }, [])
   const open = useCallback(p => go('product', { p }), [go])
   const openTrack = useCallback(order => go('tracking', { order }), [go])
@@ -1657,7 +1700,7 @@ export default function App() {
     if (ev === 'PASSWORD_RECOVERY') { recov.current = true; setMode('reset'); setStack([{ s: 'auth' }]); return }
     if (!u) { setUser(null); return }
     setUser(p => (p?.id === u.id && p.is_admin === u.is_admin ? p : u))
-    if (!recov.current) setStack(st => { const top = st[st.length - 1].s; return top === 'splash' || (top === 'auth' && depth.current === 0) ? [{ s: 'home' }] : st })
+    if (!recov.current) setStack(st => { const top = st[st.length - 1].s; return top === 'splash' ? [screenOf(START)] : top === 'auth' && depth.current === 0 ? [{ s: 'home' }] : st })
   }), [])
   // use the name / phone given at registration to pre-fill delivery details
   useEffect(() => { if (user?.id && user.id !== 'local') setAddr(a => ({ ...a, name: a.name || user.name || '', phone: a.phone || user.mobile || '' })) }, [user])
@@ -1742,7 +1785,7 @@ export default function App() {
       if (u === LATE) who.then(v => { if (v) setUser(v); else if (isOut(v)) ended() })
       else if (u) { setUser(u); me = u }
       else if (isOut(u)) { ended(); me = null }
-      let r = ''; try { r = sessionStorage.getItem('pk_after') || ''; sessionStorage.removeItem('pk_after') } catch { /* storage unavailable */ } if (r === 'checkout' && me) { tab('cart'); say('You are logged in. Continue to checkout.', 3000) } else tab('home') })
+      let r = ''; try { r = sessionStorage.getItem('pk_after') || ''; sessionStorage.removeItem('pk_after') } catch { /* storage unavailable */ } if (r === 'checkout' && me) { tab('cart'); say('You are logged in. Continue to checkout.', 3000) } else if (START.k === 'home') tab('home'); else { setDir('fade'); setStack([screenOf(START)]) } })
     return () => { on = false }
   }, []) // eslint-disable-line react-hooks/exhaustive-deps -- runs once, on the splash screen
   useEffect(() => { if (s === 'orders' || s === 'tracking' || s === 'profile' || (s === 'home' && user?.id)) safe(() => api.getOrders(user?.id), null).then(o => { if (o) setOrders(o) }) }, [s, user])
@@ -1768,14 +1811,21 @@ export default function App() {
     p ? open(p) : say(m ? 'This product is no longer available' : 'Could not open the product. Check your connection.', 2800)
   }
   const openIdR = useRef(openId); openIdR.current = openId
-  const deep = useRef(DEEP)
+  // A page that was opened by its address and needs the products, the categories or the shops first
+  const toOpen = s === 'open' ? cur.r : null
   useEffect(() => {
-    if (!deep.current || s === 'splash') return
-    const id = deep.current; deep.current = null
-    openIdR.current(id)
-  }, [s])
-  const deepP = useRef(DEEPP)
-  useEffect(() => { if (!deepP.current || s === 'splash') return; const who = deepP.current; deepP.current = null; go('policies', { who }) }, [s, go])
+    if (!toOpen || toOpen.k !== 'p') return
+    let on = true // the product itself is asked for at once: it is on the screen before the whole catalogue is there
+    refreshSome([toOpen.id]).then(m => { const p = m?.get(toOpen.id); if (on && p) setStack(a => (a[a.length - 1].r === toOpen ? [...a.slice(0, -1), { s: 'product', p }] : a)) })
+    return () => { on = false }
+  }, [toOpen, refreshSome])
+  useEffect(() => {
+    if (!toOpen) return
+    const put = x => setStack(a => (a[a.length - 1].r === toOpen ? [...a.slice(0, -1), x] : a)), { k, look } = toOpen
+    const c = k === 'c' && catBySlug(cats, toOpen.slug), sh = k === 'shop' && Object.values(shops).find(x => shopSlug(x) === toOpen.slug || String(x.id) === toOpen.slug), b = look?.b && prods.map(brandOf).find(x => x?.k === look.b), p = k === 'p' && byId.get(toOpen.id)
+    if (c) put({ s: 'category', c }); else if (sh) put({ s: 'shop', shop: sh }); else if (b) put({ s: 'category', c: { id: '~b' + b.k, name: b.n, look } }); else if (p) put({ s: 'product', p })
+    else if (live) { if (k === 'p') put({ s: 'product', p: { id: toOpen.id, name: toOpen.name || 'This product' } }); else { put({ s: 'home' }); say('This page is no longer there. Have a look at our products.', 3200) } }
+  }, [toOpen, live, cats, shops, prods, byId, say])
   // order link from an email: open the order, or ask to log in first and open it straight after
   const deepO = useRef(DEEPO), askedO = useRef(false)
   useEffect(() => {
@@ -1860,6 +1910,8 @@ export default function App() {
   }, [dq, hits, hc, prods])
   // the coloured cards: what the products are decides, not the category a seller picked; the photos follow the mix, so every visit shows others
   const look = useMemo(() => looks(mix('home:all', prods), { isOut: p => stockOf(p) === 0, isDeal: api.dealLive, off: api.dealPct }), [prods])
+  // the departments in the footer: the ones that have products now, the biggest first
+  const footDeps = useMemo(() => [...['w', 'm'].filter(k => look.rows.some(r => r.some(c => c.id === k))).map(k => [depPage(k).name, pageOfLook({ who: k })]), ...look.tall.filter(c => c.to.c).slice(0, 6).map(c => [depPage(c.to.c.look.g).name, c.to.c])], [look])
   const goLook = useCallback(to => (to.p ? open(to.p) : to.c ? go('category', { c: to.c }) : to.cats ? tab('categories') : go('search', { q: '', ...(to.fresh ? { sort: 'new' } : { f: to.deal ? { ...F0, deal: true } : { ...F0, max: String(to.max) } }) })), [go, open, tab])
   const shopList = useMemo(() => shopCards(shops, mix('home:all', prods), p => stockOf(p) === 0), [shops, prods]); shopNames.m = shops || {}
   const bcfg = useBrandCfg(), brandList = useMemo(() => topBrands(mix('home:all', prods), bcfg, { isOut: p => stockOf(p) === 0 }), [prods, bcfg]), goBrand = useCallback(b => go('category', { c: { id: '~b' + b.k, name: b.n, look: { b: b.k } } }), [go])
@@ -2052,7 +2104,7 @@ export default function App() {
       // Orders are only ever created by place_order() on the server, which prices the cart itself.
       // (The old "copy the local order into the database" step sent browser-made prices and totals, so it is gone.)
       setCart([]); setCoupon(null); setPromo(''); writeLS('pk_promo', '')
-      collapse(() => { depth.current = 1; try { history.pushState({ ms: 1 }, '') } catch { /* history blocked */ } setDir('fwd'); setStack([{ s: 'home' }, { s: 'done', order: o }]) })
+      collapse(() => { depth.current = 1; try { history.pushState({ ms: 1, b: BOOT }, '') } catch { /* history blocked */ } setDir('fwd'); setStack([{ s: 'home' }, { s: 'done', order: o }]) })
     } catch (e) { const m = e?.message || 'Could not place order. Please try again.'; if (/coupon/i.test(m)) setCoupon(null); say(m, /connection/i.test(m) ? 8000 : 4000) }
     finally { setBusy(false) }
   }
@@ -2067,7 +2119,7 @@ export default function App() {
         const o = await api.getOrderByNo(no)
         if (o?.payment_status === 'paid') {
           setCart([]); depth.current = 1
-          try { history.pushState({ ms: 1 }, '') } catch { /* history blocked */ }
+          try { history.pushState({ ms: 1, b: BOOT }, '') } catch { /* history blocked */ }
           setDir('fwd'); setStack([{ s: 'home' }, { s: 'done', order: o }])
         } else say(res === 'cancel' ? 'Payment cancelled. Your cart is still saved.' : 'Payment was not completed. You have not been charged. Please try again.')
       })()
@@ -2077,8 +2129,14 @@ export default function App() {
   }, [say])
   const adminDo = async (fn, ok) => { if (!admin) return; try { await fn(); await load(); say(ok) } catch (e) { say(e?.message || 'Something went wrong. Try again.') } }
 
+  // address, title and text of this page. A page without products is not meant for Google.
+  const empty = live && (s === 'category' ? !catList.length : s === 'shop' ? !prods.some(p => p.shop_id === cur.shop?.id) : s === 'product' && !byId.has(String(cur.p.id)))
+  useEffect(() => { if (s === 'splash' || s === 'open') return; const m = pageOf(cur, cats); want.current = m.path; sync.current(); setHead(m, empty) }, [cur, s, cats, empty])
+
   let body
   if (s === 'splash') return <div className="app"><div className="splash"><div className="lgcard sp-card" style={SPLASH.card}><div className="lk col" aria-label="Everymarkt" style={SPLASH.lk}><img className="bmk" src="/logo-mark.webp?v=4" width="76" height="76" alt="" decoding="async" {...fp('high')} style={SPLASH.img} /><span className="wm" style={SPLASH.wm}><span className="bp">Every</span><span className="bi">markt</span></span></div></div><div>Everything you need, from shops you trust</div><div className="sbar"><i /></div></div></div>
+
+  if (s === 'open') body = <><Hdr title="Everymarkt" back={back} /><div className="scr"><Grid list={NONE} loading {...gp} /></div></>
 
   if (s === 'auth') body = <AuthScreen mode={mode} setMode={setMode} form={form} setForm={setForm} showPw={showPw} setShowPw={setShowPw} shake={shake} busy={busy} onSubmit={login} onClose={closeAuth}
     onGoogle={() => { try { sessionStorage.setItem('pk_after', pending.current || '') } catch { /* storage unavailable */ } api.signInWithGoogle().catch(e => bad(e?.message || 'Google login failed')) }} />
@@ -2086,7 +2144,7 @@ export default function App() {
   // Home header: the location bar and the search stay pinned, the greeting scrolls away between them.
   // "scd" is toggled straight on the element (no re-render) so the pinned bars get their white background.
   if (s === 'home') body = <div className="scr hm hm2" onScroll={e => { const el = e.currentTarget, on = el.scrollTop > 6; if (on !== el.classList.contains('scd')) el.classList.toggle('scd', on) }}>
-    <GetAppBar /><header className="eh eh-top-w">
+    <h1 className="em-h1">Everymarkt: online shopping in Bangladesh</h1><GetAppBar /><header className="eh eh-top-w">
       <div className="eh-top"><span className="eh-logo" aria-label="Everymarkt"><img src="/logo-mark.webp?v=4" width="34" height="34" alt="" decoding="async" {...fp('high')} /><span className="wm"><span>Every</span><span>markt</span></span></span>
         <div className="tbr"><NotifBell n={unread} authed={!!user?.id && user.id !== 'local'} onOpen={openBell} /><button className="ib" aria-label="Open cart" onClick={() => tab('cart')}><Icon n="bag" />{count > 0 && <em className="cb" key={count}>{count > 99 ? '99+' : count}</em>}</button></div></div>
     </header>
@@ -2119,25 +2177,26 @@ export default function App() {
       {bestList.length > 0 && <Rail title={bestT} list={bestList} {...gp} />}
       {rvList.length > 0 && <Rail title="Recently viewed" action={rvAct} list={rvList} {...gp} />}
       <SiteFooter onTop={() => document.querySelector('.main .scr')?.scrollTo({ top: 0, behavior: lite() ? 'auto' : 'smooth' })} cols={[
-        ['Shop', [['All categories', () => tab('categories')], deals.length > 0 && ['Flash deals', () => go('search', { q: '', f: { ...F0, deal: true } })], ['Wishlist', () => go('wishlist')]]],
-        ['Let us help you', [['My orders', () => tab('orders')], ['Delivery address', () => go('address')], ['My account', () => tab('profile')], appLink()]],
-        ['Policies', [['Buyer Policy', () => go('policies', { who: 'buyer' })], ['Seller Policy', () => go('policies', { who: 'seller' })], ['Privacy Policy', '/privacy'], ['Content rules', '/content-rules'], ['Delete my account', '/delete-account']]],
-        ['Earn with us', [['Sell on Everymarkt', '/merchant'], ['Deliver with Everymarkt', '/rider']]],
+        ['Shop', [...footDeps.map(([n, c]) => [n, () => go('category', { c }), lookPage(c).path]), deals.length > 0 && ['Flash deals', () => go('search', { q: '', f: { ...F0, deal: true } }), '/deals'], ['All categories', () => tab('categories'), '/categories']]],
+        ['Let us help you', [['My orders', () => tab('orders')], ['Wishlist', () => go('wishlist')], ['Delivery address', () => go('address')], ['My account', () => tab('profile')], appLink()]],
+        ['Policies', [['Buyer Policy', () => go('policies', { who: 'buyer' }), '/buyer-policy'], ['Seller Policy', () => go('policies', { who: 'seller' }), '/seller-policy'], ['Privacy Policy', '/privacy'], ['Content rules', '/content-rules'], ['Delete my account', '/delete-account']]],
+        ['Earn with us', [['Become a Seller', '/sell'], ['Seller Centre login', '/merchant'], ['Deliver with Everymarkt', '/rider']]],
       ]} />
     </>}</div>
 
   if (s === 'categories') body = <><Hdr title="Categories" back={back} /><div className="scr">
-    <div className="cats">{cats.map((c, i) => <button key={c.id} style={{ '--i': i }} className="cat rise" onClick={() => go('category', { c })}><span><CatIcon c={c} /></span>{c.name}<small>{catCount.get(c.id) || 0} item{catCount.get(c.id) === 1 ? '' : 's'}</small></button>)}
+    <div className="cats">{cats.map((c, i) => <a key={c.id} style={{ '--i': i }} className="cat rise" {...link(catPage(c, cats).path, () => go('category', { c }))}><span><CatIcon c={c} /></span>{c.name}<small>{catCount.get(c.id) || 0} item{catCount.get(c.id) === 1 ? '' : 's'}</small></a>)}
       {admin && <button className="cat" style={{ background: '#ffffff99', border: '2px dashed #ead4c8' }} onClick={() => go('manage')}><span>＋</span>Add Category</button>}</div></div></>
 
-  if (s === 'category') body = <><Hdr title={cur.c.name} back={() => { setChip('All'); back() }} /><div className="scr">
-    <div className="tools"><div className="search"><Icon n="search" /><input type="search" placeholder={`Search ${cur.c.name}...`} aria-label={`Search ${cur.c.name}`} value={q} onChange={e => setQ(e.target.value)} /></div></div>
+  if (s === 'category') body = <><Hdr title={catName(cur.c)} back={() => { setChip('All'); back() }} /><div className="scr">
+    <div className="tools"><div className="search"><Icon n="search" /><input type="search" placeholder={`Search ${catName(cur.c)}...`} aria-label={`Search ${catName(cur.c)}`} value={q} onChange={e => setQ(e.target.value)} /></div></div>
     <div className={wide && catList.length > 0 ? 'lay' : undefined}>{wide && catList.length > 0 && <FilterSide base={catList} shops={shops} f={cf} set={setCf} />}<div className="lay-m">
     <div className="tools ftools">{!wide && <FBtn n={fCount(cf)} onClick={() => setCsheet(true)} />}{!loading && <p className="rcount"><b>{shown.length}</b> {fCount(cf) > 0 || dq || chip !== 'All' ? `of ${catList.length} ` : ''}product{catList.length === 1 ? '' : 's'}</p>}<select className="inp sort" aria-label="Sort" value={sort} onChange={e => setSort(e.target.value)}>{Object.entries(SORTS).map(([k, v]) => <option key={k} value={k}>{v[0]}</option>)}</select></div>
     {tags.length > 1 && <div className="chips">{tags.map(t => <button key={t} className={chip === t ? 'on' : ''} onClick={() => setChip(t)}>{t}</button>)}</div>}
     <BrandPick title={`Top ${cur.c.name} brands`} list={catBrands} on={cf.brands} toggle={pickBrand} />
     <FChips f={cf} set={setCf} shops={shops} />
     {!loading && catList.length > 0 && !shown.length ? <div className="emp"><h3>No matches</h3><p>Try removing a filter.</p><button className="btn" onClick={() => { setCf(F0); setChip('All'); setQ('') }}>Clear filters</button></div> : <Grid list={shown} loading={loading} {...gp} />}
+    {!loading && catList.length > 0 && <p className="cabout">{pageOf(cur, cats).desc}</p>}
     </div></div>
     {csheet && !wide && <FilterSheet base={catList} shops={shops} f={cf} onApply={v => { setCf(v); setCsheet(false) }} onClose={closeCsheet} />}</div></>
 
@@ -2204,7 +2263,7 @@ export default function App() {
 
   if (s === 'bkash') body = <BkashPay total={total} cart={cart} promo="" addr={{ ...addr, lat: loc.lat, lng: loc.lng }} back={back} say={say} onDone={o => {
     setCart([]); say('Payment submitted. We are verifying it.', 3000)
-    collapse(() => { depth.current = 1; try { history.pushState({ ms: 1 }, '') } catch { /* history blocked */ } setDir('fwd'); setStack([{ s: 'home' }, { s: 'done', order: o }]) })
+    collapse(() => { depth.current = 1; try { history.pushState({ ms: 1, b: BOOT }, '') } catch { /* history blocked */ } setDir('fwd'); setStack([{ s: 'home' }, { s: 'done', order: o }]) })
   }} />
 
   if (s === 'done') body = <div className="scr ok narrow"><div className="tick">✓</div><h2>Order Placed Successfully!</h2><div className="pill">Order #{cur.order.order_no}</div>
@@ -2279,7 +2338,7 @@ export default function App() {
     <select className="inp" value={np.category_id} onChange={e => setNp(p => ({ ...p, category_id: e.target.value }))}><option value="">Select category</option>{cats.map(c => <option key={c.id} value={c.id}>{c.name}</option>)}</select>
     <button className="btn" onClick={() => { if (!np.name || !np.price || !np.category_id) return say('Fill all fields'); adminDo(async () => { await api.addProduct({ ...np, price: +np.price, image_url: np.image_url || null }); setNp({ name: '', price: '', category_id: '', image_url: '' }) }, 'Product added') }}>Add Product</button></div></>
 
-  return <div className="app">{s !== 'auth' && <><GetApp /><Nav {...{ s, count, tab, onSearch: openSearch, top: topBar }} /></>}<main className="main"><div key={s + stack.length} className={'pg ' + dir}>{body}</div></main><Toast api={toastR} />{gate && <LoginSheet why={gate} onLogin={() => openAuth('login')} onSignup={() => openAuth('signup')} onGoogle={googleGate} onClose={() => setGate(null)} />}</div>
+  return <div className="app">{s !== 'auth' && <><GetApp /><Nav {...{ s, count, tab, onSearch: openSearch, top: topBar }} bar={level === 1 && LANDS.has(s)} /></>}<main className="main"><div key={s + stack.length} className={'pg ' + dir}>{body}</div></main><Toast api={toastR} />{gate && <LoginSheet why={gate} onLogin={() => openAuth('login')} onSignup={() => openAuth('signup')} onGoogle={googleGate} onClose={() => setGate(null)} />}</div>
 }
 
 
@@ -2394,10 +2453,10 @@ function ProductScreen({ p, back, addToCart, count, go, liked, like, prods = [],
   const qtyBox = <div className="qty"><button type="button" aria-label="Decrease" onClick={() => setN(x => Math.max(1, x - 1))}>−</button><span className="qn" aria-live="polite">{n}</span><button type="button" aria-label="Increase" onClick={more}>+</button></div>
   const addLbl = out ? 'Sold out' : added ? 'Added ✓' : miss.length ? 'Choose ' + miss[0] : 'Add to Cart'
   const crumb = <span className="crumb">{home && <button type="button" onClick={home}>Home</button>}{cat && <><Icon n="chev" /><button type="button" onClick={() => go('category', { c: cat })}>{cat.name}</button></>}<Icon n="chev" /><span>{p.name}</span></span>
-  return <><Hdr title={wide ? crumb : 'Details'} back={back} right={<button className="ib" aria-label="Open cart" onClick={() => go('cart')}><Icon n="bag" />{count > 0 && <em className="cb" key={count}>{count > 99 ? '99+' : count}</em>}</button>} />
+  return <><Hdr H="span" title={wide ? crumb : 'Details'} back={back} right={<button className="ib" aria-label="Open cart" onClick={() => go('cart')}><Icon n="bag" />{count > 0 && <em className="cb" key={count}>{count > 99 ? '99+' : count}</em>}</button>} />
     <div className="scr pd"><div className="pdp"><Gallery p={p} show={shot} /><div className="fadeUp pdp-info">
       <small className="pk">{[p.brand, p.tag].filter(Boolean).join(' · ') || 'Everymarkt'}</small>
-      <div className="row"><h3>{p.name}</h3><div className="pacts"><button className="ib shr" aria-label="Share this product" onClick={() => shareProduct(p, say)}><Icon n="share" /></button><Heart on={liked} toggle={() => like(p.id)} inl /></div></div>
+      <div className="row"><h3 aria-level={1}>{p.name}</h3><div className="pacts"><button className="ib shr" aria-label="Share this product" onClick={() => shareProduct(p, say)}><Icon n="share" /></button><Heart on={liked} toggle={() => like(p.id)} inl /></div></div>
       {deal && <div className="dealbar"><b className="rt"><i className="rt-i bolt sm"><BoltIc /></i>Flash deal -{api.dealPct(p)}%</b><span>Ends in <Countdown end={p.deal_ends_at} /></span></div>}
       {/* only real reviews get stars; a product without reviews says "New" instead of a made-up rating */}
       {(p.reviews || 0) > 0 && p.rating != null

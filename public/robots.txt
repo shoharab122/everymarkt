@@ -1,0 +1,6 @@
+# Everymarkt: everybody may read the store. The list of all pages is made fresh from the products that are live.
+User-agent: *
+Disallow: /api/
+Disallow: /google-login
+
+Sitemap: https://everymarkt.com/sitemap.xml

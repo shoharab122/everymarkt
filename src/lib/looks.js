@@ -72,6 +72,11 @@ export function lookOf(p) {
 }
 // the name of a group, for the cards of the shops: 'shoes' → Shoes
 export const nameOfLook = g => G[g]?.[0] || ''
+// a page of the store by its address, the same as the cards make them: { g: 'shoes' } → { id, name, look }, or null when there is no such page
+export const pageOfLook = k => {
+  if (k.who) { const s = k.s && Object.values(SUBS).flat().find(r => r[0] === k.s); return k.s && !s ? null : page(k.who + (k.s || ''), (s ? s[1] + ' for ' : 'For ') + (k.who === 'm' ? 'men' : 'women'), k) }
+  return G[k.g] ? page((k.sale ? 'sale' : '') + k.g, G[k.g][0] + (k.sale ? ' on sale' : ''), k) : null
+}
 // look: { g: 'shoes', who: 'm' | 'w', s: 'boots' }: does this product belong on that page?
 export const inLook = (p, k) => { const x = lookOf(p); return (!k.g || x.g === k.g) && (!k.who || (x[k.who] && !!x.s)) && (!k.s || x.s === k.s) }
 

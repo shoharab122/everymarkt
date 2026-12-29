@@ -1,3 +1,4 @@
+import { prodPath } from './lib/pages.js'
 import { createClient } from '@supabase/supabase-js'
 import { goGoogle } from './lib/googleLogin.js'
 import { netFetch, isLost, settle, wait } from './lib/net.js'
@@ -518,8 +519,9 @@ export async function askQuestion(uid, productId, text) {
   if (error) throw new Error(/up to 10/i.test(error.message) ? error.message : 'Could not send your question. Please try again.')
   return data
 }
-// Shareable product link (the storefront opens ?p=<id> straight on the product page)
-export const productUrl = p => { try { const u = new URL(location.origin + '/'); u.searchParams.set('p', String(p.id)); return u.toString() } catch { return '' } }
+// Shareable product link: /p/<name>/<id>. WhatsApp and Facebook show the photo, the name and the price with it (worker/pages.js).
+// Older links (/?p=<id>) keep working.
+export const productUrl = p => { try { return location.origin + (isUuid(String(p.id)) ? prodPath(p) : '/?p=' + encodeURIComponent(p.id)) } catch { return '' } }
 
 // ---------------- Returns & refunds ----------------
 export const RETURN_DAYS = 14

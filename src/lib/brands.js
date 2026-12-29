@@ -33,6 +33,8 @@ const learn = (text, hold) => { for (const x of text.split(/[|\n]/)) {
 } }
 learn(LIST, false); learn(COPIED, true)
 
+// the name of a brand that we know, by its key: 'cosrx' → COSRX
+export const brandName = k => byKey.get(k)?.n || ''
 export const isBeauty = p => { const g = lookOf(p).g; return g === 'beauty' || g === 'perfume' }
 const read = text => {
   const w = flat(text).split(' ')

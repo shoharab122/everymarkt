@@ -8,6 +8,8 @@
 import { lazy, Suspense, useEffect } from 'react'
 import './policies.css'
 import './legal.css'
+import { FIXED } from './pages.js'
+import { setHead } from './head.js'
 
 export const CONTACT = 'everymarkt.shop@gmail.com'
 const UPDATED = 'Last updated: 25 December 2026'
@@ -83,12 +85,12 @@ const PAGES = {
 }
 export default function Legal() {
   const key = Object.keys(PAGES).find(k => location.pathname.startsWith(k)) || '/privacy', [title, Page] = PAGES[key]
-  useEffect(() => { document.title = title + ' · Everymarkt'; const id = location.hash.slice(1); if (/^[a-z]+$/.test(id)) document.getElementById(id)?.scrollIntoView() }, [title])
+  useEffect(() => { setHead(FIXED[key.slice(1)]); const id = location.hash.slice(1); if (/^[a-z]+$/.test(id)) document.getElementById(id)?.scrollIntoView() }, [title])
   const back = () => { let same = false; try { same = document.referrer && new URL(document.referrer).origin === location.origin } catch { /* no referrer */ } if (same && history.length > 1) history.back(); else location.href = '/' }
   return <div className="plc lg lg-page">
     <header className="lg-top"><button type="button" className="lg-back" onClick={back}><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M15 5l-7 7 7 7" /></svg>Back</button>
       <a className="lg-brand" href="/" aria-label="Everymarkt home"><img src="/logo-mark.webp?v=4" width="30" height="30" alt="" /><span><b>Every</b>markt</span></a></header>
     <main><Page /></main>
-    <footer className="lg-foot"><a href="/privacy">Privacy Policy</a><a href="/?policy=buyer">Buyer Policy</a><a href="/?policy=seller">Seller Policy</a><a href="/content-rules">Content rules</a><a href="/delete-account">Delete my account</a><span>© {new Date().getFullYear()} Everymarkt</span></footer>
+    <footer className="lg-foot"><a href="/privacy">Privacy Policy</a><a href="/buyer-policy">Buyer Policy</a><a href="/seller-policy">Seller Policy</a><a href="/content-rules">Content rules</a><a href="/delete-account">Delete my account</a><a href="/sell">Become a Seller</a><span>© {new Date().getFullYear()} Everymarkt</span></footer>
   </div>
 }

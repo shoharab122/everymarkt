@@ -6,7 +6,8 @@
     "directory": "./dist",
     "binding": "ASSETS",
     "not_found_handling": "single-page-application",
-    // Cloudflare serves every page and file itself. Only /api/ goes to worker/index.js.
-    "run_worker_first": ["/api/*"]
+    // Cloudflare serves every page and file itself. Only these go to worker/index.js: /api/, and the product, category and shop pages
+    // (they get their own title, photo and price for Google and WhatsApp) and the list of pages for Google.
+    "run_worker_first": ["/api/*", "/p/*", "/c/*", "/shop/*", "/sitemap.xml"]
   }
 }

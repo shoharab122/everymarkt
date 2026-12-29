@@ -35,4 +35,5 @@ else if (path.startsWith('/adminmainpath')) import('./admin/Admin.jsx').then(m =
 else if (path.startsWith('/merchant')) import('./seller/Seller.jsx').then(m => root.render(<m.default />))
 else if (path.startsWith('/rider')) import('./rider/Rider.jsx').then(m => root.render(<m.default />))
 // App.jsx imports styles.css and app.css itself, in the right order, so they arrive with the store code
-else { heroEarly(); shopEarly(); import('./App.jsx').then(m => root.render(<m.default />)) }
+else if (/^\/sell\/?$/.test(path)) import('./lib/SellPage.jsx').then(m => root.render(<m.default />))
+else { if (path === '/') heroEarly(); shopEarly(); import('./App.jsx').then(m => root.render(<m.default />)) }

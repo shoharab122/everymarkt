@@ -7,6 +7,8 @@ import { getBrandCfg, onBrandCfg } from './brandCfg.js'
 import { lookOf, nameOfLook } from './looks.js'
 import { toneOf } from './tone.js'
 import { small } from './small.js'
+import { lookPage, shopPage } from './pages.js'
+import { link } from './link.js'
 
 export const useBrandCfg = () => useSyncExternalStore(onBrandCfg, getBrandCfg)
 const LOW = { fetchpriority: 'low' } // what is on the screen goes first
@@ -21,10 +23,10 @@ function Name({ b }) {
 }
 const BrandCard = memo(function BrandCard({ b, go }) {
   const s = src(b.pics[0]), [tone, setTone] = useState(() => toneOf(s))
-  return <button type="button" className="embr-i" aria-label={`${b.n}, ${many(b.count)}`} onClick={() => go(b)}>
+  return <a className="embr-i" aria-label={`${b.n}, ${many(b.count)}`} {...link(lookPage({ name: b.n, look: { b: b.k } }).path, () => go(b))}>
     <span className={'embr-p' + (tone?.t === 'cut' ? ' cu' : '')} key={s}><Shot src={s} size={180} onTone={setTone} /></span>
     <span className="embr-t"><Name b={b} /><small>{many(b.count)}</small></span>
-  </button>
+  </a>
 })
 export const BrandRow = memo(function BrandRow({ list, go }) {
   if (list.length < 3) return null
@@ -62,12 +64,12 @@ export function shopCards(shops, order, isOut = () => false) {
 const Mark = ({ s }) => (s.logo_url ? <img {...LOW} src={small(s.logo_url)} alt="" loading="lazy" decoding="async" draggable="false" /> : <i>{String(s.name).trim().charAt(0).toUpperCase()}</i>)
 const ShopCard = memo(function ShopCard({ x, open }) {
   const { s, n, pics, what } = x
-  return <button type="button" className="emsh" aria-label={`${s.name}, ${many(n)}`} onClick={() => open(s)}>
+  return <a className="emsh" aria-label={`${s.name}, ${many(n)}`} {...link(shopPage(s).path, () => open(s))}>
     <span className={'emsh-c n' + pics.length}>{pics.map(u => <span key={u}><img {...LOW} src={small(u)} alt="" loading="lazy" decoding="async" draggable="false" /></span>)}</span>
     <span className="emsh-l"><Mark s={s} /></span>
     <span className="emsh-t"><b>{s.name}</b><small>{what}</small></span>
     <span className="emsh-f"><em>{many(n)}</em><u>Visit shop<Arrow /></u></span>
-  </button>
+  </a>
 })
 // Row: the rail with arrows from the store (App.jsx)
 export const ShopRow = memo(function ShopRow({ list, open, Row }) {
