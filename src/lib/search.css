@@ -60,5 +60,5 @@
 .app .s-no p{margin:0 0 6px;font-size:14.5px;line-height:1.45;color:var(--em-mute)}
 .app .s-no>b{margin-top:12px;font-size:14px;color:var(--em-ink)}
 .s-nar.c{flex-wrap:wrap;justify-content:center;margin:2px 0 0;padding:0;overflow:visible}
-.app .srch .fs-n{margin-left:6px;font-weight:500;color:var(--em-mute2)}.app .srch .chips button.on .fs-n{color:inherit;opacity:.75}
+.app .fs-n{margin-left:6px;font-weight:500;color:var(--em-mute2)}.app .chips button.on .fs-n{color:inherit;opacity:.75}
 @media(prefers-reduced-motion:reduce){.s-nar button{transition:none!important}}

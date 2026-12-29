@@ -18,6 +18,7 @@ import { ReportLink, visible } from './lib/Report.jsx'
 import { GetApp, GetAppBar, appLink } from './lib/GetApp.jsx'
 import { blend, createMixer, kindOf } from './lib/mix.js'
 import { inLook, looks, pageOfLook } from './lib/looks.js'
+import { tagChips, tagsOf } from './lib/tags.js'
 import { FIXED, HOME, catBySlug, catPage, depPage, lookPage, prodPage, prodPath, routeOf, shopPage, shopSlug } from './lib/pages.js'
 import { setHead } from './lib/head.js'
 import { link, plainTap } from './lib/link.js'
@@ -752,7 +753,7 @@ function QA({ p, user, say, login }) {
 const ProductCard = memo(({ p, i, add, open, liked, like, eager }) => {
   const so = stockOf(p) === 0, deal = api.dealLive(p) // worked out once per card, not three times
   return <div className={'card rise' + (so ? ' so' : '')} style={{ '--i': Math.min(i, 12) }} onPointerDown={() => warm(imgsOf(p).slice(0, 2).map(u => small(u, LARGE)))} onClick={() => open(p)}><Heart on={liked} toggle={() => like(p.id)} />{deal ? <span className="dl">-{api.dealPct(p)}%</span> : isNew(p) && <span className="dl nw">New</span>}<div className="pwrap"><Pic p={p} eager={eager} /><StockTag p={p} /></div>
-    <div className="cinfo"><small className="cbr">{p.brand || p.tag || shopLabel(p) || 'Everymarkt'}</small><h4><a href={prodPath(p)} draggable={false} onClick={e => (plainTap(e) ? e.preventDefault() : e.stopPropagation())}>{p.name}</a></h4>{+p.rating > 0 && +p.reviews > 0 && <Stars v={p.rating} n={+p.reviews} />}<div className="cfoot"><b>{taka(p.price)}{deal && <s>{taka(p.old_price)}</s>}</b><button className="add" aria-label={so ? 'Sold out' : needsPick(p) ? 'Choose options' : 'Add to cart'} onClick={e => { e.stopPropagation(); add(p) }}><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" aria-hidden="true"><path d="M12 5v14M5 12h14" /></svg></button></div>{deal && <span className="csave">Limited-time deal</span>}</div></div>
+    <div className="cinfo"><small className="cbr">{p.brand || tagsOf(p)[0] || shopLabel(p) || 'Everymarkt'}</small><h4><a href={prodPath(p)} draggable={false} onClick={e => (plainTap(e) ? e.preventDefault() : e.stopPropagation())}>{p.name}</a></h4>{+p.rating > 0 && +p.reviews > 0 && <Stars v={p.rating} n={+p.reviews} />}<div className="cfoot"><b>{taka(p.price)}{deal && <s>{taka(p.old_price)}</s>}</b><button className="add" aria-label={so ? 'Sold out' : needsPick(p) ? 'Choose options' : 'Add to cart'} onClick={e => { e.stopPropagation(); add(p) }}><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" aria-hidden="true"><path d="M12 5v14M5 12h14" /></svg></button></div>{deal && <span className="csave">Limited-time deal</span>}</div></div>
 })
 
 // Different kinds of products next to each other, a new mix on every visit (see src/lib/mix.js). Used wherever the customer has not chosen an order.
@@ -1944,13 +1945,14 @@ export default function App() {
   // the brands inside this category: tap one to see only that brand
   const catBrands = useMemo(() => (catList && !cur.c.look?.b ? topBrands(catList, bcfg, { isOut: p => stockOf(p) === 0, max: 12 }) : NONE), [catList, bcfg, cur])
   const pickBrand = useCallback(n => setCf(f => ({ ...f, brands: f.brands.includes(n) ? f.brands.filter(x => x !== n) : [...f.brands, n] })), [])
-  const tags = useMemo(() => catList ? ['All', ...new Set(catList.map(p => p.tag).filter(Boolean))] : [], [catList])
+  const tags = useMemo(() => (catList ? tagChips(catList, { noWho: !!cur.c.look?.who }) : NONE), [catList, cur])
+  const tagOn = tags.find(t => t.t === chip)?.ids // a word that is not there any more counts as "All"
   const shown = useMemo(() => {
     if (!catList) return []
     const k = dq.trim().toLowerCase(), here = k ? findIn(catList, dq) : catList
-    const r = applyF(here.filter(p => chip === 'All' || p.tag === chip), cf), m = k ? r : mix('cat:' + cur.c.id + ':' + chip + JSON.stringify(cf), r)
+    const r = applyF(tagOn ? here.filter(p => tagOn.has(p.id)) : here, cf), m = k ? r : mix('cat:' + cur.c.id + ':' + (tagOn ? chip : 'All') + JSON.stringify(cf), r)
     return sort === 'pop' ? m : [...m].sort(SORTS[sort][1])
-  }, [catList, chip, dq, sort, cf])
+  }, [catList, chip, tagOn, dq, sort, cf])
   const closeCsheet = useCallback(() => setCsheet(false), [])
   const wishList = useMemo(() => (s === 'wishlist' ? prods.filter(p => wishSet.has(p.id)) : NONE), [s, prods, wishSet])
   // My Orders: status and counts in one pass instead of three filters per render
@@ -2189,8 +2191,8 @@ export default function App() {
   if (s === 'category') body = <><Hdr title={catName(cur.c)} back={() => { setChip('All'); back() }} /><div className="scr">
     <div className="tools"><div className="search"><Icon n="search" /><input type="search" placeholder={`Search ${catName(cur.c)}...`} aria-label={`Search ${catName(cur.c)}`} value={q} onChange={e => setQ(e.target.value)} /></div></div>
     <div className={wide && catList.length > 0 ? 'lay' : undefined}>{wide && catList.length > 0 && <FilterSide base={catList} shops={shops} f={cf} set={setCf} />}<div className="lay-m">
-    <div className="tools ftools">{!wide && <FBtn n={fCount(cf)} onClick={() => setCsheet(true)} />}{!loading && <p className="rcount"><b>{shown.length}</b> {fCount(cf) > 0 || dq || chip !== 'All' ? `of ${catList.length} ` : ''}product{catList.length === 1 ? '' : 's'}</p>}<select className="inp sort" aria-label="Sort" value={sort} onChange={e => setSort(e.target.value)}>{Object.entries(SORTS).map(([k, v]) => <option key={k} value={k}>{v[0]}</option>)}</select></div>
-    {tags.length > 1 && <div className="chips">{tags.map(t => <button key={t} className={chip === t ? 'on' : ''} onClick={() => setChip(t)}>{t}</button>)}</div>}
+    <div className="tools ftools">{!wide && <FBtn n={fCount(cf)} onClick={() => setCsheet(true)} />}{!loading && <p className="rcount"><b>{shown.length}</b> {fCount(cf) > 0 || dq || tagOn ? `of ${catList.length} ` : ''}product{catList.length === 1 ? '' : 's'}</p>}<select className="inp sort" aria-label="Sort" value={sort} onChange={e => setSort(e.target.value)}>{Object.entries(SORTS).map(([k, v]) => <option key={k} value={k}>{v[0]}</option>)}</select></div>
+    {tags.length > 0 && <div className="chips" role="group" aria-label="Show only">{[{ t: 'All' }, ...tags].map(({ t, ids }) => { const on = ids ? tagOn === ids : !tagOn; return <button type="button" key={t} className={on ? 'on' : ''} aria-pressed={on} onClick={() => setChip(t)}>{t}</button> })}</div>}
     <BrandPick title={`Top ${cur.c.name} brands`} list={catBrands} on={cf.brands} toggle={pickBrand} />
     <FChips f={cf} set={setCf} shops={shops} />
     {!loading && catList.length > 0 && !shown.length ? <div className="emp"><h3>No matches</h3><p>Try removing a filter.</p><button className="btn" onClick={() => { setCf(F0); setChip('All'); setQ('') }}>Clear filters</button></div> : <Grid list={shown} loading={loading} {...gp} />}
@@ -2453,7 +2455,7 @@ function ProductScreen({ p, back, addToCart, count, go, liked, like, prods = [],
   const crumb = <span className="crumb">{home && <button type="button" onClick={home}>Home</button>}{cat && <><Icon n="chev" /><button type="button" onClick={() => go('category', { c: cat })}>{cat.name}</button></>}<Icon n="chev" /><span>{p.name}</span></span>
   return <><Hdr H="span" title={wide ? crumb : 'Details'} back={back} right={<button className="ib" aria-label="Open cart" onClick={() => go('cart')}><Icon n="bag" />{count > 0 && <em className="cb" key={count}>{count > 99 ? '99+' : count}</em>}</button>} />
     <div className="scr pd"><div className="pdp"><Gallery p={p} show={shot} /><div className="fadeUp pdp-info">
-      <small className="pk">{[p.brand, p.tag].filter(Boolean).join(' · ') || 'Everymarkt'}</small>
+      <small className="pk">{[p.brand, tagsOf(p)[0]].filter(Boolean).join(' · ') || 'Everymarkt'}</small>
       <div className="row"><h3 aria-level={1}>{p.name}</h3><div className="pacts"><button className="ib shr" aria-label="Share this product" onClick={() => shareProduct(p, say)}><Icon n="share" /></button><Heart on={liked} toggle={() => like(p.id)} inl /></div></div>
       {deal && <div className="dealbar"><b className="rt"><i className="rt-i bolt sm"><BoltIc /></i>Flash deal -{api.dealPct(p)}%</b><span>Ends in <Countdown end={p.deal_ends_at} /></span></div>}
       {/* only real reviews get stars; a product without reviews says "New" instead of a made-up rating */}
